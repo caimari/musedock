@@ -251,7 +251,9 @@
                             }
                         @endphp
 
-                        @if($hasFooter3Menu)
+                        @if(site_setting('footer_newsletter_enabled', '0') === '1')
+                            @include('partials.footer-newsletter')
+                        @elseif($hasFooter3Menu)
                             <div class="footer-tittle">
                                 @if($footer3Title && $showFooter3Title)
                                     <div class="footer-heading" style="color: var(--footer-heading-color, #333);">{{ $footer3Title }}</div>
@@ -348,22 +350,22 @@
                             <ul class="footer-legal-nav" style="list-style:none; padding:0; margin:0; display:inline-flex; flex-wrap:wrap; gap:4px 16px; justify-content:center;">
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlAvisoLegal }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ $__bl === 'en' ? 'Legal Notice' : 'Aviso Legal' }}
+                                        {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum'][$__bl] ?? 'Aviso Legal' }}
                                     </a>
                                 </li>
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlPrivacidad }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ $__bl === 'en' ? 'Privacy Policy' : 'Política de Privacidad' }}
+                                        {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung'][$__bl] ?? 'Política de Privacidad' }}
                                     </a>
                                 </li>
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlCookies }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ $__bl === 'en' ? 'Cookie Policy' : 'Política de Cookies' }}
+                                        {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie'][$__bl] ?? 'Política de Cookies' }}
                                     </a>
                                 </li>
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlTerminos }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ $__bl === 'en' ? 'Terms & Conditions' : 'Términos y Condiciones' }}
+                                        {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen'][$__bl] ?? 'Términos y Condiciones' }}
                                     </a>
                                 </li>
                                 @php
@@ -383,7 +385,7 @@
                                 @endphp
                                 <li class="footer-legal-item">
                                     <button type="button" id="open-cookie-settings" class="footer-legal-link" style="background: none; border: none; cursor: pointer; padding: 0; color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75; font-family: inherit;">
-                                        {!! $cookieIconHtml !!}{{ $__bl === 'en' ? 'Cookie Settings' : 'Configuración de Cookies' }}
+                                        {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen'][$__bl] ?? 'Configuración de Cookies' }}
                                     </button>
                                 </li>
                                 @endif

@@ -53,10 +53,11 @@
         $__rawCats = !empty($post->categories) ? (array)$post->categories : [];
         if (empty($__rawCats) && !empty($post->id)) {
             $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
-            $__catStmt = $__pdo->prepare("SELECT c.name, c.slug, c.color FROM blog_categories c INNER JOIN blog_post_categories pc ON pc.category_id = c.id WHERE pc.post_id = ?");
+            $__catStmt = $__pdo->prepare("SELECT c.id, c.name, c.slug, c.color FROM blog_categories c INNER JOIN blog_post_categories pc ON pc.category_id = c.id WHERE pc.post_id = ?");
             $__catStmt->execute([$post->id]);
             $__rawCats = $__catStmt->fetchAll(\PDO::FETCH_OBJ);
         }
+        \Screenart\Musedock\Services\CategoryTranslation::apply($__rawCats);
         foreach ($__rawCats as $__c) {
             $__o = is_object($__c) ? $__c : (object)$__c;
             $__o->__type = 'category';
@@ -68,10 +69,11 @@
             $__rawTags = !empty($post->tags) ? (array)$post->tags : [];
             if (empty($__rawTags) && !empty($post->id)) {
                 $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
-                $__tagStmt = $__pdo->prepare("SELECT t.name, t.slug, t.color FROM blog_tags t INNER JOIN blog_post_tags pt ON pt.tag_id = t.id WHERE pt.post_id = ? LIMIT 2");
+                $__tagStmt = $__pdo->prepare("SELECT t.id, t.name, t.slug, t.color FROM blog_tags t INNER JOIN blog_post_tags pt ON pt.tag_id = t.id WHERE pt.post_id = ? LIMIT 2");
                 $__tagStmt->execute([$post->id]);
                 $__rawTags = $__tagStmt->fetchAll(\PDO::FETCH_OBJ);
             }
+            \Screenart\Musedock\Services\TagTranslation::apply($__rawTags);
             foreach ($__rawTags as $__t) {
                 $__o = is_object($__t) ? $__t : (object)$__t;
                 $__o->__type = 'tag';

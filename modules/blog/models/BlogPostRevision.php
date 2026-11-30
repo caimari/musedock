@@ -209,12 +209,19 @@ class BlogPostRevision extends Model
         try {
             $pdo = Database::connect();
 
+            $ownTransaction = !$pdo->inTransaction();
+            if ($ownTransaction) $pdo->beginTransaction();
+
             // 1. Obtener post actual
-            $stmt = $pdo->prepare("SELECT * FROM blog_posts WHERE id = ? LIMIT 1");
+            $stmt = $pdo->prepare("SELECT * FROM blog_posts WHERE id = ? FOR UPDATE");
             $stmt->execute([$this->post_id]);
             $currentPost = $stmt->fetch(\PDO::FETCH_ASSOC);
 
+            if (isset($_SESSION['admin']) && !isset($_SESSION['super_admin'])) {
+                \Screenart\Musedock\Security\Content\BlogAccess::authorize('blog.edit', $this->post_id, true);
+            }
             if (!$currentPost) {
+                if ($ownTransaction) $pdo->rollBack();
                 error_log("Post #{$this->post_id} no encontrado para restaurar");
                 return false;
             }
@@ -275,9 +282,11 @@ class BlogPostRevision extends Model
             ]);
             self::createFromPost($restoredPost, 'restored', 'Restaurado desde revisión #' . $this->id . ' del ' . $this->created_at);
 
+            if ($ownTransaction) $pdo->commit();
             return true;
 
         } catch (\Exception $e) {
+            if (isset($pdo) && ($ownTransaction ?? false) && $pdo->inTransaction()) $pdo->rollBack();
             error_log("Error al restaurar revisión #{$this->id}: " . $e->getMessage());
             return false;
         }

@@ -34,14 +34,23 @@
     background-color: #f0f2f5;
     border-radius: .375rem .375rem 0 0;
 }
-.card-img-wrapper img,
-.card-img-wrapper .card-img-top {
+/* Fixed-size card media must override the general responsive height:auto rule. */
+.card-img-wrapper > img,
+.card-img-wrapper > .card-img-top,
+.md-blog-cover > img {
     position: absolute;
     top: 0;
     left: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    object-fit: cover !important;
+    object-position: center;
+}
+.md-blog-cover {
+    position: relative;
+    overflow: hidden;
 }
 .card.h-100 {
     --bs-card-spacer-y: 0.5rem;

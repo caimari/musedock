@@ -57,12 +57,26 @@ class Admin extends Model
     /**
      * Generate a unique author slug from name within the tenant
      */
-    public static function generateSlug(string $name, ?int $tenantId): string
+    public static function slugify(string $name): string
     {
         $slug = mb_strtolower(trim($name));
+        // Los acentos se convierten en su letra base (Redacción → redaccion); antes se borraba la vocal entera (redaccin).
+        $slug = strtr($slug, [
+            'á' => 'a', 'à' => 'a', 'â' => 'a', 'ä' => 'a', 'ã' => 'a', 'å' => 'a', 'ā' => 'a',
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'ē' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ī' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'ö' => 'o', 'õ' => 'o', 'ø' => 'o', 'ō' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ū' => 'u',
+            'ñ' => 'n', 'ç' => 'c', 'ß' => 'ss', 'æ' => 'ae', 'œ' => 'oe', '·' => '',
+        ]);
         $slug = preg_replace('/[^a-z0-9\s-]/u', '', $slug);
         $slug = preg_replace('/[\s-]+/', '-', $slug);
-        $slug = trim($slug, '-');
+        return trim($slug, '-');
+    }
+
+    public static function generateSlug(string $name, ?int $tenantId): string
+    {
+        $slug = self::slugify($name);
 
         if (empty($slug)) {
             $slug = 'author';

@@ -15,27 +15,7 @@ if (php_sapi_name() !== 'cli') {
     die('This script can only be run from command line');
 }
 
-// Bootstrap del framework (autoload + .env + helpers)
-$root = realpath(__DIR__ . '/../../..');
-$autoload = $root . '/vendor/autoload.php';
-if (!file_exists($autoload)) {
-    fwrite(STDERR, "ERROR: vendor/autoload.php no encontrado en {$root}\n");
-    exit(1);
-}
-require_once $autoload;
-
-// Cargar .env si existe
-if (class_exists(\Screenart\Musedock\Env::class)) {
-    \Screenart\Musedock\Env::load($root . '/.env');
-}
-
-// Helpers globales
-if (file_exists($root . '/core/helpers.php')) {
-    require_once $root . '/core/helpers.php';
-}
-
-// Helpers del módulo
-require_once __DIR__ . '/../helpers.php';
+require __DIR__ . '/boot.php';
 
 // Setup logging
 $logDir = __DIR__ . '/../logs';
@@ -51,22 +31,7 @@ function syncLog(string $msg): void {
     echo $line;
 }
 
-syncLog('========================================');
-syncLog('Instagram Posts Sync — Started');
-syncLog('========================================');
-
-try {
-    $pdo = \Screenart\Musedock\Database::connect();
-} catch (Throwable $e) {
-    syncLog('ERROR conectando a la BD: ' . $e->getMessage());
-    exit(1);
-}
-
-\Modules\InstagramGallery\Models\InstagramConnection::setPdo($pdo);
-\Modules\InstagramGallery\Models\InstagramPost::setPdo($pdo);
-\Modules\InstagramGallery\Models\InstagramSetting::setPdo($pdo);
-
-$stmt = $pdo->query("SELECT id, username, tenant_id FROM instagram_connections WHERE is_active = 1");
+$stmt = $pdo->query("SELECT id, username, tenant_id FROM instagram_connections WHERE is_active = 1 AND token_expires_at > NOW()");
 $connections = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 syncLog('Conexiones activas encontradas: ' . count($connections));

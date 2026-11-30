@@ -13,8 +13,9 @@ class SearchController
      */
     public function index()
     {
+        // Auditoría 2026-11-30: ?q[]=x daba 500 (trim de un array); lo que no sea texto cuenta como búsqueda vacía
         $query = $_GET['q'] ?? '';
-        $query = trim($query);
+        $query = is_scalar($query) ? trim((string) $query) : '';
 
         $results = [
             'pages' => [],
@@ -159,6 +160,7 @@ class SearchController
             FROM blog_posts bp
             LEFT JOIN blog_post_translations bpt ON bp.id = bpt.post_id AND bpt.locale = :locale
             WHERE bp.status = 'published'
+                AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                 AND (" . implode(' OR ', $searchConditions) . ")
         ";
 

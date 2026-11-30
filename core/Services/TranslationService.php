@@ -18,8 +18,21 @@ class TranslationService
     /**
      * Cargar traducciones del idioma especificado
      */
+    /** Auditoría 2026-11-30: formato de código de idioma admitido al construir rutas de fichero (evita "../x") */
+    public static function isValidLocaleCode($locale): bool
+    {
+        return is_string($locale) && (bool) preg_match('/^[a-z]{2}(?:[-_][A-Za-z]{2})?$/D', $locale);
+    }
+
     public static function load(string $locale, string $context = 'superadmin'): void
     {
+        // Auditoría 2026-11-30: locale y contexto acaban en lang/{ctx}/{locale}.json; sin validar, ".." leía otros .json
+        if (!self::isValidLocaleCode($locale)) {
+            $locale = self::$fallbackLocale;
+        }
+        if (!in_array($context, ['superadmin', 'tenant'], true)) {
+            $context = 'tenant';
+        }
         self::$currentLocale = $locale;
         self::$context = $context;
         self::$translations[$context] = self::$translations[$context] ?? [];
@@ -273,19 +286,19 @@ class TranslationService
 
         if ($isSuperadmin) {
             // Prioridad para superadmin: superadmin_locale > locale > lang > cookie
-            if (isset($_SESSION['superadmin_locale'])) {
+            if (self::isValidLocaleCode($_SESSION['superadmin_locale'] ?? null)) {
                 self::$currentLocale = $_SESSION['superadmin_locale'];
                 return self::$currentLocale;
             }
-            if (isset($_SESSION['locale'])) {
+            if (self::isValidLocaleCode($_SESSION['locale'] ?? null)) {
                 self::$currentLocale = $_SESSION['locale'];
                 return self::$currentLocale;
             }
-            if (isset($_SESSION['lang'])) {
+            if (self::isValidLocaleCode($_SESSION['lang'] ?? null)) {
                 self::$currentLocale = $_SESSION['lang'];
                 return self::$currentLocale;
             }
-            if (isset($_COOKIE['superadmin_locale'])) {
+            if (self::isValidLocaleCode($_COOKIE['superadmin_locale'] ?? null)) {
                 self::$currentLocale = $_COOKIE['superadmin_locale'];
                 return self::$currentLocale;
             }
@@ -306,17 +319,17 @@ class TranslationService
         }
 
         // 2. Verificar sesión
-        if (isset($_SESSION['locale'])) {
+        if (self::isValidLocaleCode($_SESSION['locale'] ?? null)) {
             self::$currentLocale = $_SESSION['locale'];
             return self::$currentLocale;
         }
-        if (isset($_SESSION['lang'])) {
+        if (self::isValidLocaleCode($_SESSION['lang'] ?? null)) {
             self::$currentLocale = $_SESSION['lang'];
             return self::$currentLocale;
         }
 
         // 3. Verificar cookie
-        if (isset($_COOKIE['locale'])) {
+        if (self::isValidLocaleCode($_COOKIE['locale'] ?? null)) {
             self::$currentLocale = $_COOKIE['locale'];
             $_SESSION['locale'] = self::$currentLocale;
             return self::$currentLocale;

@@ -96,6 +96,14 @@ require_once __DIR__ . '/../core/Observability/RequestProfiler.php';
 require_once __DIR__ . '/../core/Services/CanonicalHost.php';
 \Screenart\Musedock\Services\CanonicalHost::redirectWww();
 
+// Redirecciones 301/410 por URL (mapa compilado por host; sin BD). Antes de la caché HTML.
+require_once __DIR__ . '/../core/Services/UrlRedirects.php';
+try {
+    \Screenart\Musedock\Services\UrlRedirects::handle();
+} catch (\Throwable $e) {
+    error_log('UrlRedirects: ' . $e->getMessage());
+}
+
 // =========== HTML CACHE: PHASE 1 — EARLY EXIT ===========
 // Try to serve a cached HTML file BEFORE any heavy bootstrap.
 // If cache hit: sends HTML and exits immediately (~0ms PHP).
@@ -277,12 +285,8 @@ if (MUSEDOCK_STATELESS_REQUEST) {
 // 1. Iniciar sesión ANTES de resolver tenant y cargar módulos
 // Esto permite que los bootstrap de módulos puedan verificar $_SESSION
 if (!MUSEDOCK_STATELESS_REQUEST && session_status() !== PHP_SESSION_ACTIVE) {
-    // Configurar sesión de forma segura
-    ini_set('session.cookie_httponly', 1);
-    ini_set('session.cookie_secure', isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 1 : 0);
-    ini_set('session.cookie_samesite', 'Lax');
-    session_start();
-    Logger::debug("Sesión iniciada", ['session_id' => session_id()]);
+    \Screenart\Musedock\Security\SessionSecurity::openSession();
+    Logger::debug('Sesión iniciada');
 }
 
 // 2. Resolver tenant
@@ -293,9 +297,12 @@ try {
     Logger::debug("TenantResolver ejecutado.", ['resolved' => $tenantResolved, 'tenant_global' => isset($GLOBALS['tenant']) ? $GLOBALS['tenant']['id'] ?? 'N/A' : 'No']);
 } catch (\Throwable $e) {
      Logger::exception($e, 'CRITICAL', ['source' => 'TenantResolver']);
-     // Decide qué hacer si el resolver falla, ¿mostrar error? ¿continuar sin tenant?
-     // Por ahora, solo logueamos y continuamos.
-     $tenantResolved = false;
+     // Tenant identity is a security boundary; a lookup failure cannot become master.
+     http_response_code(503);
+     header('Content-Type: text/plain; charset=utf-8');
+     header('Cache-Control: no-store');
+     echo 'Service temporarily unavailable';
+     exit;
 }
 \Screenart\Musedock\Observability\RequestProfiler::mark('tenant_end');
 

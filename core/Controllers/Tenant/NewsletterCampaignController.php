@@ -67,7 +67,7 @@ class NewsletterCampaignController
 
         return View::renderTenantAdmin('newsletter/campaigns/create', [
             'title' => 'Nueva Campaña',
-        ]);
+        ] + self::networkViewData());
     }
 
     public function store()
@@ -109,6 +109,7 @@ class NewsletterCampaignController
             'from_email' => $_POST['from_email'] ?? '',
             'reply_to' => $_POST['reply_to'] ?? '',
             'scheduled_at' => $_POST['scheduled_at'] ?? '',
+            'audience' => $_POST['audience'] ?? 'all',
             'created_by_type' => 'tenant_admin',
             'created_by_id' => $userId,
         ], (int)$tenantId);
@@ -143,7 +144,7 @@ class NewsletterCampaignController
         return View::renderTenantAdmin('newsletter/campaigns/edit', [
             'title' => 'Editar Campaña',
             'campaign' => (object)$campaign,
-        ]);
+        ] + self::networkViewData());
     }
 
     public function update($id)
@@ -171,7 +172,7 @@ class NewsletterCampaignController
             'from_email' => $_POST['from_email'] ?? '',
             'reply_to' => $_POST['reply_to'] ?? '',
             'scheduled_at' => $_POST['scheduled_at'] ?? '',
-        ], (int)$tenantId);
+        ] + (isset($_POST['audience']) ? ['audience' => (string) $_POST['audience']] : []), (int)$tenantId);
 
         if ($ok) {
             flash('success', 'Campaña actualizada.');
@@ -203,5 +204,23 @@ class NewsletterCampaignController
 
         header('Location: /' . admin_path() . '/newsletter/campaigns');
         exit;
+    }
+
+    /**
+     * Si este sitio es dueño de una lista de red (NewsletterNetwork), las campañas eligen a qué medio van:
+     * públicos «site:N» con su número de suscriptores activos.
+     */
+    private static function networkViewData(): array
+    {
+        $tenantId = tenant_id();
+        if (!$tenantId || !\Screenart\Musedock\Services\NewsletterNetwork::isOwner((int) $tenantId)) {
+            return ['networkAudiences' => []];
+        }
+        $counts = \Screenart\Musedock\Services\NewsletterNetwork::countsBySite((int) $tenantId);
+        $out = [];
+        foreach (\Screenart\Musedock\Services\NewsletterNetwork::audiences((int) $tenantId) as $key => $label) {
+            $out[$key] = $label . ' (' . ($counts[(int) substr($key, 5)] ?? 0) . ')';
+        }
+        return ['networkAudiences' => $out];
     }
 }

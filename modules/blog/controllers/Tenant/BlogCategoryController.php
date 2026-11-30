@@ -235,9 +235,14 @@ class BlogCategoryController
         }
 
         // Crear la categoría
+        $pdo = Database::connect();
+        $pdo->beginTransaction();
         try {
             $category = BlogCategory::create($data);
+            if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('categories', (int)$category->id, $tenantId, $_POST['translations']);
+            $pdo->commit();
         } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ($this->isUniqueViolation($e)) {
                 $this->flashDuplicateSlug();
                 header("Location: /" . admin_path() . "/blog/categories/create");
@@ -416,6 +421,7 @@ class BlogCategoryController
 
             // Actualizar datos principales
             $category->update($data);
+            if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('categories', (int)$category->id, $category->tenant_id ? (int)$category->tenant_id : null, $_POST['translations']);
 
             $pdo->commit();
 

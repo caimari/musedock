@@ -28,7 +28,8 @@ class WebhookController
         } catch (\Throwable $e) {
             Logger::error("Shop Webhook: " . $e->getMessage());
             http_response_code(400);
-            echo json_encode(['error' => $e->getMessage()]);
+            // Sin detalles internos en la respuesta (quedan en el log)
+            echo json_encode(['error' => 'Webhook error']);
             exit;
         }
 
@@ -36,6 +37,9 @@ class WebhookController
 
         match ($event->type) {
             'checkout.session.completed' => $this->handleCheckoutCompleted($event->data->object),
+            // Pagos diferidos (SEPA, transferencias…): se cobran después de «completed»
+            'checkout.session.async_payment_succeeded' => $this->handleCheckoutCompleted($event->data->object),
+            'checkout.session.async_payment_failed' => Logger::warning("Shop Webhook: async payment failed for session " . ($event->data->object->id ?? '?')),
             'payment_intent.succeeded' => $this->handlePaymentSucceeded($event->data->object),
             'invoice.paid' => $this->handleInvoicePaid($event->data->object),
             'invoice.payment_failed' => $this->handleInvoicePaymentFailed($event->data->object),
@@ -63,6 +67,15 @@ class WebhookController
         }
 
         if ($order->isCompleted()) return;
+
+        // Auditoría 2026-11-30: «completed» no significa cobrado (pagos diferidos llegan con
+        // payment_status «unpaid» y se confirman luego con async_payment_succeeded). Solo se marca
+        // pagado si Stripe dice «paid» (o «no_payment_required»: nada que cobrar, p. ej. prueba gratis).
+        $paymentStatus = (string) ($session->payment_status ?? '');
+        if (!in_array($paymentStatus, ['paid', 'no_payment_required'], true)) {
+            Logger::info("Shop Webhook: session {$session->id} sin cobrar todavía (payment_status={$paymentStatus}); el pedido {$order->order_number} sigue pendiente");
+            return;
+        }
 
         // For subscription mode, the subscription ID is in the session
         if ($session->mode === 'subscription' && !empty($session->subscription)) {

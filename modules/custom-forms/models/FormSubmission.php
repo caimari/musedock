@@ -32,6 +32,22 @@ class FormSubmission extends Model
         'notes'
     ];
 
+    /**
+     * Al cargar desde la base de datos, fill() descarta lo que no está en $fillable y se perdían
+     * created_at/updated_at (las fechas salían como 1970). Se conservan aquí, sin hacerlas
+     * asignables desde fuera.
+     */
+    public function __construct($data = [])
+    {
+        parent::__construct($data);
+        $row = is_object($data) ? (array) $data : (array) $data;
+        foreach (['created_at', 'updated_at'] as $ts) {
+            if (array_key_exists($ts, $row) && $row[$ts] !== null) {
+                $this->attributes[$ts] = $row[$ts];
+            }
+        }
+    }
+
     protected array $casts = [
         'data' => 'array',
         'email_sent' => 'bool',
@@ -282,7 +298,8 @@ class FormSubmission extends Model
                     return $date ? $date->format('d/m/Y H:i') : $value;
 
                 case 'file':
-                    return '<a href="' . htmlspecialchars($value) . '" target="_blank">Ver archivo</a>';
+                    // Los adjuntos son privados: aquí solo se indica que hay uno (se descarga desde la ficha del envío)
+                    return FormAttachment::isReference($value) ? 'Archivo adjunto' : htmlspecialchars((string) $value);
             }
         }
 

@@ -17,6 +17,14 @@
         }
     },
     "changelog": {
+        "pendiente (auditoría 2026-11-30)": [
+            "Seguridad: los ajustes de la tienda del panel de cada sitio (claves de Stripe) exigen el permiso settings.edit (en el controlador y en PanelAccess); antes bastaba con tener sesión.",
+            "Seguridad: la Secret Key y el Webhook Secret de Stripe ya no vuelven al navegador (solo «Guardada ····últimos4»); campo vacío conserva la guardada y hay casilla para borrarla. Se guardan cifradas (AES-256-GCM, SettingSecret) en tenant y superadmin; las guardadas antes en claro se siguen leyendo y se cifran al volver a guardarlas.",
+            "Seguridad: al añadir al carrito solo valen productos del sitio actual (antes, cualquier producto de otro tenant por su id).",
+            "Arreglado: el descuento del cupón llega a Stripe (cupón de un solo uso por el importe exacto del pedido); antes se cobraba el precio entero aunque el pedido guardara el descuento.",
+            "Arreglado: el webhook solo da el pedido por pagado si checkout.session.completed trae payment_status «paid» (o «no_payment_required»); los pagos diferidos se completan con checkout.session.async_payment_succeeded. El error del webhook ya no devuelve el mensaje interno.",
+            "Pendiente: el IVA se suma al total del pedido pero no se cobra en Stripe (no hay tax_rates en la sesión)."
+        ],
         "pendiente (auditoría 2026-10-05)": [
             "Seguridad: el webhook de Stripe ignora pedidos/suscripciones de otro tenant; la página de pedido terminado solo muestra pedidos del tenant actual.",
             "Seguridad: la redirección tras el carrito solo admite rutas internas o el mismo dominio."

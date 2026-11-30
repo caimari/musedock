@@ -11,7 +11,7 @@
       </a>
     </div>
 
-    <form class="card card-md" method="POST" action="/{{ admin_path() }}/password/reset/{{ $token }}" autocomplete="off">
+    <form class="card card-md" method="POST" action="/{{ admin_path() }}/password/reset/complete" autocomplete="off">
       {!! csrf_field() !!}
       <div class="card-body">
         <h2 class="card-title text-center mb-4">Nueva contraseña</h2>
@@ -43,7 +43,8 @@
               class="form-control"
               name="password"
               id="password-input"
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 12 caracteres"
+              minlength="12"
               required
             >
             <span class="input-group-text">

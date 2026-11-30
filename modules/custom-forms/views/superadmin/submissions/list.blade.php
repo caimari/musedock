@@ -106,7 +106,12 @@
                                                 $preview = [];
                                                 $count = 0;
                                                 foreach ($data as $key => $value) {
-                                                    if ($count >= 3) break;
+                                                if ($count >= 3) break;
+                                                // getFormattedData() da [label, value, …] por campo: se muestra el valor
+                                                if (is_array($value)) { $value = $value['value'] ?? ''; }
+                                                if (is_array($value)) { $value = implode(', ', array_map('strval', $value)); }
+                                                $value = (string) $value;
+                                                if ($value === '') continue;
                                                     if (is_string($value) && strlen($value) > 50) {
                                                         $value = substr($value, 0, 50) . '...';
                                                     }
@@ -123,12 +128,12 @@
                                 </td>
                                 <td>
                                     <small class="text-muted">
-                                        {{ date('d/m/Y', strtotime($submission->created_at)) }}<br>
-                                        {{ date('H:i', strtotime($submission->created_at)) }}
+                                        {{ user_datetime($submission->created_at, 'd/m/Y') }}<br>
+                                        {{ user_datetime($submission->created_at, 'H:i') }}
                                     </small>
                                 </td>
                                 <td>
-                                    <div class="btn-group">
+                                    <div class="d-flex flex-wrap gap-2 align-items-center">
                                         <a href="{{ route('custom-forms.submissions.view', $submission->id) }}" class="btn btn-sm btn-outline-primary" title="{{ __forms('submission.view') }}">
                                             <i class="bi bi-eye"></i>
                                         </a>

@@ -154,4 +154,15 @@
             </div>
         </div>
     </div>
+@if(themeOption('blog.blog_layout', 'grid') === 'notebook')
+@php
+    // Textos en el idioma de la página y enlaces a la versión de ese idioma (/es/privacy en un sitio en inglés)
+    $__fl = function_exists('detectLanguage') ? detectLanguage() : 'es';
+    $__fen = $__fl === 'en';
+    $__fpre = (function_exists('site_default_language') && $__fl !== site_default_language()) ? '/' . $__fl : '';
+@endphp
+<nav class="musediary-legal" aria-label="{{ $__fen ? 'Legal information' : 'Información legal' }}">
+<a href="{{ $__fpre . page_url('aviso-legal') }}">{{ $__fen ? 'Legal notice' : 'Aviso legal' }}</a><a href="{{ $__fpre . page_url('privacy') }}">{{ $__fen ? 'Privacy policy' : 'Política de privacidad' }}</a><a href="{{ $__fpre . page_url('cookie-policy') }}">{{ $__fen ? 'Cookie policy' : 'Política de cookies' }}</a><a href="{{ $__fpre . page_url('terms-and-conditions') }}">{{ $__fen ? 'Terms and conditions' : 'Términos y condiciones' }}</a><button type="button" id="open-cookie-settings">Configuración de cookies</button>
+</nav>
+@endif
 </footer>

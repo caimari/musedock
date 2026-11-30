@@ -101,6 +101,45 @@
           </div>
         </div>
 
+        {{-- Zona horaria del perfil: las fechas del panel se muestran en ella --}}
+        <div class="card mb-3">
+          <div class="card-header">
+            <h5 class="card-title mb-0"><i class="bi bi-clock"></i> Zona horaria</h5>
+          </div>
+          <div class="card-body">
+            @php
+              $tzCurrent = (string) ($user->timezone ?? '');
+              $tzSite = (string) ((function_exists('site_setting') ? site_setting('timezone', null) : null) ?: setting('timezone', 'UTC'));
+              $tzCommon = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/Lisbon', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Mexico_City', 'America/Bogota', 'America/Lima', 'America/Santiago', 'America/Argentina/Buenos_Aires', 'Asia/Tokyo', 'UTC'];
+            @endphp
+            <form method="POST" action="{{ admin_url('/profile/update-timezone') }}">
+              @csrf
+              <div class="mb-2">
+                <label for="timezone" class="form-label">Las fechas y horas del panel se muestran en esta zona</label>
+                <select class="form-select" id="timezone" name="timezone">
+                  <option value="" {{ $tzCurrent === '' ? 'selected' : '' }}>La del sitio ({{ $tzSite }})</option>
+                  <optgroup label="Habituales">
+                    @foreach($tzCommon as $tz)
+                      <option value="{{ $tz }}" {{ $tzCurrent === $tz ? 'selected' : '' }}>{{ str_replace('_', ' ', $tz) }}</option>
+                    @endforeach
+                  </optgroup>
+                  <optgroup label="Todas">
+                    @foreach(\DateTimeZone::listIdentifiers() as $tz)
+                      @if(!in_array($tz, $tzCommon, true))
+                        <option value="{{ $tz }}" {{ $tzCurrent === $tz ? 'selected' : '' }}>{{ str_replace('_', ' ', $tz) }}</option>
+                      @endif
+                    @endforeach
+                  </optgroup>
+                </select>
+                <div class="form-text">Ahora: {{ user_datetime(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 'd/m/Y H:i') }} ({{ display_timezone() }})</div>
+              </div>
+              <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary">Guardar zona horaria</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
         {{-- Cambiar Email --}}
         <div class="card mb-3">
           <div class="card-header">
@@ -141,6 +180,18 @@
               </div>
               @endif
             </form>
+            @if($user->author_page_enabled && $user->author_slug)
+            <form method="POST" action="{{ admin_url('/profile/update-author-slug') }}" class="mt-3">
+              @csrf
+              <label class="form-label small mb-1" for="author_slug">Dirección de tu página de autor</label>
+              <div class="input-group input-group-sm" style="max-width:420px">
+                <span class="input-group-text">/author/</span>
+                <input type="text" class="form-control" id="author_slug" name="author_slug" value="{{ $user->author_slug }}" maxlength="180" required>
+                <button class="btn btn-outline-primary" type="submit">Guardar dirección</button>
+              </div>
+              <small class="text-muted">Sin acentos ni espacios: se convierten solos (por ejemplo, «Redacción» pasa a «redaccion»). Si la cambias, la dirección anterior deja de funcionar.</small>
+            </form>
+            @endif
           </div>
         </div>
 

@@ -16,7 +16,7 @@ class MenuHelper
      */
     public static function hasMenuItems($location, $locale = null): bool
     {
-        if (!$locale) $locale = setting('language', 'es');
+        if (!$locale) $locale = function_exists('detectLanguage') ? detectLanguage() : setting('language', 'es');
         $cacheKey = 'has_' . $location . '_' . $locale;
         if (isset(self::$menuCache[$cacheKey])) {
             return (bool) self::$menuCache[$cacheKey];
@@ -39,17 +39,17 @@ class MenuHelper
      */
     public static function renderMenu($location, $locale = null)
     {
-        $cacheKey = 'std_' . $location . '_' . ($locale ?? setting('language', 'es'));
+        $cacheKey = 'std_' . $location . '_' . ($locale ?? (function_exists('detectLanguage') ? detectLanguage() : setting('language', 'es')));
         if (isset(self::$menuCache[$cacheKey])) {
             return self::$menuCache[$cacheKey];
         }
 
-        if (!$locale) $locale = setting('language', 'es');
+        if (!$locale) $locale = function_exists('detectLanguage') ? detectLanguage() : setting('language', 'es');
 
         $menu = self::getMenuData($location, $locale);
         if (!$menu) return '';
 
-        $items = self::getMenuItemsData($menu['id']);
+        $items = self::getMenuItemsData($menu['id'], $locale);
         $tree = self::buildMenuTree($items);
 
         // Usamos una versión simple del renderizado recursivo para este método
@@ -104,17 +104,17 @@ class MenuHelper
     public static function renderCustomMenu($location, $locale = null, $options = [])
     {
         // --- Obtención de datos (similar a antes) ---
-        $cacheKey = 'custom_' . $location . '_' . ($locale ?? setting('language', 'es')) . '_' . md5(serialize($options));
+        $cacheKey = 'custom_' . $location . '_' . ($locale ?? (function_exists('detectLanguage') ? detectLanguage() : setting('language', 'es'))) . '_' . md5(serialize($options));
         if (isset(self::$menuCache[$cacheKey])) {
             return self::$menuCache[$cacheKey];
         }
 
-        if (!$locale) $locale = setting('language', 'es');
+        if (!$locale) $locale = function_exists('detectLanguage') ? detectLanguage() : setting('language', 'es');
 
         $menu = self::getMenuData($location, $locale);
         if (!$menu) return '';
 
-        $items = self::getMenuItemsData($menu['id']);
+        $items = self::getMenuItemsData($menu['id'], $locale);
         $tree = self::buildMenuTree($items);
 
         // --- Renderizado con opciones personalizadas ---
@@ -241,7 +241,7 @@ class MenuHelper
         return $stmt->fetch(\PDO::FETCH_ASSOC);
     }
 
-    private static function getMenuItemsData($menuId)
+    private static function getMenuItemsData($menuId, ?string $locale = null)
     {
         $pdo = Database::connect();
 
@@ -271,7 +271,18 @@ class MenuHelper
             $stmt->execute([$menuId]);
         }
 
-        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $items = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        // Optional site-scoped labels; sites without this setting keep their existing titles.
+        $labels = function_exists('site_setting') ? site_setting('menu_item_translations', '') : '';
+        $labels = is_string($labels) ? json_decode($labels, true) : $labels;
+        if ($locale !== null && is_array($labels)) {
+            foreach ($items as &$item) {
+                $label = $labels[(string)$item['id']][$locale] ?? null;
+                if (is_string($label) && trim($label) !== '') $item['title'] = $label;
+            }
+            unset($item);
+        }
+        return $items;
     }
 
     /**
@@ -384,10 +395,40 @@ class MenuHelper
         $pageId = $item['page_id'] ?? null;
 
         if ($pageId && (int)$pageId === self::getHomepagePageId()) {
-            return '/';
+            $link = '/';
         }
 
-        return $link;
+        return self::localizeLink($link);
+    }
+
+    /**
+     * En una visita con prefijo de idioma (/es/…, /en/…), los enlaces internos a rutas que existen en todos los
+     * idiomas (portada, «language_url_paths», listados del blog) llevan ese prefijo. Externos, correos y el resto, igual.
+     */
+    private static function localizeLink(string $link): string
+    {
+        try {
+            $lang = \Screenart\Musedock\Services\LanguageUrl::prefixLanguage();
+            if (!$lang || $link === '' || $link[0] !== '/' || str_starts_with($link, '//')) {
+                return $link;
+            }
+            $parts = parse_url($link);
+            $path = $parts['path'] ?? '/';
+            if (preg_match('#^/' . preg_quote($lang, '#') . '(/|$)#', $path)) {
+                return $link;
+            }
+            $multi = $path === '/' || \Screenart\Musedock\Services\LanguageUrl::isMultilingualPath($path)
+                || \Screenart\Musedock\Services\LanguageUrl::isBlogListPath($path);
+            if (!$multi) {
+                return $link;
+            }
+            $out = '/' . $lang . ($path === '/' ? '/' : $path);
+            if (isset($parts['query'])) $out .= '?' . $parts['query'];
+            if (isset($parts['fragment'])) $out .= '#' . $parts['fragment'];
+            return $out;
+        } catch (\Throwable $e) {
+            return $link;
+        }
     }
 
     /**

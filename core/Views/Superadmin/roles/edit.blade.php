@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Editar rol')
 @section('content')
+@if($role['tenant_id']!==null && ($role['slug']??'')==='admin')<div class="alert alert-info">{{ __('roles_catalog.admin_full') }}</div>@else
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2>Editar rol: {{ $role['name'] }}</h2>
@@ -133,4 +134,5 @@ function deselectAllPermissions() {
     });
 }
 </script>
+@endif
 @endsection

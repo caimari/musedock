@@ -1,0 +1,49 @@
+/* Editorial mastheads share the page column; backgrounds remain full width. */
+html body.md-editorial-aligned:not(.header-boxed) .header-logo-above-nav>.container,
+html body.md-editorial-aligned:not(.header-boxed) .header-top>.container,
+html body.md-editorial-aligned:not(.header-boxed) .header-top>.container-fluid,
+html body.md-editorial-aligned:not(.footer-boxed) .footer-minimal-copyright>.container,
+html body.md-editorial-aligned:not(.footer-boxed) .footer-minimal-legal>.container,
+html body.md-editorial-aligned:not(.footer-boxed) .footer-area>.container,
+html body.md-editorial-aligned:not(.footer-boxed) .footer-bottom-area>.container{width:100%!important;max-width:1170px!important;padding-left:15px!important;padding-right:15px!important;margin-left:auto!important;margin-right:auto!important}
+html body.md-editorial-aligned .header-logo-above-nav .main-navigation>ul>li:first-child>a{padding-left:0!important}
+html body.md-editorial-aligned .header-layout-logo-above .logo-above-brand-center>a>div{align-items:center!important;text-align:center!important}
+html body.md-editorial-aligned .header-layout-logo-above .logo-above-brand-center>a>div>div:last-child{align-self:center!important;text-align:center!important;margin-left:0!important;margin-right:0!important}
+html body.md-editorial-aligned .header-layout-logo-above .header-brand-logo{object-fit:contain!important;flex-shrink:0}
+
+/* Enlaces del artista al pie de entrevistas y artículos (.cross-publish-links): redes como iconos, el resto con su texto. */
+.cross-publish-links a{display:inline-flex!important;align-items:center;gap:.4rem;transition:background-color .15s,border-color .15s}
+.cross-publish-links a:hover{background:rgba(127,127,127,.1);border-color:rgba(127,127,127,.55)!important}
+.cross-publish-links a::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f0ac";font-size:.85em;opacity:.75;line-height:1}
+.cross-publish-links a[href*="instagram.com"],.cross-publish-links a[href*="facebook.com"],.cross-publish-links a[href*="youtube.com"],.cross-publish-links a[href*="youtu.be"],.cross-publish-links a[href*="vimeo.com"],.cross-publish-links a[href*="spotify.com"],.cross-publish-links a[href*="imdb.com"],.cross-publish-links a[href*="twitter.com"],.cross-publish-links a[href*="//x.com"],.cross-publish-links a[href*="linkedin.com"],.cross-publish-links a[href*="amazon."]{width:2.3rem;height:2.3rem;padding:0!important;justify-content:center;font-size:0!important;gap:0}
+.cross-publish-links a[href*="instagram.com"]::before,.cross-publish-links a[href*="facebook.com"]::before,.cross-publish-links a[href*="youtube.com"]::before,.cross-publish-links a[href*="youtu.be"]::before,.cross-publish-links a[href*="vimeo.com"]::before,.cross-publish-links a[href*="spotify.com"]::before,.cross-publish-links a[href*="imdb.com"]::before,.cross-publish-links a[href*="twitter.com"]::before,.cross-publish-links a[href*="//x.com"]::before,.cross-publish-links a[href*="linkedin.com"]::before,.cross-publish-links a[href*="amazon."]::before{font-family:"Font Awesome 5 Brands";font-weight:400;font-size:1.05rem;opacity:1}
+.cross-publish-links a[href*="instagram.com"]::before{content:"\f16d"}
+.cross-publish-links a[href*="facebook.com"]::before{content:"\f39e"}
+.cross-publish-links a[href*="youtube.com"]::before,.cross-publish-links a[href*="youtu.be"]::before{content:"\f167"}
+.cross-publish-links a[href*="vimeo.com"]::before{content:"\f27d"}
+.cross-publish-links a[href*="spotify.com"]::before{content:"\f1bc"}
+.cross-publish-links a[href*="imdb.com"]::before{content:"\f2d8"}
+.cross-publish-links a[href*="twitter.com"]::before,.cross-publish-links a[href*="//x.com"]::before{content:"\f099"}
+.cross-publish-links a[href*="linkedin.com"]::before{content:"\f0e1"}
+.cross-publish-links a[href*="amazon."]::before{content:"\f270"}
+.cross-publish-links a[href*="tiktok.com"]::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f001"}
+.cross-publish-links a[href*="podbean.com"]::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f2ce"}
+/* Enlaces al pie de las entrevistas de los festivales (.interview-links): mismos botones e iconos que en los medios editoriales. */
+.interview .interview-links{list-style:none!important;padding:0!important;margin:1rem 0 0!important;display:flex;flex-wrap:wrap;gap:.5rem}
+.interview .interview-links li{margin:0!important;padding:0!important}
+.interview .interview-links li::before,.interview .interview-links li::marker{content:none!important}
+.interview .interview-links a{display:inline-flex;align-items:center;gap:.45rem;padding:.4rem .85rem;border:1px solid rgba(127,127,127,.3);border-radius:999px;font-size:.9rem;line-height:1.4;text-decoration:none!important;color:inherit;transition:background-color .15s,border-color .15s}
+.interview .interview-links a:hover{background:rgba(127,127,127,.1);border-color:rgba(127,127,127,.55)}
+.interview .interview-links a::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f0ac";font-size:.85em;opacity:.75;line-height:1}
+.interview .interview-links a:is([href*="instagram.com"],[href*="facebook.com"],[href*="youtube.com"],[href*="youtu.be"],[href*="vimeo.com"],[href*="spotify.com"],[href*="imdb.com"],[href*="twitter.com"],[href*="//x.com"],[href*="linkedin.com"],[href*="drive.google.com"])::before{font-family:"Font Awesome 5 Brands";font-weight:400;font-size:1rem;opacity:1}
+.interview .interview-links a[href*="instagram.com"]::before{content:"\f16d"}
+.interview .interview-links a[href*="facebook.com"]::before{content:"\f39e"}
+.interview .interview-links a:is([href*="youtube.com"],[href*="youtu.be"])::before{content:"\f167"}
+.interview .interview-links a[href*="vimeo.com"]::before{content:"\f27d"}
+.interview .interview-links a[href*="spotify.com"]::before{content:"\f1bc"}
+.interview .interview-links a[href*="imdb.com"]::before{content:"\f2d8"}
+.interview .interview-links a:is([href*="twitter.com"],[href*="//x.com"])::before{content:"\f099"}
+.interview .interview-links a[href*="linkedin.com"]::before{content:"\f0e1"}
+.interview .interview-links a[href*="drive.google.com"]::before{content:"\f3aa"}
+.interview .interview-links a[href*="tiktok.com"]::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f001"}
+.interview .interview-links a[href*="festival"]::before,.interview .interview-links a[href*="filmfreeway.com"]::before{content:"\f008"}

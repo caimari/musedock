@@ -81,7 +81,7 @@
     @if($ogDescription)
     <meta property="og:description" content="{{ $ogDescription }}">
     @endif
-    <meta property="og:url" content="{{ url($_SERVER['REQUEST_URI']) }}">
+    <meta property="og:url" content="{{ $canonicalUrl ?: seo_self_url() }}">
     @if($_siteName)
     <meta property="og:site_name" content="{{ $_siteName }}">
     @endif
@@ -94,7 +94,7 @@
     @if($canonicalUrl)
     <link rel="canonical" href="{{ $canonicalUrl }}">
     @else
-    <link rel="canonical" href="{{ url($_SERVER['REQUEST_URI']) }}">
+    <link rel="canonical" href="{{ seo_self_url() }}">
     @endif
 
     {{-- Twitter/X Cards --}}
@@ -116,8 +116,7 @@
     <meta name="twitter:image" content="{{ asset($_ogImage) }}">
     @endif
 
-    {{-- Canonical y RSS --}}
-    <link rel="canonical" href="{{ url($_SERVER['REQUEST_URI']) }}">
+    {{-- RSS (el canonical va arriba, uno solo) --}}
     @if($_siteName)
     <link rel="alternate" type="application/rss+xml" title="{{ $_siteName }} RSS Feed" href="{{ url('/feed') }}">
     @endif

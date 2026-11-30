@@ -25,7 +25,7 @@ class CsrfMiddleware
 
         // Iniciar sesión si no está activa
         if (session_status() !== PHP_SESSION_ACTIVE) {
-            session_start();
+            \Screenart\Musedock\Security\SessionSecurity::startSession();
         }
 
         // Obtener token de diferentes fuentes
@@ -202,6 +202,12 @@ class CsrfMiddleware
         $musedockBase = '/' . trim((string) \Screenart\Musedock\Env::get('ADMIN_PATH_MUSEDOCK', 'musedock'), '/');
         if (strpos($uri, $musedockBase) === 0) {
             return "{$musedockBase}/login";
+        }
+
+        // Área de socios y organizadores: su propio login, no el del panel
+        $path = (string) parse_url($uri, PHP_URL_PATH);
+        if (strpos($path, '/members') === 0 || strpos($path, '/organizer') === 0) {
+            return '/members/login';
         }
 
         // Si es customer (comienza con /customer)

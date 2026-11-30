@@ -3,7 +3,7 @@
 @section('title', 'Configuración - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'settings', 'tenantId' => $tenantId ?? 0, 'tenants' => $tenants ?? []])

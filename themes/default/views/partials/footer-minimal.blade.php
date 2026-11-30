@@ -85,6 +85,19 @@
                 $urlPrivacidad = $legalPageUrl(['privacy', 'privacidad', 'politica-de-privacidad'], 'privacy');
                 $urlCookies    = $legalPageUrl(['cookie-policy', 'cookies', 'politica-de-cookies'], 'cookie-policy');
                 $urlTerminos   = $legalPageUrl(['terms-and-conditions', 'terminos-y-condiciones', 'terminos', 'terms'], 'terms-and-conditions');
+
+                // Diario ilustrado: en una visita con prefijo de idioma (/es/…), el enlace lleva a esa versión si la ruta la tiene
+                $__legalLang = themeOption('blog.blog_layout', 'grid') === 'journal' ? \Screenart\Musedock\Services\LanguageUrl::prefixLanguage() : null;
+                if ($__legalLang) {
+                    $__legalLocal = function (string $u) use ($__legalLang): string {
+                        $path = (string) parse_url($u, PHP_URL_PATH);
+                        return \Screenart\Musedock\Services\LanguageUrl::isMultilingualPath($path) && !str_starts_with($path, "/{$__legalLang}/") ? url("/{$__legalLang}{$path}") : $u;
+                    };
+                    $urlAvisoLegal = $__legalLocal($urlAvisoLegal);
+                    $urlPrivacidad = $__legalLocal($urlPrivacidad);
+                    $urlCookies = $__legalLocal($urlCookies);
+                    $urlTerminos = $__legalLocal($urlTerminos);
+                }
             @endphp
 
             @if($hasFooterLegalMenu)

@@ -203,7 +203,7 @@
                         <div class="row">
                             @if(!empty($prevPost))
                             <div class="col-md-6 mb-3 mb-md-0">
-                                <a href="{{ blog_url($prevPost->slug) }}" class="text-decoration-none">
+                                <a href="{{ $prevPost->public_url ?? blog_url($prevPost->slug) }}" class="text-decoration-none">
                                     <div class="d-flex align-items-center">
                                         <i class="lni lni-arrow-left me-2"></i>
                                         <div>
@@ -217,7 +217,7 @@
 
                             @if(!empty($nextPost))
                             <div class="col-md-6 text-md-end">
-                                <a href="{{ blog_url($nextPost->slug) }}" class="text-decoration-none">
+                                <a href="{{ $nextPost->public_url ?? blog_url($nextPost->slug) }}" class="text-decoration-none">
                                     <div class="d-flex align-items-center justify-content-md-end">
                                         <div>
                                             <small class="text-muted d-block">{{ __('blog.frontend.next_post') }}</small>

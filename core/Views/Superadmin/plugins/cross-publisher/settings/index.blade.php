@@ -120,6 +120,60 @@
             </div>
         </div>
 
+        @if(isset($routingRules, $routingTargets))
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="card-title mb-0">Reglas de reparto (red editorial)</h5></div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">Palabras que, si aparecen en las etiquetas, categorías o título del original, hacen que el medio salga <strong>sugerido</strong> (marcado) al llevar una pieza a otros medios. Separadas por comas; da igual mayúsculas y tildes. Solo sugiere: quien añade a la cola decide. Vacío = el medio no recibe sugerencias.</p>
+                <div class="row g-2">
+                    @foreach($routingTargets as $t)
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1" for="rule_{{ $t->id }}"><strong>{{ $t->name }}</strong> <span class="text-muted">({{ $t->domain }})</span></label>
+                        <input type="text" class="form-control form-control-sm" id="rule_{{ $t->id }}" name="routing_rules[{{ $t->id }}]" value="{{ $routingRules[$t->id] ?? '' }}" placeholder="p. ej. méxico, mexicano, cdmx">
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+        @endif
+
+        @if(isset($summaryCategories, $routingTargets))
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="card-title mb-0">Categoría de los resúmenes editoriales</h5></div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Categoría del medio en la que cae cada resumen (la crea si no existe). Vacío = valor general;
+                    <code>-</code> = sin categoría fija. Por defecto, los resúmenes de <strong>entrevistas</strong> van a
+                    <strong>«Creadores»</strong> en el idioma del medio («Creators» en inglés…), que sirve para cineastas,
+                    compositores, productores o artistas; los de <strong>otras piezas</strong> (noticias), sin categoría fija.
+                    No se admite «Entrevistas»: el sistema reconoce por ella las entrevistas originales.
+                </p>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1" for="sc_interview"><strong>General — resúmenes de entrevistas</strong></label>
+                        <input type="text" class="form-control form-control-sm" id="sc_interview" name="summary_categories[interview]" value="{{ $summaryCategories['interview'] }}" maxlength="80" placeholder="automática: Creadores / Creators…">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1" for="sc_other"><strong>General — resúmenes de otras piezas</strong></label>
+                        <input type="text" class="form-control form-control-sm" id="sc_other" name="summary_categories[other]" value="{{ $summaryCategories['other'] }}" maxlength="80" placeholder="ninguna">
+                    </div>
+                </div>
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Medio</th><th style="width:32%">Entrevistas</th><th style="width:32%">Otras piezas</th></tr></thead>
+                    <tbody>
+                    @foreach($routingTargets as $t)
+                        <tr>
+                            <td class="small"><strong>{{ $t->name }}</strong> <span class="text-muted">({{ $t->domain }})</span></td>
+                            <td><input type="text" class="form-control form-control-sm" name="summary_categories[media][{{ $t->id }}][interview]" value="{{ $summaryCategories['media'][$t->id]['interview'] ?? '' }}" maxlength="80" placeholder="{{ $summaryCategoryDefaults[$t->id]['interview'] ?? '' }}" aria-label="Categoría de entrevistas en {{ $t->name }}"></td>
+                            <td><input type="text" class="form-control form-control-sm" name="summary_categories[media][{{ $t->id }}][other]" value="{{ $summaryCategories['media'][$t->id]['other'] ?? '' }}" maxlength="80" placeholder="{{ $summaryCategoryDefaults[$t->id]['other'] ?? '' }}" aria-label="Categoría de otras piezas en {{ $t->name }}"></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @endif
+
         <button type="submit" class="btn btn-primary">
             <i class="bi bi-check-lg me-1"></i>Guardar Configuración
         </button>

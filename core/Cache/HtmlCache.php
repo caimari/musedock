@@ -20,6 +20,9 @@ use Screenart\Musedock\Logger;
  */
 class HtmlCache
 {
+    /** Changes to the security policy require regeneration of older cache entries. */
+    public const FORMAT_VERSION = 2;
+
     /** Base directory for all HTML cache files */
     private const CACHE_BASE = '/storage/html-cache';
 
@@ -115,6 +118,7 @@ class HtmlCache
 
             // Write meta file (tags + timestamp + ttl)
             $meta = [
+                'format_version' => self::FORMAT_VERSION,
                 'uri'        => $uri,
                 'tenant_id'  => $tenantId,
                 'tags'       => $tags,
@@ -125,6 +129,10 @@ class HtmlCache
                 // absolutas; servir la copia en otro host carga las fuentes de otro origen y
                 // el navegador las bloquea por CORS (iconos rotos)
                 'host'       => $host,
+                'security_headers' => array_values(array_filter(headers_list(), static function (string $header): bool {
+                    return !preg_match('/[\r\n]/', $header)
+                        && (bool) preg_match('/\A(?:Content-Security-Policy|X-Frame-Options|X-Content-Type-Options|Referrer-Policy|Permissions-Policy):/i', $header);
+                })),
             ];
             $metaPath = $cachePath . self::META_EXT;
             @file_put_contents($metaPath, json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
@@ -256,15 +264,27 @@ class HtmlCache
         }
 
         // Make internal HTTP request to generate the page
+        if (!preg_match('/\A[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\z/Di', $domain)
+            || !str_starts_with($uri, '/') || str_starts_with($uri, '//')
+            || preg_match('/[\\\\\x00-\x20\x7f]/', $uri)) {
+            return false;
+        }
         $url = 'https://' . $domain . $uri;
+        $ip = \Screenart\Musedock\Security\UrlGuard::resolvePublicIp($url);
+        if ($ip === null) {
+            return false;
+        }
 
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+            CURLOPT_PROXY          => '',
+            CURLOPT_RESOLVE        => [$domain . ':443:' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
             CURLOPT_TIMEOUT        => 30,
-            CURLOPT_SSL_VERIFYPEER => false, // Internal request
-            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HTTPHEADER     => [
                 'X-Cache-Warm: 1',              // Signal to middleware: generate + cache
                 'X-Cache-Bypass: 1',             // Don't serve from cache
@@ -288,6 +308,12 @@ class HtmlCache
     /**
      * Purge all cache for a tenant (or all tenants if null).
      */
+    /** Invalidate exactly one site; null is master, unlike purge(null) which means all sites. */
+    public static function purgeSite(?int $tenantId): int
+    {
+        return self::removeDir(self::tenantDir($tenantId));
+    }
+
     public static function purge(?int $tenantId = null): int
     {
         $count = 0;
@@ -498,6 +524,11 @@ class HtmlCache
     public static function onPostSaved(array $postData, ?int $tenantId, bool $regenerate = true): void
     {
         self::invalidateSitemap($tenantId);
+        // Sibling chapter navigation may change when any post is hidden, removed or renamed.
+        try {
+            $q=\Screenart\Musedock\Database::connect()->prepare('SELECT id FROM editorial_collections WHERE site_id=? LIMIT 1');$q->execute([(int)($tenantId??0)]);
+            if($q->fetchColumn())self::purgeSite($tenantId);
+        }catch(\PDOException $e){if(!in_array($e->getCode(),['42P01','42S02','HY000'],true))throw $e;}
         if (!self::isEnabled()) return;
 
         $slug = $postData['slug'] ?? '';
@@ -658,9 +689,11 @@ class HtmlCache
             '/customer/',
             '/.well-known/',
             '/mcp',
+            '/collections',
             '/organizer',
-            '/md-members',
+            '/members',
             '/md-forms',
+            '/preview/',   // vista previa privada de borradores (BlogPreview)
         ];
 
         $uriLower = strtolower($uri);
@@ -910,10 +943,10 @@ class HtmlCache
         try {
             $pdo = Database::connect();
             if ($tenantId !== null) {
-                $stmt = $pdo->prepare("SELECT slug FROM blog_posts WHERE status = 'published' AND tenant_id = ? ORDER BY published_at DESC LIMIT ?");
+                $stmt = $pdo->prepare("SELECT slug FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? ORDER BY published_at DESC LIMIT ?");
                 $stmt->execute([$tenantId, $limit]);
             } else {
-                $stmt = $pdo->prepare("SELECT slug FROM blog_posts WHERE status = 'published' AND tenant_id IS NULL ORDER BY published_at DESC LIMIT ?");
+                $stmt = $pdo->prepare("SELECT slug FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL ORDER BY published_at DESC LIMIT ?");
                 $stmt->execute([$limit]);
             }
             return $stmt->fetchAll(\PDO::FETCH_ASSOC);

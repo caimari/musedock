@@ -53,6 +53,16 @@
                         @endif
                     </div>
                 </a>
+                @if(themeOption('header.header_brand_social_enabled', false))
+                    <div class="header-brand-social" aria-label="{{ detectLanguage() === 'en' ? 'Social media' : 'Redes sociales' }}">
+                        @foreach(['instagram' => ['Instagram', 'fa-instagram'], 'facebook' => ['Facebook', 'fa-facebook-f'], 'vimeo' => ['Vimeo', 'fa-vimeo-v']] as $network => $social)
+                            @php $socialUrl = site_setting('social_' . $network, ''); @endphp
+                            @if(!empty($socialUrl))
+                                <a href="{{ $socialUrl }}" target="_blank" rel="noopener" aria-label="{{ $social[0] }}"><i class="fab {{ $social[1] }}" aria-hidden="true"></i></a>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <div class="header-right-content">

@@ -51,14 +51,32 @@ if (!function_exists('shop_setting')) {
         $tenantId = function_exists('tenant_id') ? tenant_id() : null;
 
         if ($tenantId !== null) {
-            return function_exists('tenant_setting')
+            $value = function_exists('tenant_setting')
                 ? tenant_setting("shop_{$key}", $default)
+                : $default;
+        } else {
+            $value = function_exists('setting')
+                ? setting("shop_{$key}", $default)
                 : $default;
         }
 
-        return function_exists('setting')
-            ? setting("shop_{$key}", $default)
-            : $default;
+        // Secretos de Stripe cifrados al guardar (auditoría 2026-11-30); los antiguos en claro se leen igual
+        if (in_array($key, shop_secret_setting_keys(), true) && is_string($value) && $value !== '') {
+            $plain = \Screenart\Musedock\Security\SettingSecret::decrypt($value, 'shop-stripe');
+            return $plain !== '' ? $plain : $default;
+        }
+
+        return $value;
+    }
+}
+
+/**
+ * Ajustes de la tienda que son secretos: se guardan cifrados y nunca se devuelven al panel.
+ */
+if (!function_exists('shop_secret_setting_keys')) {
+    function shop_secret_setting_keys(): array
+    {
+        return ['stripe_secret_key', 'stripe_webhook_secret'];
     }
 }
 

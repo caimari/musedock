@@ -19,6 +19,10 @@
             $carouselPosts = array_slice($sortedByViews, 0, $carouselCount);
         }
 
+        $carouselPosts = \Screenart\Musedock\Services\BlogHeroService::pin($carouselPosts, $heroPrimaryPost ?? null, 5);
+        // Páginas de archivo (autor): sin el banner grande, solo la lista de artículos.
+        if (!empty($hide_hero)) { $carouselPosts = []; }
+
         // Grid = ALL posts in original date order
         $rest = $postsArray;
     @endphp
@@ -62,10 +66,10 @@
                     }
                 }
                 $cAuthorUrl = null;
-                if ($cAuthorName && (($cPost->user_type ?? '') === 'admin')) {
+                if ($cAuthorName && blog_author_admin_id($cPost) !== null) {
                     $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
                     $__aStmt = $__pdo->prepare("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1");
-                    $__aStmt->execute([$cPost->user_id]);
+                    $__aStmt->execute([blog_author_admin_id($cPost)]);
                     $__aData = $__aStmt->fetch(\PDO::FETCH_OBJ);
                     if ($__aData && $__aData->author_page_enabled && $__aData->author_slug) {
                         $cAuthorUrl = blog_url($__aData->author_slug, 'author');
@@ -78,7 +82,7 @@
             <div class="carousel-item @if($idx === 0) active @endif">
                 <div class="row">
                     <div class="col-md-7 mb-3 mb-md-0">
-                        <a href="{{ blog_url($cPost->slug) }}" class="d-block overflow-hidden rounded" style="height: 360px; background-color: #f0f2f5;">
+                        <a href="{{ blog_url($cPost->slug) }}" class="d-block overflow-hidden rounded md-blog-cover" style="height: 360px; background-color: #f0f2f5;">
                             <img src="{{ $cImg }}" alt="{{ $cPost->title }}" loading="lazy" style="width: 100%; height: 100%; object-fit: cover;">
                         </a>
                     </div>
@@ -89,7 +93,7 @@
                         <div class="post-meta text-muted small" style="margin-bottom: 8px;">
                             <span><i class="far fa-calendar"></i> {{ $cDateStr }}</span>
                             @if($cAuthorName)
-                            <span class="ms-2"><i class="far fa-user"></i> @if($cAuthorUrl)<a href="{{ $cAuthorUrl }}" class="text-muted">{{ $cAuthorName }}</a>@else{{ $cAuthorName }}@endif</span>
+                            <span class="ms-2"><i class="far fa-user"></i> @if($cAuthorUrl)<a href="{{ $cAuthorUrl }}" class="text-muted" style="color:inherit !important;text-decoration:none">{{ $cAuthorName }}</a>@else{{ $cAuthorName }}@endif</span>
                             @endif
                         </div>
                         <p class="text-muted" style="font-size: 0.9rem; line-height: 1.5; margin: 0;">{{ $cExcerpt }}</p>
@@ -174,10 +178,10 @@
                                 }
                             }
                             $postAuthorUrl = null;
-                            if ($postAuthorName && (($post->user_type ?? '') === 'admin')) {
+                            if ($postAuthorName && blog_author_admin_id($post) !== null) {
                                 $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
                                 $__aStmt = $__pdo->prepare("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1");
-                                $__aStmt->execute([$post->user_id]);
+                                $__aStmt->execute([blog_author_admin_id($post)]);
                                 $__aData = $__aStmt->fetch(\PDO::FETCH_OBJ);
                                 if ($__aData && $__aData->author_page_enabled && $__aData->author_slug) {
                                     $postAuthorUrl = blog_url($__aData->author_slug, 'author');
@@ -186,7 +190,7 @@
                         @endphp
                         <span><i class="far fa-calendar"></i> {{ $dateStr }}</span>
                         @if($postAuthorName)
-                        <span class="ms-2"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
+                        <span class="ms-2"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted" style="color:inherit !important;text-decoration:none">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
                         @endif
                     </div>
 

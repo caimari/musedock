@@ -14,6 +14,18 @@ class PageTranslation extends Model
         'locale',
         'title',
         'content',
+        // SEO de la traducción: sin ellos la portada en otro idioma heredaba el título/descripción del idioma base
+        // y el editor de traducciones los mostraba vacíos (al guardar se borraban)
+        'slug',
+        'seo_title',
+        'seo_description',
+        'seo_keywords',
+        'seo_image',
+        'canonical_url',
+        'robots_directive',
+        'twitter_title',
+        'twitter_description',
+        'twitter_image',
         'tenant_id',
         'created_at',
         'updated_at',

@@ -95,27 +95,10 @@
                         <small class="text-muted">Agrupa permisos por sección para facilitar su asignación a roles</small>
                     </div>
                 </div>
-                @if($multiTenantEnabled)
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label">Tenant</label>
-                        <select name="tenant_id" class="form-control">
-                            <option value="">Global (disponible para todos)</option>
-                            @foreach ($tenants as $tenant)
-                                <option value="{{ $tenant['id'] }}">
-                                    {{ $tenant['name'] }}
-                                    @if(!empty($tenant['domain']))
-                                        ({{ $tenant['domain'] }})
-                                    @endif
-                                </option>
-                            @endforeach
-                        </select>
-                        <small class="text-muted">Los permisos globales están disponibles para asignar en cualquier tenant</small>
-                    </div>
-                </div>
-                @else
                 <input type="hidden" name="tenant_id" value="">
-                @endif
+                <p class="text-muted">{{ __('roles_catalog.global_notice') }}</p>
+                <div class="mb-3"><label class="form-label" for="catalog-scope">{{ __('roles_catalog.scope') }}</label>
+                <select id="catalog-scope" name="scope" class="form-select"><option value="tenant" {{ 'tenant'==='tenant'?'selected':'' }}>{{ __('roles_catalog.scope_tenant') }}</option><option value="superadmin" {{ 'tenant'==='superadmin'?'selected':'' }}>{{ __('roles_catalog.scope_superadmin') }}</option></select></div>
                 <div class="mt-4 d-flex justify-content-end">
                     <a href="/musedock/permissions" class="btn btn-light me-2">Cancelar</a>
                     <button type="submit" class="btn btn-success">Guardar permiso</button>

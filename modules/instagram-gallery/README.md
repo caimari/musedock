@@ -1,3 +1,5 @@
+> **Documento vigente:** [docs/FUNCIONAMIENTO.md](docs/FUNCIONAMIENTO.md). Lo que sigue describe la versión antigua (Basic Display API).
+
 # Instagram Gallery Module 📸
 
 Módulo completo de galería de Instagram para MuseDock con conexión directa a Instagram Basic Display API.

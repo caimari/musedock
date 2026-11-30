@@ -97,6 +97,48 @@
         </div>
 
         @if(($userType ?? '') === 'super_admin' && !empty($noticeLocale))
+        @if(in_array($userType ?? '', ['super_admin', 'admin'], true))
+        {{-- Zona horaria del perfil: las fechas del panel se muestran en ella --}}
+        <div class="card mb-3">
+          <div class="card-header">
+            <h5 class="card-title mb-0"><i class="bi bi-clock"></i> Zona horaria</h5>
+          </div>
+          <div class="card-body">
+            @php
+              $tzCurrent = (string) ($user->timezone ?? '');
+              $tzSite = (string) ((function_exists('site_setting') ? site_setting('timezone', null) : null) ?: setting('timezone', 'UTC'));
+              $tzCommon = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/Lisbon', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Mexico_City', 'America/Bogota', 'America/Lima', 'America/Santiago', 'America/Argentina/Buenos_Aires', 'Asia/Tokyo', 'UTC'];
+            @endphp
+            <form method="POST" action="{{ route('profile.update-timezone') }}">
+              @csrf
+              <div class="mb-2">
+                <label for="timezone" class="form-label">Las fechas y horas del panel se muestran en esta zona</label>
+                <select class="form-select" id="timezone" name="timezone">
+                  <option value="" {{ $tzCurrent === '' ? 'selected' : '' }}>La del sitio ({{ $tzSite }})</option>
+                  <optgroup label="Habituales">
+                    @foreach($tzCommon as $tz)
+                      <option value="{{ $tz }}" {{ $tzCurrent === $tz ? 'selected' : '' }}>{{ str_replace('_', ' ', $tz) }}</option>
+                    @endforeach
+                  </optgroup>
+                  <optgroup label="Todas">
+                    @foreach(\DateTimeZone::listIdentifiers() as $tz)
+                      @if(!in_array($tz, $tzCommon, true))
+                        <option value="{{ $tz }}" {{ $tzCurrent === $tz ? 'selected' : '' }}>{{ str_replace('_', ' ', $tz) }}</option>
+                      @endif
+                    @endforeach
+                  </optgroup>
+                </select>
+                <div class="form-text">Ahora: {{ user_datetime(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 'd/m/Y H:i') }} ({{ display_timezone() }})</div>
+              </div>
+              <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary">Guardar zona horaria</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        @endif
+
         {{-- Idioma de los avisos --}}
         <div class="card mb-3">
           <div class="card-header">

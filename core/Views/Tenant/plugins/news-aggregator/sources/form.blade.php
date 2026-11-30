@@ -3,7 +3,7 @@
 @section('title', ($action === 'edit' ? 'Editar' : 'Añadir') . ' Fuente - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'sources'])

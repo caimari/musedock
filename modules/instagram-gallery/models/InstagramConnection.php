@@ -4,6 +4,7 @@ namespace Modules\InstagramGallery\Models;
 
 use PDO;
 use Exception;
+use Modules\InstagramGallery\Services\SocialSecret;
 
 class InstagramConnection
 {
@@ -21,6 +22,15 @@ class InstagramConnection
     public ?string $facebook_page_token = null;
     public ?string $facebook_user_token = null;
     public int $facebook_enabled = 0;
+    public ?string $fb_app_id = null;
+    public ?string $fb_app_secret = null;
+    public ?string $fb_config_id = null;
+    public int $min_gap_minutes = 90;
+    public ?string $checked_at = null;
+    public ?string $alerted_at = null;
+
+    /** Columnas que se guardan cifradas (ver SocialSecret). */
+    public const SECRETS = ['app_secret', 'access_token', 'refresh_token', 'facebook_page_token', 'facebook_user_token', 'fb_app_secret'];
     public string $instagram_user_id;
     public string $username;
     public ?string $profile_picture;
@@ -32,6 +42,36 @@ class InstagramConnection
     public ?string $last_error;
     public ?string $created_at;
     public ?string $updated_at;
+
+    /** Cuenta compartida (del superadmin) que este sitio tiene asignada. */
+    private const SHARED_SQL = '((tenant_id IS NULL OR tenant_id = 0) AND id IN (SELECT connection_id FROM social_account_sites WHERE tenant_id = ?))';
+
+    public function isShared(): bool
+    {
+        return $this->tenant_id === null || $this->tenant_id === 0;
+    }
+
+    /** ¿Puede este sitio usar la cuenta? Propia, o compartida y asignada. */
+    public function usableBy(int $tenantId): bool
+    {
+        if (!$this->isShared()) {
+            return $this->tenant_id === $tenantId;
+        }
+        $q = self::getPdo()->prepare('SELECT 1 FROM social_account_sites WHERE connection_id = ? AND tenant_id = ?');
+        $q->execute([$this->id, $tenantId]);
+
+        return (bool) $q->fetchColumn();
+    }
+
+    public function facebookReady(): bool
+    {
+        return !empty($this->facebook_page_id) && !empty($this->facebook_page_token) && !empty($this->facebook_enabled);
+    }
+
+    public function instagramReady(): bool
+    {
+        return $this->is_active === 1 && $this->access_token !== '' && !$this->isTokenExpired();
+    }
 
     public static function setPdo(PDO $pdo): void
     {
@@ -74,10 +114,10 @@ class InstagramConnection
             if ($includeGlobal) {
                 $stmt = $pdo->prepare('
                     SELECT * FROM instagram_connections
-                    WHERE (tenant_id = ? OR tenant_id IS NULL OR tenant_id = 0)
+                    WHERE (tenant_id = ? OR ' . self::SHARED_SQL . ')
                     ORDER BY created_at DESC
                 ');
-                $stmt->execute([$tenantId]);
+                $stmt->execute([$tenantId, $tenantId]);
             } else {
                 $stmt = $pdo->prepare('
                     SELECT * FROM instagram_connections
@@ -112,12 +152,12 @@ class InstagramConnection
         if ($tenantId !== null) {
             $stmt = $pdo->prepare('
                 SELECT * FROM instagram_connections
-                WHERE (tenant_id = ? OR tenant_id IS NULL OR tenant_id = 0)
+                WHERE (tenant_id = ? OR ' . self::SHARED_SQL . ')
                 AND is_active = 1
                 AND token_expires_at > NOW()
                 ORDER BY created_at DESC
             ');
-            $stmt->execute([$tenantId]);
+            $stmt->execute([$tenantId, $tenantId]);
         } else {
             $stmt = $pdo->query('
                 SELECT * FROM instagram_connections
@@ -167,25 +207,13 @@ class InstagramConnection
     public static function getExpiringSoon(int $daysThreshold = 7): array
     {
         $pdo = self::getPdo();
-        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-
-        if ($driver === 'mysql') {
-            $stmt = $pdo->prepare('
-                SELECT * FROM instagram_connections
-                WHERE is_active = 1
-                AND token_expires_at <= DATE_ADD(NOW(), INTERVAL ? DAY)
-                ORDER BY token_expires_at ASC
-            ');
-        } else {
-            $stmt = $pdo->prepare('
-                SELECT * FROM instagram_connections
-                WHERE is_active = 1
-                AND token_expires_at <= NOW() + INTERVAL \':days days\'
-                ORDER BY token_expires_at ASC
-            ');
-        }
-
-        $stmt->execute([$daysThreshold]);
+        $stmt = $pdo->prepare('
+            SELECT * FROM instagram_connections
+            WHERE is_active = 1
+            AND token_expires_at <= ?
+            ORDER BY token_expires_at ASC
+        ');
+        $stmt->execute([date('Y-m-d H:i:s', time() + $daysThreshold * 86400)]);
 
         $connections = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -215,13 +243,13 @@ class InstagramConnection
             $data['tenant_id'] ?? null,
             $data['user_id'] ?? null,
             $data['app_id'] ?? null,
-            $data['app_secret'] ?? null,
+            SocialSecret::encrypt($data['app_secret'] ?? null),
             $data['redirect_uri'] ?? null,
             $data['instagram_user_id'],
             $data['username'],
             $data['profile_picture'] ?? null,
-            $data['access_token'],
-            $data['refresh_token'] ?? null,
+            SocialSecret::encrypt($data['access_token']),
+            SocialSecret::encrypt($data['refresh_token'] ?? null),
             $data['token_expires_at'],
             $data['is_active'] ?? 1
         ]);
@@ -246,12 +274,13 @@ class InstagramConnection
             'app_id', 'app_secret', 'redirect_uri', 'hashtags_preset',
             'facebook_page_id', 'facebook_page_name', 'facebook_page_token',
             'facebook_user_token', 'facebook_enabled',
+            'instagram_user_id', 'fb_app_id', 'fb_app_secret', 'fb_config_id', 'min_gap_minutes', 'checked_at', 'alerted_at',
         ];
 
         foreach ($allowedFields as $field) {
             if (array_key_exists($field, $data)) {
                 $fields[] = "$field = ?";
-                $values[] = $data[$field];
+                $values[] = in_array($field, self::SECRETS, true) ? SocialSecret::encrypt($data[$field]) : $data[$field];
             }
         }
 
@@ -342,6 +371,9 @@ class InstagramConnection
      */
     private static function hydrate(array $data): self
     {
+        foreach (self::SECRETS as $field) {
+            $data[$field] = SocialSecret::decrypt($data[$field] ?? null);
+        }
         $instance = new self();
         $instance->id = (int) $data['id'];
         $instance->tenant_id = $data['tenant_id'] !== null ? (int) $data['tenant_id'] : null;
@@ -355,10 +387,16 @@ class InstagramConnection
         $instance->facebook_page_token = $data['facebook_page_token'] ?? null;
         $instance->facebook_user_token = $data['facebook_user_token'] ?? null;
         $instance->facebook_enabled = (int) ($data['facebook_enabled'] ?? 0);
+        $instance->fb_app_id = $data['fb_app_id'] ?? null;
+        $instance->fb_app_secret = $data['fb_app_secret'] ?? null;
+        $instance->fb_config_id = $data['fb_config_id'] ?? null;
+        $instance->min_gap_minutes = (int) ($data['min_gap_minutes'] ?? 90);
+        $instance->checked_at = $data['checked_at'] ?? null;
+        $instance->alerted_at = $data['alerted_at'] ?? null;
         $instance->instagram_user_id = $data['instagram_user_id'];
         $instance->username = $data['username'];
         $instance->profile_picture = $data['profile_picture'];
-        $instance->access_token = $data['access_token'];
+        $instance->access_token = (string) $data['access_token'];
         $instance->refresh_token = $data['refresh_token'];
         $instance->token_expires_at = $data['token_expires_at'];
         $instance->is_active = (int) $data['is_active'];

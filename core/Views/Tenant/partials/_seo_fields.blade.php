@@ -100,8 +100,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const twitterImageInput = document.getElementById('twitter_image');
 
     // Store the real saved values from PHP (before Chrome autocomplete can touch them)
-    const savedSeoImage = {!! json_encode(old('seo_image', $Page->seo_image ?? '')) !!};
-    const savedTwitterImage = {!! json_encode(old('twitter_image', $Page->twitter_image ?? '')) !!};
+    const savedSeoImage = {!! json_encode(old('seo_image', $Page->seo_image ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+    const savedTwitterImage = {!! json_encode(old('twitter_image', $Page->twitter_image ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 
     function syncFeaturedImage(force) {
         if (!featuredInput) return;

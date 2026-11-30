@@ -87,7 +87,9 @@
 
                     @if($__hdrSearchEnabled)
                         @php $__searchMode = themeOption('header.header_search_mode', 'modal'); @endphp
-                        @if($__searchMode === 'page')
+                        @if($__searchMode === 'inline')
+                            @include('partials._header-search', ['headerSearchEnabled'=>true])
+                        @elseif($__searchMode === 'page')
                         <a href="{{ url('/search') }}" class="header-search-icon" aria-label="Buscar">
                             <i class="fas fa-search"></i>
                         </a>
@@ -134,6 +136,25 @@
                 </div>
 
                 <div class="header-actions">
+                    @if(themeOption('header.nav_language_select', false) && $showLangSelector && site_setting('force_lang', '') === '' && site_setting('show_language_switcher', '1') !== '0')
+                        <div class="md-nav-language">
+                            <details class="md-nav-language-menu">
+                                <summary><i class="fas fa-globe" aria-hidden="true"></i><span>
+                                    @foreach($languages as $lang)
+                                        @if($currentLang === $lang['code']){{ $lang['name'] ?? strtoupper($lang['code']) }}@endif
+                                    @endforeach
+                                </span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+                                <div class="md-nav-language-options">
+                                    @foreach($languages as $lang)
+                                        <a href="?lang={{ $lang['code'] }}" hreflang="{{ $lang['code'] }}" {{ $currentLang === $lang['code'] ? 'aria-current=true' : '' }}>{{ $lang['name'] ?? strtoupper($lang['code']) }}</a>
+                                    @endforeach
+                                </div>
+                            </details>
+                        </div>
+                    @endif
+                    @if(themeOption('header.nav_search_enabled', false))
+                        @include('partials._header-search', ['headerSearchEnabled'=>true])
+                    @endif
                     @if($ctaEnabled)
                         <a href="{{ $ctaUrl }}" class="header-btn">{{ $ctaText }}</a>
                     @endif
@@ -160,8 +181,8 @@
                         var el = document.getElementById('headerLiveClock');
                         if (!el) return;
                         var tz = @json(themeOption('topbar.topbar_clock_timezone', 'Europe/Madrid'));
-                        var locale = @json(themeOption('topbar.topbar_clock_locale', 'es'));
-                        var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT'};
+                        var locale = @json((function_exists('detectLanguage') && function_exists('site_default_language') && detectLanguage() !== site_default_language()) ? detectLanguage() : themeOption('topbar.topbar_clock_locale', 'es'));
+                        var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT','ca':'ca-ES'};
                         var full = localeMap[locale] || 'es-ES';
                         var dateOpts = {weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:tz};
                         var timeOpts = {hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:tz,hour12:locale==='en'};

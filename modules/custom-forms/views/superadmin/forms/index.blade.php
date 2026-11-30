@@ -72,7 +72,7 @@
                                         </button>
                                     </td>
                                     <td class="text-end">
-                                        <div class="btn-group btn-group-sm">
+                                        <div class="d-flex flex-wrap gap-2 align-items-center">
                                             <a href="{{ route('custom-forms.edit', ['id' => $form->id]) }}" class="btn btn-outline-primary" title="{{ __forms('form.edit') }}">
                                                 <i class="bi bi-pencil"></i>
                                             </a>

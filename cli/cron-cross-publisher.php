@@ -4,8 +4,9 @@
  *
  * Procesa la cola de publicaciones pendientes y sincroniza relaciones.
  *
- * Uso: php cli/cron-cross-publisher.php [--verbose] [--dry-run]
- * Ejecutar cada quince minutos mediante el programador del sistema.
+ * Uso: php cli/cron-cross-publisher.php [--verbose] [--dry-run] [--quiet]
+ * Ejecutar cada minuto (los resúmenes «sin espera» salen casi al momento; si no hay nada
+ * listo termina en décimas de segundo). --quiet: no escribe nada si no procesó ni sincronizó.
  */
 
 if (php_sapi_name() !== 'cli') {
@@ -25,11 +26,23 @@ if (!$pluginDir) { fwrite(STDERR,"Cross Publisher installation not found.\n"); e
 \Screenart\Musedock\ModuleAutoloader::registerNamespace('CrossPublisherAdmin', $pluginDir);
 $lockFile=APP_ROOT.'/storage/cache/.cron-cross-publisher.lock';
 $lock=fopen($lockFile,'c');
-if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) { echo "[SKIP] Another Cross Publisher worker is running.\n"; exit; }
+if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) { if (!in_array('--quiet', $argv)) echo "[SKIP] Another Cross Publisher worker is running.\n"; exit; }
 register_shutdown_function(function () use ($lock) { flock($lock,LOCK_UN); fclose($lock); });
 
 $verbose = in_array('--verbose', $argv);
 $dryRun = in_array('--dry-run', $argv);
+// --quiet: se guarda la salida y solo se escribe si hubo trabajo o error (cron cada minuto sin llenar el log)
+$quiet = in_array('--quiet', $argv) && !$verbose;
+$didWork = false;
+if ($quiet) {
+    ob_start();
+    register_shutdown_function(function () use (&$didWork) {
+        if (ob_get_level() > 0) {
+            $out = ob_get_clean();
+            if ($didWork || str_contains($out, '[ERROR]')) echo $out;
+        }
+    });
+}
 
 try {
     $startTime = microtime(true);
@@ -44,6 +57,7 @@ try {
 
         $queueSuccess = count(array_filter($queueResults, fn($r) => $r['success']));
         $queueFailed = count($queueResults) - $queueSuccess;
+        if ($queueResults) $didWork = true;
 
         echo "[QUEUE] Processed: " . count($queueResults) . " items ({$queueSuccess} success, {$queueFailed} failed)\n";
 
@@ -74,6 +88,7 @@ try {
             $syncResults = $syncService->processAutoSync(20);
 
             echo "[SYNC] Synced: {$syncResults['synced']}, Failed: {$syncResults['failed']}\n";
+            if ($syncResults['synced'] || $syncResults['failed']) $didWork = true;
 
             if ($verbose && !empty($syncResults['errors'])) {
                 foreach ($syncResults['errors'] as $err) {

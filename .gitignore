@@ -93,7 +93,7 @@ temp/
 *.db
 
 # Composer
-composer.lock
+# Keep the application lockfile so reviewed security versions are reproducible.
 composer.phar
 
 # Certificados y claves
@@ -156,3 +156,12 @@ public/assets/cache/
 /public/storage/
 /storage/caddy-cache-update.txt
 /modules/*.zip
+
+# Imágenes generadas para redes sociales
+/public/assets/social/
+
+# Contenido de cada medio/tenant (logos, favicons, cabeceras): no va al repositorio del CMS
+/public/assets/editorial/
+
+# Redirecciones por dominio de los tenants (datos de cada sitio)
+/storage/redirects/

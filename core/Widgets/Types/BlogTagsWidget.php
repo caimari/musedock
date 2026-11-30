@@ -104,6 +104,9 @@ class BlogTagsWidget extends WidgetBase
 
         // Obtener etiquetas de la base de datos
         $tags = $this->getTags($orderBy, $orderDir, $limit, $hideEmpty);
+        $translated = array_map(static fn($row)=>(object)$row, $tags);
+        \Screenart\Musedock\Services\TagTranslation::apply($translated);
+        $tags = array_map(static fn($row)=>(array)$row, $translated);
 
         if (empty($tags)) {
             return '';
@@ -205,15 +208,15 @@ class BlogTagsWidget extends WidgetBase
                         t.name,
                         t.slug,
                         t.created_at,
-                        COUNT(DISTINCT pt.post_id) as post_count
+                        COUNT(DISTINCT p.id) as post_count
                     FROM blog_tags t
                     LEFT JOIN blog_post_tags pt ON t.id = pt.tag_id
-                    LEFT JOIN blog_posts p ON pt.post_id = p.id AND p.status = 'published' AND p.deleted_at IS NULL
-                    WHERE t.deleted_at IS NULL";
+                    LEFT JOIN blog_posts p ON pt.post_id = p.id AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
+                    WHERE t.deleted_at IS NULL AND COALESCE(t.tenant_id,0)=:tenant";
 
             if ($hideEmpty) {
                 $sql .= " GROUP BY t.id, t.name, t.slug, t.created_at
-                          HAVING post_count > 0";
+                          HAVING COUNT(DISTINCT p.id) > 0";
             } else {
                 $sql .= " GROUP BY t.id, t.name, t.slug, t.created_at";
             }
@@ -221,6 +224,7 @@ class BlogTagsWidget extends WidgetBase
             $sql .= " ORDER BY {$orderBy} {$orderDir} LIMIT :limit";
 
             $stmt = $pdo->prepare($sql);
+            $stmt->bindValue(':tenant', (int)(function_exists('tenant_id') ? tenant_id() : 0), \PDO::PARAM_INT);
             $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
             $stmt->execute();
 
@@ -236,11 +240,12 @@ class BlogTagsWidget extends WidgetBase
                             t.created_at,
                             0 as post_count
                         FROM blog_tags t
-                        WHERE t.deleted_at IS NULL
+                        WHERE t.deleted_at IS NULL AND COALESCE(t.tenant_id,0)=:tenant
                         ORDER BY {$orderBy} {$orderDir} LIMIT :limit";
 
                 $stmt = $pdo->prepare($sqlAll);
-                $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
+                $stmt->bindValue(':tenant', (int)(function_exists('tenant_id') ? tenant_id() : 0), \PDO::PARAM_INT);
+            $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
                 $stmt->execute();
                 $results = $stmt->fetchAll(\PDO::FETCH_ASSOC);
             }

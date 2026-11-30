@@ -4,7 +4,7 @@
     use Illuminate\Support\Str;
 
     $widgetSlug = $instanceData['widget_slug'] ?? '';
-    $instanceDomId = $instanceData['id'] ?? ('new-' . Str::random(8));
+    $instanceDomId = $instanceData['id'] ?? ('new-' . substr(bin2hex(random_bytes(4)), 0, 8));
     $config = is_array($instanceData['config'] ?? null) ? $instanceData['config'] : [];
     $widgetInfo = $instanceData['widget_info'] ?? ['name' => $widgetSlug];
     $widgetClassInstance = WidgetManager::getWidgetInstance($widgetSlug);

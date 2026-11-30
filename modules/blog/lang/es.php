@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'taxonomy_translations' => 'Traducciones',
+    'taxonomy_translation_name' => 'Nombre traducido',
+    'taxonomy_translation_description' => 'Descripción traducida',
+    'taxonomy_translation_invalid' => 'Traducción no válida: revisa el idioma activo y la longitud de los campos.',
+    'taxonomy_translation_help' => 'Una sola etiqueta o categoría, con nombres por idioma. No cambian las URLs ni los artículos. Deja el nombre vacío para usar el original; los nombres propios normalmente no se traducen.',
+
     // General
     'title' => 'Blog',
     'posts' => 'Posts',

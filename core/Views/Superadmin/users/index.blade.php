@@ -34,9 +34,16 @@
         @endphp
 
         @if ($isSuperadmin || ($userId && PermissionManager::userHasPermission($userId, 'users.create', $tenantId, \Screenart\Musedock\Security\SessionSecurity::getAuthenticatedUser()['type'] ?? null)))
-            <a href="/musedock/users/create" class="btn btn-success">
-                <i class="bi bi-plus-lg me-1"></i> Nuevo Usuario
-            </a>
+            <div class="d-flex gap-2">
+                @if(multi_tenant_enabled())
+                <a href="/musedock/users/invite" class="btn btn-primary" title="Crea la cuenta en el panel de un sitio con sus roles (Colaborador, Redactor, Editor…) y envía la invitación por email">
+                    <i class="bi bi-envelope-plus me-1"></i> Invitar a un sitio
+                </a>
+                @endif
+                <a href="/musedock/users/create" class="btn btn-success">
+                    <i class="bi bi-plus-lg me-1"></i> Nuevo Usuario
+                </a>
+            </div>
         @endif
     </div>
 
@@ -127,9 +134,22 @@
                                         <i class="bi bi-star-fill me-1"></i> Root Admin
                                     </span>
                                 @else
+                                    @if(!empty($user['tenant_id']) && multi_tenant_enabled())
+                                    <span class="badge bg-info" title="Cuenta del panel del sitio con permisos según sus roles">
+                                        <i class="bi bi-person-badge me-1"></i> Panel del sitio
+                                    </span>
+                                    @else
                                     <span class="badge bg-info" title="Admin adicional con permisos basados en roles">
                                         <i class="bi bi-person-badge me-1"></i> Admin
                                     </span>
+                                    @endif
+                                @endif
+                                @if(($user['panel_status'] ?? '') === 'invited' && multi_tenant_enabled())
+                                    <span class="badge bg-secondary ms-1" title="Aún no ha aceptado la invitación">
+                                        <i class="bi bi-hourglass-split me-1"></i> Invitación pendiente
+                                    </span>
+                                @elseif(($user['panel_status'] ?? '') === 'disabled')
+                                    <span class="badge bg-dark ms-1">Desactivada</span>
                                 @endif
                             </td>
                             <td>
@@ -153,6 +173,14 @@
                             </td>
                             <td class="d-flex gap-2">
                                 <a href="/musedock/users/{{ $user['id'] }}/edit?type=admin" class="btn btn-sm btn-outline-secondary">Editar</a>
+                                @if(($user['panel_status'] ?? '') === 'invited' && !empty($user['tenant_id']) && multi_tenant_enabled())
+                                    <form method="POST" action="/musedock/users/{{ $user['id'] }}/resend-invitation" class="d-inline m-0">
+                                        {!! csrf_field() !!}
+                                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Reenviar invitación (el enlace anterior deja de valer)">
+                                            <i class="bi bi-envelope-arrow-up"></i>
+                                        </button>
+                                    </form>
+                                @endif
 
                                 @if ($isSuperadmin)
                                     <button type="button" class="btn btn-sm btn-outline-danger btn-delete-user"

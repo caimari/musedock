@@ -81,6 +81,8 @@ class CategoryController
 
         $pdo = Database::connect();
 
+        $this->validateParent($pdo, $parentId, (int) $tenantId);
+
         // Check duplicate slug
         $check = $pdo->prepare("SELECT id FROM blog_categories WHERE slug = ? AND tenant_id = ? LIMIT 1");
         $check->execute([$slug, $tenantId]);
@@ -141,8 +143,10 @@ class CategoryController
             $params[] = ContentPolicy::plain($input['description']);
         }
         if (array_key_exists('parent_id', $input)) {
+            $parentId = $input['parent_id'] ? (int)$input['parent_id'] : null;
+            $this->validateParent($pdo, $parentId, (int) $cat['tenant_id'], $id);
             $sets[] = "parent_id = ?";
-            $params[] = $input['parent_id'] ? (int)$input['parent_id'] : null;
+            $params[] = $parentId;
         }
 
         if (empty($sets)) {
@@ -183,6 +187,26 @@ class CategoryController
     }
 
     // =========================================================================
+
+    private function validateParent(\PDO $pdo, ?int $parentId, int $tenantId, ?int $categoryId = null): void
+    {
+        if ($parentId === null) return;
+        $seen = $categoryId !== null ? [$categoryId => true] : [];
+        $stmt = $pdo->prepare('SELECT parent_id FROM blog_categories WHERE id = ? AND '
+            . ($tenantId > 0 ? 'tenant_id = ?' : 'tenant_id IS NULL') . ' LIMIT 1');
+        // Validate the whole ancestry: a foreign tenant or a cycle must never
+        // become reachable through a category controlled by this key.
+        while ($parentId !== null) {
+            if ($parentId <= 0 || isset($seen[$parentId]) || count($seen) >= 100) {
+                ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'Invalid category hierarchy.');
+            }
+            $seen[$parentId] = true;
+            $stmt->execute($tenantId > 0 ? [$parentId, $tenantId] : [$parentId]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+            if (!$row) ApiKeyAuth::respond(404, 'NOT_FOUND', 'Parent category not found.');
+            $parentId = !empty($row['parent_id']) ? (int) $row['parent_id'] : null;
+        }
+    }
 
     private function enforceTenantAccess(array $row): void
     {

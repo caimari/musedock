@@ -146,7 +146,7 @@ class McpServer
             }
         }
 
-        if (!$key->is_active || $key->isExpired()) {
+        if (!$key->is_active || $key->isExpired() || !OAuthServer::grantOwnerActive($key->user_id !== null ? (int)$key->user_id : null, (int)$this->tenant['id'])) {
             header('WWW-Authenticate: ' . $challenge . ', error="invalid_token"');
             $this->httpError(401, 'This connection has been revoked or has expired.');
             return false;

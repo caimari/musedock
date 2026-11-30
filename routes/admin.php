@@ -65,13 +65,24 @@ Route::get("$adminPath/logout", 'tenant.AuthController@logout')
      ->middleware(['auth']);
 Route::get("$adminPath/password/forgot", 'tenant.AuthController@forgotPasswordForm');
 Route::post("$adminPath/password/reset", 'tenant.AuthController@sendResetLink');
+Route::get("$adminPath/password/reset", 'tenant.AuthController@resetPasswordFormSecure');
+Route::post("$adminPath/password/reset/complete", 'tenant.AuthController@processPasswordReset');
 Route::get("$adminPath/password/reset/{token}", 'tenant.AuthController@resetPasswordForm');
 Route::post("$adminPath/password/reset/{token}", 'tenant.AuthController@processPasswordReset');
+
+// One-use invitations are separate from password recovery and require CSRF on acceptance.
+Route::get("$adminPath/invitation/{token}", 'tenant.PanelInvitationController@capture');
+Route::get("$adminPath/invitation", 'tenant.PanelInvitationController@form');
+Route::post("$adminPath/invitation", 'tenant.PanelInvitationController@accept');
+Route::get("$adminPath/docs", 'tenant.DocumentationController@index')->middleware('auth');
+Route::get("$adminPath/docs/{slug}", 'tenant.DocumentationController@index')->middleware('auth');
 
 // Perfil de usuario del tenant
 Route::get("$adminPath/profile", 'tenant.ProfileController@index')
      ->middleware(['auth']);
 Route::post("$adminPath/profile/update-name", 'tenant.ProfileController@updateName')
+     ->middleware(['auth']);
+Route::post("$adminPath/profile/update-timezone", 'tenant.ProfileController@updateTimezone')
      ->middleware(['auth']);
 Route::post("$adminPath/profile/update-email", 'tenant.ProfileController@updateEmail')
      ->middleware(['auth']);
@@ -84,6 +95,8 @@ Route::post("$adminPath/profile/delete-avatar", 'tenant.ProfileController@delete
 Route::post("$adminPath/profile/update-author", 'tenant.ProfileController@updateAuthor')
      ->middleware(['auth']);
 Route::post("$adminPath/profile/toggle-author-page", 'tenant.ProfileController@toggleAuthorPage')
+     ->middleware(['auth']);
+Route::post("$adminPath/profile/update-author-slug", 'tenant.ProfileController@updateAuthorSlug')
      ->middleware(['auth']);
 Route::get("$adminPath/avatar/{filename}", 'tenant.ProfileController@serveAvatar')
      ->middleware(['auth']);
@@ -213,6 +226,19 @@ Route::post("$adminPath/widgets/{slug}/save", 'tenant.ThemeWidgetController@save
      ->middleware(['auth'])
      ->name('tenant.widgets.save');
 
+// Panel accounts. The existing web users are kept in their own tables and member areas.
+Route::get("$adminPath/website-users", 'tenant.UserController@website')->middleware(['auth','permission:users.view']);
+Route::get("$adminPath/users/create", 'tenant.UserController@create')->middleware(['auth','permission:users.create']);
+Route::post("$adminPath/users", 'tenant.UserController@store')->middleware(['auth','permission:users.create']);
+Route::get("$adminPath/users/{id}/edit", 'tenant.UserController@edit')->middleware(['auth','permission:users.edit']);
+Route::get("$adminPath/users/edit/{id}", 'tenant.UserController@edit')->middleware(['auth','permission:users.edit']);
+Route::post("$adminPath/users/{id}", 'tenant.UserController@update')->middleware(['auth','permission:users.edit']);
+Route::post("$adminPath/users/{id}/toggle", 'tenant.UserController@toggle')->middleware(['auth','permission:users.delete']);
+Route::post("$adminPath/users/{id}/resend", 'tenant.UserController@resend')->middleware(['auth','permission:users.create']);
+Route::get("$adminPath/users/{id}/posts", 'tenant.UserController@posts')->middleware(['auth','permission:users.edit']);
+Route::post("$adminPath/users/{id}/posts/preview", 'tenant.UserController@previewPosts')->middleware(['auth','permission:users.edit']);
+Route::post("$adminPath/users/{id}/posts/assign", 'tenant.UserController@assignPosts')->middleware(['auth','permission:users.edit']);
+
 // Rutas protegidas por permisos y roles
 Route::get("$adminPath/users", 'tenant.UserController@index')
      ->middleware(['auth', 'permission:users.view']);
@@ -227,9 +253,10 @@ Route::get("$adminPath/settings/email", 'tenant.SettingsController@email')
 Route::post("$adminPath/settings/email", 'tenant.SettingsController@updateEmail')
      ->middleware(['auth', 'permission:settings.edit'])
      ->name('tenant.settings.email.update');
-Route::get("$adminPath/settings/delete-logo", 'tenant.SettingsController@deleteLogo')
+// Auditoría 2026-11-30: borrar logo/favicon por POST (con CSRF), antes GET
+Route::post("$adminPath/settings/delete-logo", 'tenant.SettingsController@deleteLogo')
      ->middleware(['auth', 'permission:settings.edit']);
-Route::get("$adminPath/settings/delete-favicon", 'tenant.SettingsController@deleteFavicon')
+Route::post("$adminPath/settings/delete-favicon", 'tenant.SettingsController@deleteFavicon')
      ->middleware(['auth', 'permission:settings.edit']);
 
 // Settings - Reading (Ajustes de lectura)
@@ -307,6 +334,13 @@ Route::post("$adminPath/settings/security", 'tenant.SettingsController@updateSec
 Route::get("$adminPath/newsletter", 'tenant.NewsletterController@index')
      ->middleware(['auth', 'permission:settings.view'])
      ->name('tenant.newsletter.index');
+// Medios de la red (lista única compartida entre sitios de la misma empresa)
+Route::get("$adminPath/newsletter/network", 'tenant.NewsletterController@network')
+     ->middleware(['auth', 'permission:settings.view'])
+     ->name('tenant.newsletter.network');
+Route::post("$adminPath/newsletter/network", 'tenant.NewsletterController@networkUpdate')
+     ->middleware(['auth', 'permission:settings.edit'])
+     ->name('tenant.newsletter.network.update');
 Route::get("$adminPath/newsletter/campaigns", 'tenant.NewsletterCampaignController@index')
      ->middleware(['auth', 'permission:settings.view'])
      ->name('tenant.newsletter.campaigns.index');
@@ -333,7 +367,8 @@ Route::get("$adminPath/ai/settings", 'tenant.AISettingsController@settings')
 Route::post("$adminPath/ai/settings", 'tenant.AISettingsController@update')
      ->middleware(['auth', 'permission:settings.edit'])
      ->name('tenant.ai.settings.update');
-Route::get("$adminPath/ai/settings/delete-key", 'tenant.AISettingsController@deleteKey')
+// Auditoría 2026-11-30: POST (con CSRF), antes GET
+Route::post("$adminPath/ai/settings/delete-key", 'tenant.AISettingsController@deleteKey')
      ->middleware(['auth', 'permission:settings.edit'])
      ->name('tenant.ai.settings.delete');
 
@@ -394,6 +429,17 @@ Route::post("$adminPath/roles/{id}/edit", 'tenant.RoleController@update')->middl
 Route::get("$adminPath/api/editor-styles.css", 'tenant.PageController@editorStylesCss')
      ->middleware(['auth'])
      ->name('tenant.editor.styles');
+
+// Editorial collections use the existing page permissions and authenticated tenant context.
+foreach ([['get','collections','index'],['get','collections/create','create'],['get','collections/search','search'],['post','collections/store','store'],['get','collections/{id}/edit','edit'],['get','collections/{id}/preview','preview'],['post','collections/{id}','save']] as [$verb,$path,$action]) {
+    Route::$verb("$adminPath/$path", function ($id=null) use ($action) {
+        return (new \Screenart\Musedock\Controllers\Tenant\CollectionController())->handle($action,$id===null?null:(int)$id);
+    })->middleware(['auth']);
+}
+
+Route::get("$adminPath/pages/{id}/preview", function($id){
+    return (new \Screenart\Musedock\Controllers\Tenant\CollectionController())->pagePreview((int)$id);
+})->middleware(['auth']);
 
 Route::get("$adminPath/pages", 'tenant.PageController@index')
      ->middleware(['auth'])

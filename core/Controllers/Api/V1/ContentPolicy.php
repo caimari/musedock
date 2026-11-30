@@ -28,7 +28,11 @@ class ContentPolicy
     public static function canPublish(string $section): bool
     {
         $key = ApiKeyAuth::key();
-        return $key !== null && $key->hasPermission($section . '.publish');
+        if ($key === null || !$key->hasPermission($section . '.publish')) return false;
+        if ($section === 'posts' && !$key->isSuperadmin() && (int)($key->user_id ?? 0) !== 0) {
+            return \Screenart\Musedock\Services\Panel\PostReview::canPublishFor((int)$key->tenant_id,(int)$key->user_id);
+        }
+        return true;
     }
 
     /**
@@ -38,7 +42,7 @@ class ContentPolicy
     public static function resolveStatus(string $section, string $requested): array
     {
         if (in_array($requested, ['published', 'scheduled'], true) && !self::canPublish($section)) {
-            return ['draft', "Saved as draft: this key lacks the '{$section}.publish' permission. A site admin must publish it."];
+            return [$section === 'posts' ? 'pending' : 'draft', "Saved for review: this key lacks the '{$section}.publish' permission. A site admin must publish it."];
         }
         return [$requested, null];
     }

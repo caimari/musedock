@@ -63,7 +63,8 @@
                                                 <span class="badge bg-secondary">{{ __forms('email.no') }}</span>
                                             @endif
                                         @elseif($field->field_type === 'file' && $value)
-                                            <a href="{{ preg_match('#^(https?:)?//|^/#i', (string) $value) ? $value : '#' }}" rel="noopener" target="_blank" class="btn btn-sm btn-outline-primary">
+                                            {{-- Adjunto privado: se descarga por el panel (sesión + permiso), nunca por URL pública --}}
+                                            <a href="{{ \CustomForms\Models\FormAttachment::isReference($value) ? \CustomForms\Models\FormAttachment::downloadPath((int) $submission->id, (string) $field->field_name, false) : '#' }}" rel="noopener" class="btn btn-sm btn-outline-primary">
                                                 <i class="bi bi-file-earmark me-1"></i> {{ __forms('submission.download_file') }}
                                             </a>
                                         @elseif($field->field_type === 'email' && $value)
@@ -89,7 +90,7 @@
                         <table class="table table-sm table-borderless mb-0">
                             <tr>
                                 <th class="text-muted">{{ __forms('submission.date') }}</th>
-                                <td>{{ date('d/m/Y H:i:s', strtotime($submission->created_at)) }}</td>
+                                <td>{{ user_datetime($submission->created_at, 'd/m/Y H:i:s') }}</td>
                             </tr>
                             <tr>
                                 <th class="text-muted">{{ __forms('submission.ip') }}</th>

@@ -537,10 +537,8 @@ class LanguagesController
 
     private function sanitizeReturnTo($returnTo): string
     {
-        if (!is_string($returnTo) || $returnTo === '' || $returnTo[0] !== '/') {
-            return '/musedock/languages/translations';
-        }
-        return $returnTo;
+        // Auditoría 2026-11-30: antes aceptaba "//evil.com" (open redirect); ahora solo rutas internas
+        return safe_internal_path($returnTo, '/musedock/languages/translations');
     }
 
     private function isValidTranslationKey(string $key): bool

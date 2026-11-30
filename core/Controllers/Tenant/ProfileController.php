@@ -24,7 +24,7 @@ class ProfileController
 
         // Obtener datos actuales del admin desde la BD
         $pdo = Database::connect();
-        $stmt = $pdo->prepare("SELECT id, name, email, avatar, bio, social_twitter, social_linkedin, social_github, social_website, author_page_enabled, author_slug FROM admins WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, name, email, avatar, bio, social_twitter, social_linkedin, social_github, social_website, author_page_enabled, author_slug, timezone FROM admins WHERE id = ?");
         $stmt->execute([$user['id']]);
         $admin = $stmt->fetch(\PDO::FETCH_OBJ);
 
@@ -38,6 +38,37 @@ class ProfileController
             'title' => 'Mi Perfil',
             'user' => $admin
         ]);
+    }
+
+    /**
+     * Guarda la zona horaria del perfil (vacío = la del sitio). Las fechas del panel se muestran en ella.
+     */
+    public function updateTimezone()
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header('Location: ' . admin_url('/profile'));
+            exit;
+        }
+        $user = SessionSecurity::getAuthenticatedUser();
+        if (!$user || $user['type'] !== 'admin') {
+            flash('error', 'Acceso denegado.');
+            header('Location: ' . admin_url('/login'));
+            exit;
+        }
+        $tz = trim((string) ($_POST['timezone'] ?? ''));
+        if ($tz !== '' && !in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+            flash('error', 'Zona horaria no válida.');
+            header('Location: ' . admin_url('/profile'));
+            exit;
+        }
+        try {
+            Database::connect()->prepare('UPDATE admins SET timezone = ? WHERE id = ?')->execute([$tz !== '' ? $tz : null, (int) $user['id']]);
+            flash('success', 'Zona horaria guardada.');
+        } catch (\Exception $e) {
+            flash('error', 'No se pudo guardar la zona horaria.');
+        }
+        header('Location: ' . admin_url('/profile'));
+        exit;
     }
 
     /**
@@ -92,81 +123,23 @@ class ProfileController
      */
     public function updateEmail()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            flash('error', 'Método no permitido.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
-
-        $user = SessionSecurity::getAuthenticatedUser();
-
-        if (!$user || $user['type'] !== 'admin') {
-            flash('error', 'Acceso denegado.');
-            header('Location: ' . admin_url('/login'));
-            exit;
-        }
-
-        $email = trim($_POST['email'] ?? '');
-        $currentPassword = $_POST['current_password'] ?? '';
-
-        if (empty($email)) {
-            flash('error', 'El email es obligatorio.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
-
-        // Validar email
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            flash('error', 'El email no es válido.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
-
-        if (empty($currentPassword)) {
-            flash('error', 'Debes ingresar tu contraseña actual para cambiar el email.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
-
-        $pdo = Database::connect();
-
+        $actor=\Screenart\Musedock\Security\Content\Access::actor((int)tenant_id());
+        if($actor['type']!=='admin')\Screenart\Musedock\Security\Content\Access::deny();
+        \Screenart\Musedock\Security\Content\Access::csrf();
+        $email=$_POST['email']??null;$password=$_POST['current_password']??null;
+        if(!is_string($email)||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||!is_string($password))\Screenart\Musedock\Security\Content\Access::deny(422);
+        $email=strtolower(trim($email));$db=Database::connect();$tenant=(int)$actor['tenant_id'];$db->beginTransaction();
         try {
-            $pdo->beginTransaction();
-
-            // Verificar contraseña actual
-            $stmt = $pdo->prepare("SELECT password FROM admins WHERE id = ?");
-            $stmt->execute([$user['id']]);
-            $userRecord = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            if (!password_verify($currentPassword, $userRecord['password'])) {
-                throw new \Exception('La contraseña actual es incorrecta.');
-            }
-
-            // Verificar si el email ya existe (para otro usuario)
-            $stmt = $pdo->prepare("SELECT id FROM admins WHERE email = ? AND id != ?");
-            $stmt->execute([$email, $user['id']]);
-            if ($stmt->fetch()) {
-                throw new \Exception('El email ya está en uso por otro usuario.');
-            }
-
-            // Actualizar email
-            $stmt = $pdo->prepare("UPDATE admins SET email = ? WHERE id = ?");
-            $stmt->execute([$email, $user['id']]);
-
-            // Actualizar sesión
-            $_SESSION['admin']['email'] = $email;
-
-            $pdo->commit();
-            flash('success', 'Email actualizado correctamente.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-
-        } catch (\Exception $e) {
-            $pdo->rollBack();
-            flash('error', 'Error al actualizar el email: ' . $e->getMessage());
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
+            $q=$db->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE');$q->execute([$tenant]);
+            $q=$db->prepare('SELECT * FROM admins WHERE id=? AND tenant_id=? FOR UPDATE');$q->execute([$actor['id'],$tenant]);$row=$q->fetch(\PDO::FETCH_ASSOC);
+            if(!$row||!password_verify($password,$row['password']))throw new \InvalidArgumentException('panel.error.current_password');
+            $q=$db->prepare('SELECT 1 FROM admins WHERE LOWER(email)=? AND id<>?');$q->execute([$email,$actor['id']]);if($q->fetchColumn())throw new \InvalidArgumentException('panel.error.email');
+            $changed=strcasecmp($email,$row['email'])!==0;
+            if($changed){$db->prepare('UPDATE admins SET email=? WHERE id=? AND tenant_id=?')->execute([$email,$actor['id'],$tenant]);\Screenart\Musedock\Services\Panel\PanelAccountSecurity::revoke($db,$tenant,$row);}
+            $db->commit();
+            if($changed){\Screenart\Musedock\Services\Panel\PanelAccountSecurity::emailChanged($tenant,$row['email']);unset($_SESSION['admin']);}
+            flash('success','Email actualizado correctamente.');header('Location: '.admin_url($changed?'login':'profile'));exit;
+        }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();flash('error',$e instanceof \InvalidArgumentException?__($e->getMessage()):__('panel.error.save'));header('Location: '.admin_url('profile'));exit;}
     }
 
     /**
@@ -174,67 +147,17 @@ class ProfileController
      */
     public function updatePassword()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            flash('error', 'Método no permitido.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
-
-        $user = SessionSecurity::getAuthenticatedUser();
-
-        if (!$user || $user['type'] !== 'admin') {
-            flash('error', 'Acceso denegado.');
-            header('Location: ' . admin_url('/login'));
-            exit;
-        }
-
-        $currentPassword = $_POST['current_password'] ?? '';
-        $newPassword = $_POST['new_password'] ?? '';
-        $confirmPassword = $_POST['confirm_password'] ?? '';
-
-        if (empty($currentPassword) || empty($newPassword) || empty($confirmPassword)) {
-            flash('error', 'Todos los campos de contraseña son obligatorios.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
-
-        $pdo = Database::connect();
-
+        $actor=\Screenart\Musedock\Security\Content\Access::actor((int)tenant_id());
+        if($actor['type']!=='admin')\Screenart\Musedock\Security\Content\Access::deny();
+        \Screenart\Musedock\Security\Content\Access::csrf();$current=$_POST['current_password']??null;$password=$_POST['new_password']??null;
+        if(!is_string($current)||!is_string($password)||strlen($password)<12||strlen($password)>4096||$password!==($_POST['confirm_password']??null))\Screenart\Musedock\Security\Content\Access::deny(422);
+        $db=Database::connect();$tenant=(int)$actor['tenant_id'];$db->beginTransaction();
         try {
-            // Verificar contraseña actual
-            $stmt = $pdo->prepare("SELECT password FROM admins WHERE id = ?");
-            $stmt->execute([$user['id']]);
-            $userRecord = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            if (!password_verify($currentPassword, $userRecord['password'])) {
-                throw new \Exception('La contraseña actual es incorrecta.');
-            }
-
-            // Validar nueva contraseña
-            if (strlen($newPassword) < 6) {
-                throw new \Exception('La nueva contraseña debe tener al menos 6 caracteres.');
-            }
-
-            if ($newPassword !== $confirmPassword) {
-                throw new \Exception('Las contraseñas no coinciden.');
-            }
-
-            $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
-
-            // Actualizar contraseña
-            $stmt = $pdo->prepare("UPDATE admins SET password = ? WHERE id = ?");
-            $stmt->execute([$hashedPassword, $user['id']]);
-            \Screenart\Musedock\Security\SessionSecurity::forgetRememberTokens('admin', 'id = ?', [$user['id']]); // Auditoría 2026-10-05
-
-            flash('success', 'Contraseña actualizada correctamente.');
-            header('Location: ' . admin_url('/profile'));
-            exit;
-
-        } catch (\Exception $e) {
-            flash('error', 'Error al actualizar la contraseña: ' . $e->getMessage());
-            header('Location: ' . admin_url('/profile'));
-            exit;
-        }
+            $q=$db->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE');$q->execute([$tenant]);$q=$db->prepare('SELECT * FROM admins WHERE id=? AND tenant_id=? FOR UPDATE');$q->execute([$actor['id'],$tenant]);$row=$q->fetch(\PDO::FETCH_ASSOC);
+            if(!$row||!password_verify($current,$row['password']))throw new \InvalidArgumentException('panel.error.current_password');
+            $db->prepare('UPDATE admins SET password=? WHERE id=? AND tenant_id=?')->execute([password_hash($password,PASSWORD_DEFAULT),$actor['id'],$tenant]);\Screenart\Musedock\Services\Panel\PanelAccountSecurity::revoke($db,$tenant,$row);$db->commit();
+            \Screenart\Musedock\Services\Panel\PanelAccountSecurity::emailChanged($tenant,$row['email'],true);unset($_SESSION['admin']);flash('success','Contraseña actualizada.');header('Location: '.admin_url('login'));exit;
+        }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();flash('error',$e instanceof \InvalidArgumentException?__($e->getMessage()):__('panel.error.save'));header('Location: '.admin_url('profile'));exit;}
     }
 
     /**
@@ -463,6 +386,55 @@ class ProfileController
             }
 
             flash('success', $enabled ? 'Página de autor activada.' : 'Página de autor desactivada.');
+        } catch (\Exception $e) {
+            flash('error', 'Error: ' . $e->getMessage());
+        }
+
+        header('Location: ' . admin_url('/profile'));
+        exit;
+    }
+
+    /**
+     * Cambia la dirección (slug) de la página pública de autor. Sin acentos ni espacios; única dentro del tenant.
+     */
+    public function updateAuthorSlug()
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            flash('error', 'Método no permitido.');
+            header('Location: ' . admin_url('/profile'));
+            exit;
+        }
+
+        $user = SessionSecurity::getAuthenticatedUser();
+        if (!$user || $user['type'] !== 'admin') {
+            flash('error', 'Acceso denegado.');
+            header('Location: ' . admin_url('/login'));
+            exit;
+        }
+
+        $slug = \Screenart\Musedock\Models\Admin::slugify((string)($_POST['author_slug'] ?? ''));
+        if ($slug === '' || strlen($slug) > 180) {
+            flash('error', 'La dirección no es válida: usa letras, números y guiones.');
+            header('Location: ' . admin_url('/profile'));
+            exit;
+        }
+
+        $pdo = Database::connect();
+        try {
+            $stmt = $pdo->prepare("SELECT tenant_id FROM admins WHERE id = ?");
+            $stmt->execute([$user['id']]);
+            $tenantId = $stmt->fetchColumn();
+
+            $dup = $tenantId !== false && $tenantId !== null
+                ? $pdo->prepare("SELECT 1 FROM admins WHERE tenant_id = ? AND author_slug = ? AND id <> ?")
+                : $pdo->prepare("SELECT 1 FROM admins WHERE tenant_id IS NULL AND author_slug = ? AND id <> ?");
+            $dup->execute($tenantId !== false && $tenantId !== null ? [$tenantId, $slug, $user['id']] : [$slug, $user['id']]);
+            if ($dup->fetchColumn()) {
+                flash('error', 'Esa dirección ya la usa otro autor de este sitio.');
+            } else {
+                $pdo->prepare("UPDATE admins SET author_slug = ? WHERE id = ?")->execute([$slug, $user['id']]);
+                flash('success', 'Dirección de la página de autor actualizada: /author/' . $slug);
+            }
         } catch (\Exception $e) {
             flash('error', 'Error: ' . $e->getMessage());
         }

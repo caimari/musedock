@@ -154,6 +154,7 @@ class PageController
                           ->value('id');
 
         return View::renderTenantAdmin('pages.index', [
+            'homepageIssue' => self::homepageIssue($tenantId),
             'title'       => __('pages.list_title'),
             'pages'       => $processedPages,
             'authors'     => $authors,
@@ -236,6 +237,7 @@ class PageController
             $data['status'] = 'published';
         }
 
+        if($data['status']==='published'&&!userCan('pages.edit'))$data['status']='draft';
         $data = self::processFormData($data);
 
         $errors = PageRequest::validate($data);
@@ -248,11 +250,18 @@ class PageController
 
         // Verificar si es la primera página (sin homepage existente)
         $pdo = Database::connect();
+        $pdo->beginTransaction();
+        try {
+        if($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME)!=='sqlite')$pdo->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE')->execute([$tenantId]);
         $checkHomepage = $pdo->prepare("SELECT COUNT(*) FROM pages WHERE is_homepage = 1 AND tenant_id = ?");
         $checkHomepage->execute([$tenantId]);
         $hasHomepage = (int)$checkHomepage->fetchColumn() > 0;
-        $isFirstPage = !$hasHomepage;
+        $isFirstPage = !$hasHomepage && $data['status']==='published' && ($data['visibility']??'public')==='public';
+        if ($isFirstPage && self::forceHomepagePublishNow($data)) {
+            flash('warning', 'La fecha de publicación estaba en el futuro (la hora del sitio es UTC). Como es la primera página y será la portada, se ha publicado ahora.');
+        }
 
+        (new \Screenart\Musedock\Services\Editorial\EditorialService($pdo))->assertSlug('page',(int)$tenantId,$data['slug'],null,$data['prefix']??page_prefix());
         // Crear la página
         $page = Page::create($data);
 
@@ -274,14 +283,12 @@ class PageController
             'tenant_id' => $tenantId
         ]);
 
-        // Crear slug con tenant_id
-        try {
-            $prefix = $data['prefix'] ?? 'p';
-            $insertStmt = $pdo->prepare("INSERT INTO slugs (module, reference_id, slug, tenant_id, prefix) VALUES (?, ?, ?, ?, ?)");
-            $insertStmt->execute(['pages', $page->id, $data['slug'], $tenantId, $prefix]);
-        } catch (\Exception $e) {
-            error_log("ERROR AL CREAR SLUG: " . $e->getMessage());
-        }
+        // Page and its route are committed together.
+        $prefix = $data['prefix'] ?? page_prefix();
+        $insertStmt = $pdo->prepare("INSERT INTO slugs (module, reference_id, slug, tenant_id, prefix) VALUES (?, ?, ?, ?, ?)");
+        $insertStmt->execute(['pages', $page->id, $data['slug'], $tenantId, $prefix]);
+        $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();flash('error',$e instanceof \PDOException?'No se pudo guardar la página.':$e->getMessage());header('Location: '.admin_url('pages/create'));exit;}
 
         // Crear primera revisión de la página
         try {
@@ -466,7 +473,7 @@ class PageController
 
         $rawData = $_POST;
         $data = $rawData;
-        unset($data['_token'], $data['_csrf'], $data['_method']);
+        unset($data['_token'], $data['_csrf'], $data['_method'], $data['_editorial_revision']);
 
         // Página de inicio
         $makeHomepage = isset($rawData['is_homepage']) && $rawData['is_homepage'] == '1';
@@ -501,6 +508,18 @@ class PageController
 
         $data = self::processFormData($data);
 
+        // La portada debe estar siempre visible: ni borrador, ni privada, ni programada en el futuro
+        if ($makeHomepage) {
+            if (($data['status'] ?? 'published') !== 'published' || ($data['visibility'] ?? 'public') !== 'public') {
+                flash('error', 'La portada tiene que estar publicada y ser pública; si no, el sitio se queda sin página de inicio. Para ocultarla, primero elige otra página como inicio.');
+                header('Location: ' . admin_url("pages/{$id}/edit"));
+                exit;
+            }
+            if (self::forceHomepagePublishNow($data)) {
+                flash('warning', 'La fecha de publicación estaba en el futuro (la hora del sitio es UTC y la de tu navegador puede ir adelantada). Como esta página es la portada, se ha publicado ahora para que no deje de verse.');
+            }
+        }
+
         $newSlug = $data['slug'];
         $prefix = $rawData['prefix'] ?? 'p';
 
@@ -520,6 +539,11 @@ class PageController
         try {
             $pdo = Database::connect();
             $pdo->beginTransaction();
+            if($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME)!=='sqlite')$pdo->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE')->execute([$tenantId]);
+            $editorial=new \Screenart\Musedock\Services\Editorial\EditorialService($pdo);
+            $locked=$editorial->get('page',(int)$tenantId,(int)$id,true);
+            if(empty($rawData['_editorial_revision'])||!hash_equals($locked['revision'],(string)$rawData['_editorial_revision']))throw new \RuntimeException('La página cambió en otra sesión. Recarga antes de guardar.');
+            $editorial->assertSlug('page',(int)$tenantId,$newSlug,(int)$id,$prefix);
 
             // 1. Desmarcar otras home si es necesario
             if ($makeHomepage) {
@@ -577,6 +601,9 @@ class PageController
 
             // 5. Guardar plantilla seleccionada
             $selectedTemplate = $rawData['page_template'] ?? 'page.blade.php';
+            if (!is_string($selectedTemplate) || !is_safe_template_name($selectedTemplate)) {
+                $selectedTemplate = 'page.blade.php';
+            }
             PageMeta::updateOrInsertMeta($id, 'page_template', $selectedTemplate);
 
             $pdo->commit();
@@ -642,6 +669,13 @@ class PageController
 
         if ($tenantId === null) {
             flash('error', __('pages.error_tenant_not_identified'));
+            header('Location: ' . admin_url('pages'));
+            exit;
+        }
+
+        // La portada no se puede mandar a la papelera: el sitio se quedaría sin página de inicio (404)
+        if (self::isHomepageId($id, $tenantId)) {
+            flash('error', 'Esta página es la portada del sitio y no se puede eliminar. Primero elige otra página como portada (Ajustes de lectura) o crea una nueva y márcala como inicio.');
             header('Location: ' . admin_url('pages'));
             exit;
         }
@@ -773,6 +807,11 @@ class PageController
             $pdo = Database::connect();
 
             foreach ($selected as $id) {
+                // La portada no se elimina en masa (el sitio se quedaría sin inicio)
+                if (self::isHomepageId($id, $tenantId)) {
+                    flash('error', 'La portada del sitio no se ha eliminado: elige antes otra página como inicio.');
+                    continue;
+                }
                 // Verificar que la página pertenece al tenant
                 $page = Page::where('id', $id)->where('tenant_id', $tenantId)->first();
 
@@ -851,6 +890,10 @@ class PageController
         if (in_array($action, ['draft', 'published'])) {
             foreach ($selected as $id) {
                 $page = Page::where('id', $id)->where('tenant_id', $tenantId)->first();
+                if ($page && $action === 'draft' && self::isHomepageId($id, $tenantId)) {
+                    flash('error', 'La portada no se ha pasado a borrador: dejaría el sitio sin página de inicio.');
+                    continue;
+                }
                 if ($page) {
                     $page->status = $action;
                     $page->save();
@@ -866,6 +909,10 @@ class PageController
         if (in_array($action, ['public', 'private', 'members'])) {
             foreach ($selected as $id) {
                 $page = Page::where('id', $id)->where('tenant_id', $tenantId)->first();
+                if ($page && $action !== 'public' && self::isHomepageId($id, $tenantId)) {
+                    flash('error', 'La portada no se ha hecho privada: dejaría el sitio sin página de inicio.');
+                    continue;
+                }
                 if ($page) {
                     $page->visibility = $action;
                     $page->save();
@@ -950,16 +997,30 @@ class PageController
 
             $updateData = [];
 
+            $isHome = self::isHomepageId($id, $tenantId);
+
             if (!empty($status)) {
-                $updateData['status'] = $status;
+                if ($isHome && $status !== 'published') {
+                    flash('error', 'La portada mantiene su estado «publicada»: dejaría el sitio sin página de inicio.');
+                } else {
+                    $updateData['status'] = $status;
+                }
             }
 
             if (!empty($visibility)) {
-                $updateData['visibility'] = $visibility;
+                if ($isHome && $visibility !== 'public') {
+                    flash('error', 'La portada se mantiene pública: dejaría el sitio sin página de inicio.');
+                } else {
+                    $updateData['visibility'] = $visibility;
+                }
             }
 
             if (!empty($publishedAt)) {
-                $updateData['published_at'] = $publishedAt;
+                $pubData = ['published_at' => $publishedAt];
+                if ($isHome && self::forceHomepagePublishNow($pubData)) {
+                    flash('error', 'La portada no se programa: se ha publicado ahora.');
+                }
+                $updateData['published_at'] = $pubData['published_at'];
             }
 
             if (!empty($updateData)) {
@@ -1564,7 +1625,7 @@ class PageController
             if (isset($data['excerpt'])) $page->excerpt = $data['excerpt'];
 
             $page->updated_at = date('Y-m-d H:i:s');
-            $page->save();
+            // Autosave records a recoverable revision, never overwrites the live page.
 
             // Crear revisión de tipo autosave
             \Screenart\Musedock\Models\PageRevision::createFromPage($page, 'autosave', __('pages.revision_autosave_summary'));
@@ -1585,6 +1646,68 @@ class PageController
     // ================================================================
     // MÉTODOS AUXILIARES
     // ================================================================
+
+    /**
+     * ¿Es esta página la portada del sitio (marcada como inicio o configurada en «page_on_front»)?
+     */
+    private static function isHomepageId($pageId, $tenantId): bool
+    {
+        $pageId = (int) $pageId;
+        if ($pageId <= 0) return false;
+        try {
+            $pdo = Database::connect();
+            $st = $pdo->prepare("SELECT is_homepage FROM pages WHERE id = ? AND tenant_id = ?");
+            $st->execute([$pageId, $tenantId]);
+            $row = $st->fetch(\PDO::FETCH_ASSOC);
+            if ($row && (int) $row['is_homepage'] === 1) return true;
+        } catch (\Throwable $e) {
+            error_log('isHomepageId: ' . $e->getMessage());
+        }
+        return (string) tenant_setting('page_on_front', '') === (string) $pageId
+            && (string) tenant_setting('show_on_front', '') === 'page';
+    }
+
+    /**
+     * Si la portada configurada («Mostrar una página estática») no se está viendo, devuelve el motivo en claro.
+     */
+    public static function homepageIssue($tenantId): ?string
+    {
+        try {
+            if ((string) tenant_setting('show_on_front', 'posts') !== 'page') return null;
+            $pid = (int) tenant_setting('page_on_front', 0);
+            if ($pid <= 0) return 'No hay ninguna página elegida como portada.';
+            $st = Database::connect()->prepare("SELECT status, visibility, published_at FROM pages WHERE id = ? AND tenant_id = ?");
+            $st->execute([$pid, $tenantId]);
+            $p = $st->fetch(\PDO::FETCH_ASSOC);
+            if (!$p) return 'La página elegida como portada ya no existe.';
+            if ($p['status'] === 'trash') return 'La portada está en la papelera.';
+            if ($p['status'] !== 'published') return 'La portada está en borrador (no publicada).';
+            if (($p['visibility'] ?? 'public') !== 'public') return 'La portada no es pública.';
+            if (!empty($p['published_at']) && strtotime((string) $p['published_at']) > time()) {
+                return 'La portada está programada para el ' . gmdate('d/m/Y H:i', strtotime((string) $p['published_at'])) . ' (hora UTC): hasta entonces tu web da error 404.';
+            }
+        } catch (\Throwable $e) {
+            error_log('homepageIssue: ' . $e->getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * La portada nunca se programa: la fecha de publicación del formulario es la hora del navegador del
+     * usuario, pero el servidor trabaja en UTC, y una hora local adelantada deja la página «programada»
+     * (invisible, con 404) sin que nadie se entere. Si la fecha es futura, la portada se publica ya.
+     * Devuelve true si se ha corregido.
+     */
+    private static function forceHomepagePublishNow(array &$data): bool
+    {
+        if (empty($data['published_at'])) return false;
+        $ts = strtotime((string) $data['published_at']);
+        if ($ts !== false && $ts > time()) {
+            $data['published_at'] = date('Y-m-d H:i:s');
+            return true;
+        }
+        return false;
+    }
 
     /**
      * Procesar datos del formulario

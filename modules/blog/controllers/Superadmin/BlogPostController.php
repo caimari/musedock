@@ -157,8 +157,11 @@ class BlogPostController
                     WHERE tenant_id IN ({$placeholders})
                       AND is_active = 1
                       AND (token_expires_at IS NULL OR token_expires_at > NOW())
+                    UNION
+                    SELECT s.tenant_id FROM social_account_sites s INNER JOIN instagram_connections c ON c.id = s.connection_id
+                    WHERE s.tenant_id IN ({$placeholders}) AND c.is_active = 1
                 ");
-                $stmt->execute($scope['tenantIds']);
+                $stmt->execute(array_merge(array_values($scope['tenantIds']), array_values($scope['tenantIds'])));
                 $tenantsWithInstagram = array_map('intval', array_column($stmt->fetchAll(\PDO::FETCH_ASSOC), 'tenant_id'));
             } catch (\Exception $e) {
                 // Table may not exist; ignore
@@ -252,7 +255,8 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
-        $data['featured'] = isset($data['featured']) ? 1 : 0;
+        $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
+        unset($data['hero_primary'], $data['hero_primary_control']);
         $data['hide_featured_image'] = isset($data['hide_featured_image']) ? 1 : 0;
         $data['hide_title'] = isset($data['hide_title']) ? 1 : 0;
 
@@ -290,7 +294,7 @@ class BlogPostController
         }
 
         // Establecer el valor predeterminado de status a 'published' si no se especifica
-        if (!isset($data['status']) || !in_array($data['status'], ['draft', 'published'])) {
+        if (!isset($data['status']) || !in_array($data['status'], ['draft', 'pending', 'published'])) {
             $data['status'] = 'published';
         }
 
@@ -380,6 +384,7 @@ class BlogPostController
 
         // Invalidar y regenerar HTML cache
         $cacheTenantId = $targetTenantId ?? null;
+        \Screenart\Musedock\Services\BlogHeroService::saveFromEditor((int)$post->id, $cacheTenantId, $_POST);
         HtmlCache::onPostSaved([
             'slug'   => $data['slug'] ?? '',
             'status' => $data['status'] ?? 'published',
@@ -551,7 +556,8 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
-        $data['featured'] = isset($data['featured']) ? 1 : 0;
+        $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
+        unset($data['hero_primary'], $data['hero_primary_control']);
         $data['hide_featured_image'] = isset($data['hide_featured_image']) ? 1 : 0;
         $data['hide_title'] = isset($data['hide_title']) ? 1 : 0;
 
@@ -746,6 +752,7 @@ class BlogPostController
         }
 
         // Invalidar y regenerar HTML cache
+        \Screenart\Musedock\Services\BlogHeroService::saveFromEditor((int)$post->id, $originalTenantId ? (int)$originalTenantId : null, $_POST);
         HtmlCache::onPostSaved([
             'slug'   => $newSlug ?? ($data['slug'] ?? ''),
             'status' => $data['status'] ?? 'published',
@@ -802,6 +809,13 @@ class BlogPostController
         // IMPORTANTE: content es NOT NULL en la BD, asegurar que siempre tenga valor
         if (!isset($data['content']) || $data['content'] === null || trim($data['content']) === '') {
             $data['content'] = '';  // String vacío en lugar de null
+        }
+
+        // Fuente original (artículo derivado): solo URL http(s) válida, si no se vacía
+        if (array_key_exists('source_url', $data)) {
+            $src = trim((string) $data['source_url']);
+            $data['source_url'] = ($src !== '' && strlen($src) <= 500
+                && preg_match('#^https?://#i', $src) && filter_var($src, FILTER_VALIDATE_URL)) ? $src : null;
         }
 
         // Dar formato a la fecha de publicación si existe
@@ -1084,6 +1098,18 @@ class BlogPostController
         return ['path' => $relativePath . $filename];
     }
 
+    /** Crear, renovar o desactivar el enlace privado de vista previa (JSON). */
+    public function previewLink($id)
+    {
+        $this->checkPermission('blog.edit');
+        $actor = \Screenart\Musedock\Security\Content\Access::permission('blog.edit', null, true);
+        $q = Database::connect()->prepare('SELECT id, tenant_id, base_locale, status, deleted_at FROM blog_posts WHERE id = ?');
+        $q->execute([(int) $id]);
+        $row = $q->fetch(\PDO::FETCH_ASSOC);
+        if (!$row) \Screenart\Musedock\Security\Content\Access::deny(404);
+        \Screenart\Musedock\Services\BlogPreviewPanel::handle($row, (int) $actor['id'], (string) $actor['type']);
+    }
+
     public function destroy($id)
     {
         $this->checkPermission('blog.delete');
@@ -1107,6 +1133,8 @@ class BlogPostController
                 WHERE id = ?
             ");
             $updateStmt->execute([$post->id]);
+
+            \Screenart\Musedock\Services\BlogPreview::statusChanged((int) $post->id, 'trash');
 
             // 2. Registrar en tabla blog_posts_trash (compatible MySQL/PostgreSQL)
             $deletedAt = (new \DateTimeImmutable('now'))->format('Y-m-d H:i:s');
@@ -1752,6 +1780,9 @@ class BlogPostController
             header("Location: /musedock/blog/posts/trash");
             exit;
         }
+
+        // Un enlace de vista previa anterior a la papelera no revive al restaurar
+        \Screenart\Musedock\Services\BlogPreview::statusChanged($postId, 'trash');
 
         // Restaurar usando SQL directo
         $updateSql = "UPDATE blog_posts SET status = 'draft', updated_at = NOW() WHERE id = {$postId}";

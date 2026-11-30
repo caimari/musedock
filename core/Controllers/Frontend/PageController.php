@@ -12,6 +12,11 @@ use Screenart\Musedock\Services\DefaultLegalPagesService;
 
 class PageController
 {
+    private function editorialMetadata($page,$display): void
+    {
+        \Screenart\Musedock\Services\Editorial\PagePresenter::apply($page,$display);
+    }
+
     /**
      * Mostrar una página directamente por slug (si se usa sin sistema de slugs)
      */
@@ -46,8 +51,7 @@ class PageController
             }
 
             http_response_code(404);
-            echo "Página no encontrada.";
-            return;
+            return View::renderTheme('404');
         }
 
         // Verificar visibilidad y permisos
@@ -101,6 +105,7 @@ class PageController
         // === NUEVO: Renderizar HTML de áreas de widgets ===
         $widgetAreaContent = $this->renderWidgetAreas($themeWidgetAreas, $tenantId);
 
+        $this->editorialMetadata($page,$displayData);
         return View::renderTheme($templateName, [
             'page' => $page,
             'translation' => $displayData,
@@ -179,8 +184,7 @@ class PageController
             }
 
             http_response_code(404);
-            echo "Página no encontrada.";
-            return;
+            return View::renderTheme('404');
         }
         
         // Verificar visibilidad y permisos
@@ -234,6 +238,7 @@ class PageController
         // === NUEVO: Renderizar HTML de áreas de widgets ===
         $widgetAreaContent = $this->renderWidgetAreas($themeWidgetAreas, $tenantId);
 
+        $this->editorialMetadata($page,$displayData);
         return View::renderTheme($templateName, [
             'page' => $page,
             'translation' => $displayData,
@@ -453,87 +458,6 @@ class PageController
     }
     
     /**
-     * Procesa la subida de imágenes para la cabecera
-     * 
-     * @param array $file Información del archivo subido ($_FILES['slider_image'])
-     * @param string|null $currentImage Ruta actual de la imagen (para eliminarla si se reemplaza)
-     * @return array Resultado de la operación con 'path' o 'error'
-     */
-    private function processSliderImageUpload($file, $currentImage = null)
-    {
-        // Log al inicio para depuración
-        file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-            date('Y-m-d H:i:s') . " - Intentando procesar imagen: " . 
-            $file['name'] . " (tamaño: " . $file['size'] . ")\n", 
-            FILE_APPEND);
-
-        // Comprobar si el archivo es una imagen
-        $fileInfo = getimagesize($file['tmp_name']);
-        if ($fileInfo === false) {
-            file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-                date('Y-m-d H:i:s') . " - ERROR: El archivo no es una imagen válida.\n", 
-                FILE_APPEND);
-            return ['error' => 'El archivo no es una imagen válida.'];
-        }
-        
-        // Configuración
-        $uploadDir = 'assets/uploads/headers/'; // Ruta relativa a public
-        $publicPath = $_SERVER['DOCUMENT_ROOT'] . '/';
-        
-        // Crear directorio si no existe
-        if (!file_exists($publicPath . $uploadDir)) {
-            $mkdirResult = mkdir($publicPath . $uploadDir, 0755, true);
-            
-            // Verificar si se creó el directorio
-            if (!$mkdirResult) {
-                file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-                    date('Y-m-d H:i:s') . " - ERROR: No se pudo crear el directorio: " . $publicPath . $uploadDir . "\n" .
-                    "Permisos del directorio padre: " . substr(sprintf('%o', fileperms(dirname($publicPath . $uploadDir))), -4) . "\n", 
-                    FILE_APPEND);
-                return ['error' => 'Error al crear el directorio para guardar la imagen.'];
-            }
-            
-            file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-                date('Y-m-d H:i:s') . " - Directorio creado exitosamente: " . $publicPath . $uploadDir . "\n", 
-                FILE_APPEND);
-        }
-        
-        // Generar nombre único para el archivo (para evitar sobrescrituras)
-        $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $filename = uniqid('header_') . '.' . $extension;
-        $fullPath = $publicPath . $uploadDir . $filename;
-        
-        // Intentar mover el archivo
-        $moveResult = move_uploaded_file($file['tmp_name'], $fullPath);
-        if (!$moveResult) {
-            file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-                date('Y-m-d H:i:s') . " - ERROR: No se pudo mover el archivo a: " . $fullPath . "\n" .
-                "Origen: " . $file['tmp_name'] . "\n" .
-                "Permisos del directorio de destino: " . substr(sprintf('%o', fileperms($publicPath . $uploadDir)), -4) . "\n", 
-                FILE_APPEND);
-            return ['error' => 'Error al guardar la imagen. Verifica los permisos del directorio.'];
-        }
-        
-        // Eliminar imagen anterior si existe
-        if ($currentImage && strpos($currentImage, 'themes/default/img/hero/') === false) {
-            $oldPath = $publicPath . $currentImage;
-            if (file_exists($oldPath)) {
-                $unlinkResult = @unlink($oldPath);
-                file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-                    date('Y-m-d H:i:s') . " - Intento de eliminar imagen anterior: " . 
-                    ($unlinkResult ? "ÉXITO" : "FALLO") . " - " . $oldPath . "\n", 
-                    FILE_APPEND);
-            }
-        }
-        
-        file_put_contents(__DIR__.'/../../../storage/logs/uploads.log', 
-            date('Y-m-d H:i:s') . " - Imagen guardada exitosamente en: " . $fullPath . "\n", 
-            FILE_APPEND);
-        
-        return ['path' => $uploadDir . $filename];
-    }
-    
-    /**
      * Determina si el usuario actual puede ver la página basado en la visibilidad
      */
     private function canUserViewPage($page)
@@ -681,6 +605,18 @@ class PageController
      */
     public function showDefaultLegalPage(string $slug)
     {
+        // Variantes (/politica-de-privacidad, /cookies, /terminos…) → 301 a la dirección principal,
+        // para no publicar la misma página legal en varias URLs (contenido duplicado)
+        $canonicalSlug = DefaultLegalPagesService::resolveSlug($slug);
+        if ($canonicalSlug !== $slug && !headers_sent()) {
+            $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+            $path = rtrim((string) parse_url($uri, PHP_URL_PATH), '/');
+            $query = (string) parse_url($uri, PHP_URL_QUERY);
+            $target = preg_replace('#/[^/]+$#', '/' . $canonicalSlug, $path) ?: '/' . $canonicalSlug;
+            header('Location: ' . $target . ($query !== '' ? '?' . $query : ''), true, 301);
+            exit;
+        }
+
         // Asegurar que devuelve código 200 OK
         http_response_code(200);
 
@@ -692,8 +628,7 @@ class PageController
 
         if (!$legalPage) {
             http_response_code(404);
-            echo "Página no encontrada.";
-            return;
+            return View::renderTheme('404');
         }
 
         // Crear un objeto page simulado para la vista
@@ -735,6 +670,7 @@ class PageController
         $widgetAreaContent = $this->renderWidgetAreas($themeWidgetAreas, $tenantId);
 
         // Renderizar usando la plantilla de página estándar
+        $this->editorialMetadata($page,$displayData);
         return View::renderTheme('page', [
             'page' => $page,
             'translation' => $displayData,

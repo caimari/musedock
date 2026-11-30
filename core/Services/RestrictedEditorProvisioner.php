@@ -46,8 +46,7 @@ final class RestrictedEditorProvisioner
         }
         $role=$this->insert('roles',['tenant_id'=>$tenant,'slug'=>self::SLUG,'name'=>'Editor de blog restringido','description'=>'Artículos, imágenes y galerías propios.']);
         foreach(self::PERMISSIONS as $slug){
-            $q=$this->db->prepare('SELECT id FROM permissions WHERE tenant_id=? AND slug=?');$q->execute([$tenant,$slug]);$permission=(int)$q->fetchColumn();
-            if(!$permission)$permission=$this->insert('permissions',['tenant_id'=>$tenant,'slug'=>$slug,'name'=>$slug]);
+            $permission=\Screenart\Musedock\Services\Panel\PermissionCatalog::ensure($this->db,$slug);
             $this->db->prepare('INSERT INTO role_permissions(role_id,permission_id,tenant_id) VALUES(?,?,?)')->execute([$role,$permission,$tenant]);
         }
         return $role;

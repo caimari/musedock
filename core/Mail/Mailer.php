@@ -22,7 +22,8 @@ class Mailer
         string $textBody = '',
         ?string $from = null,
         ?string $fromName = null,
-        ?int $tenantId = null
+        ?int $tenantId = null,
+        ?string $replyToOverride = null
     ): bool {
         try {
             $tenantId = self::resolveTenantId($tenantId);
@@ -48,6 +49,11 @@ class Mailer
             $replyTo = (string)($config['mail_reply_to'] ?? '');
             if (!filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
                 $replyTo = $from;
+            }
+            // Responder a una dirección concreta (p. ej. quien rellenó un formulario): manda sobre la general.
+            // Sin saltos de línea (evita inyectar cabeceras).
+            if ($replyToOverride !== null && !preg_match('/[\r\n]/', $replyToOverride) && filter_var($replyToOverride, FILTER_VALIDATE_EMAIL)) {
+                $replyTo = $replyToOverride;
             }
 
             // Determinar método de envío (tenant/global)
@@ -177,6 +183,13 @@ class Mailer
         string $textBody,
         string $replyTo = ''
     ): bool {
+        // mail() está desactivada en el pool web (con putenv permitía saltarse disable_functions
+        // vía LD_PRELOAD); en ese caso no se envía y se deja constancia, sin error fatal.
+        if (!function_exists('mail')) {
+            error_log('Mailer: mail() desactivada en este servidor; configura SMTP para el envío a ' . $to);
+            return false;
+        }
+
         // Boundary para separar partes del email
         $boundary = md5(uniqid(time()));
 

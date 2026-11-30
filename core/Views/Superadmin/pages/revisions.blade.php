@@ -34,7 +34,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'success',
-            title: {!! json_encode($flashSuccess) !!},
+            title: {!! json_encode($flashSuccess, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -49,7 +49,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'error',
-            title: {!! json_encode($flashError) !!},
+            title: {!! json_encode($flashError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,

@@ -1,3 +1,6 @@
+@if(!empty($editorialBreadcrumb))
+@include('partials.editorial-breadcrumb-slot', ['breadcrumbSlot'=>'bottom','breadcrumbData'=>$editorialBreadcrumb])
+@endif
 {{-- Blog Pagination --}}
 @if(!empty($pagination) && $pagination['total_pages'] > 1)
 @php
@@ -59,7 +62,8 @@
                 @endif
             </div>
 
-            <div class="bp-info">Página {{ $current }} de {{ $total }}</div>
+            @php $__bpLang = function_exists('detectLanguage') ? detectLanguage() : 'es'; @endphp
+            <div class="bp-info">{{ ['en' => 'Page', 'ca' => 'Pàgina', 'de' => 'Seite'][$__bpLang] ?? 'Página' }} {{ $current }} {{ ['en' => 'of', 'de' => 'von'][$__bpLang] ?? 'de' }} {{ $total }}</div>
         </nav>
     </div>
 </div>

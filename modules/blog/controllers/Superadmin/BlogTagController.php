@@ -6,6 +6,7 @@ use Screenart\Musedock\View;
 use Blog\Models\BlogTag;
 use Blog\Requests\BlogTagRequest;
 use Screenart\Musedock\Database;
+use Screenart\Musedock\Cache\HtmlCache;
 use Screenart\Musedock\Traits\RequiresPermission;
 
 class BlogTagController
@@ -166,6 +167,7 @@ class BlogTagController
 
         $data = self::processFormData($data);
 
+        $data['tenant_id'] = $targetTenantId;
         $errors = BlogTagRequest::validate($data);
 
         if (!empty($errors)) {
@@ -175,9 +177,12 @@ class BlogTagController
         }
 
         // Creamos la etiqueta
+        $pdo = Database::connect();
+        $pdo->beginTransaction();
         try {
             $tag = BlogTag::create($data);
         } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ($this->isUniqueViolation($e)) {
                 $this->flashDuplicateSlug();
                 header("Location: /musedock/blog/tags/create");
@@ -199,6 +204,10 @@ class BlogTagController
         } catch (\Exception $e) {
             error_log("ERROR AL ACTUALIZAR TENANT_ID EN STORE: " . $e->getMessage());
         }
+
+        if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('tags', (int)$tag->id, $targetTenantId ? (int)$targetTenantId : null, $_POST['translations']);
+        $pdo->commit();
+        HtmlCache::onTaxonomySaved($targetTenantId);
 
         flash('success', __('blog.tag.success_created'));
         header("Location: /musedock/blog/tags/{$tag->id}/edit");
@@ -284,6 +293,7 @@ class BlogTagController
 
         // Validación (usar datos procesados para validar el slug real)
         $validationData = self::processFormData($data);
+        $validationData['tenant_id'] = $tag->tenant_id;
         $errors = BlogTagRequest::validate($validationData, $id);
         if (!empty($errors)) {
             $_SESSION['_old_input'] = $rawData;
@@ -304,6 +314,7 @@ class BlogTagController
 
             // Actualizar datos principales
             $tag->update($data);
+            if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('tags', (int)$tag->id, $tag->tenant_id ? (int)$tag->tenant_id : null, $_POST['translations']);
 
             // Preservar tenant_id original
             if ($originalTenantId) {
@@ -330,6 +341,7 @@ class BlogTagController
             exit;
         }
 
+        HtmlCache::onTaxonomySaved($originalTenantId ? (int)$originalTenantId : null);
         flash('success', __('blog.tag.success_updated'));
         header("Location: /musedock/blog/tags/{$id}/edit");
         exit;

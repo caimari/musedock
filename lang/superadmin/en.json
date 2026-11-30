@@ -367,6 +367,28 @@
     },
     "blog": {
         "title": "Blog",
+        "preview_title": "Preview link",
+        "preview_help": "Shows the last saved version. Anyone with the link can see it.",
+        "preview_link_label": "Link",
+        "preview_copy": "Copy",
+        "preview_copied": "Link copied.",
+        "preview_expires": "Expires on :date.",
+        "preview_expired": "The previous link has expired.",
+        "preview_last_seen": "Last opened on :date (:count times).",
+        "preview_never_seen": "Not opened yet.",
+        "preview_days_label": "Expiry",
+        "preview_days": ":days days",
+        "preview_create": "Create link",
+        "preview_renew": "Renew",
+        "preview_renew_confirm": "A new link will be created and the current one will stop working. Continue?",
+        "preview_revoke": "Disable",
+        "preview_revoke_confirm": "The link will stop working. Continue?",
+        "preview_done_create": "Link created.",
+        "preview_done_renew": "Link renewed.",
+        "preview_done_revoke": "Link disabled.",
+        "preview_error": "This could not be completed. Check that the article is still a draft or pending, then reload the page.",
+        "preview_unavailable_key": "Feature disabled: APP_KEY is missing from the server configuration.",
+        "preview_unavailable_table": "Feature not active yet: the database migration has not been run.",
         "posts": "Posts",
         "categories": "Categories",
         "tags": "Tags",
@@ -421,6 +443,8 @@
             "type_post": "Article",
             "type_brief": "News brief",
             "featured_this_post": "Feature this post",
+            "hero_primary": "Primary hero article",
+            "hero_primary_help": "Appears first on the homepage while keeping other featured articles. One per site; choosing another replaces the previous one. Only published, public articles are displayed.",
             "allow_comments": "Allow comments",
             "show_views": "Show the view count",
             "show_views_help": "Off by default: the number of views is not shown on the post.",
@@ -1266,5 +1290,154 @@
             "free_max_posts": "Free plan posts",
             "saved": "Settings saved successfully."
         }
+    },
+    "panel": {
+        "users": {
+            "title": "Panel users",
+            "invite": "Invite to the panel",
+            "edit": "Edit panel user",
+            "saved": "Account updated.",
+            "activate": "Activate",
+            "deactivate": "Deactivate",
+            "separate": "These accounts can work in this site’s panel. Members and organisers keep their separate member areas.",
+            "website": "Website users (legacy)",
+            "website_help": "These earlier accounts are preserved and do not grant panel access. MuseDock Members accounts are managed in their own module."
+        },
+        "field": {
+            "name": "Name",
+            "email": "Email",
+            "role": "Role",
+            "status": "Status",
+            "actions": "Actions",
+            "extra_permissions": "Additional permissions",
+            "can_publish": "Can publish without review",
+            "can_create_terms": "Can create categories and tags",
+            "role_permissions_remain": "These checkboxes add permissions to the role. Clearing them does not remove permissions included in the role.",
+            "self_protected": "Your own roles and permissions are preserved to protect your access.",
+            "avatar": "Author photo",
+            "bio": "Biography",
+            "author_slug": "Author address",
+            "author_page": "Enable public author page",
+            "social_twitter": "X / Twitter profile",
+            "social_linkedin": "LinkedIn profile",
+            "social_github": "GitHub profile",
+            "social_website": "Website",
+            "password": "New password",
+            "password_confirmation": "Confirm password",
+            "remove_avatar": "Remove photo",
+            "current_password": "Current password",
+            "email_password_hint": "Required to change your own email."
+        },
+        "status": {
+            "active": "Active",
+            "invited": "Invitation pending",
+            "disabled": "Deactivated"
+        },
+        "role": {
+            "admin": "Administrator",
+            "editor": "Editor",
+            "redactor": "Writer",
+            "colaborador": "Contributor"
+        },
+        "role_description": {
+            "admin": "Manages the site and its team.",
+            "editor": "Reviews and publishes the team’s articles.",
+            "redactor": "Creates and publishes their own articles.",
+            "colaborador": "Writes their own articles and submits them for review."
+        },
+        "permission": {
+            "publish": "Publish articles without review",
+            "publish_description": "Publish, schedule and edit published articles within the role’s scope."
+        },
+        "invitation": {
+            "help": "The person will receive a link valid for 72 hours to choose their password.",
+            "send": "Send invitation",
+            "resend": "Resend invitation",
+            "sent": "Account prepared and invitation sent.",
+            "failed": "The account remains pending. The email could not be sent: check SMTP and resend the invitation.",
+            "title": "Accept your panel invitation",
+            "password_help": "Choose a password of at least 12 characters. The invitation link can only be used once.",
+            "accept": "Save password and activate account",
+            "accepted": "Your account is ready. You can now sign in with your email and password.",
+            "subject": "Invitation to the :site panel",
+            "email": "Hello :name,\nYou have been invited to the :site panel. Choose your password using this link:\n:url\nThe link expires after 72 hours and can only be used once. If you were not expecting this invitation, ignore it."
+        },
+        "error": {
+            "identity": "Enter a valid name and email.",
+            "email": "That email already has a panel account.",
+            "role": "The role does not belong to this site or you cannot grant its permissions.",
+            "invitation": "The invitation has expired, has already been used or is not valid for this site.",
+            "password": "Passwords must match and contain at least 12 characters.",
+            "not_found": "Account not found on this site.",
+            "protected": "You cannot change your own access or leave the site without its last primary administrator.",
+            "profile": "Check the author details and links; their author address must be unique.",
+            "save": "Could not save. Please try again.",
+            "author": "Choose an active panel account from this site.",
+            "filter": "Check the source category or author.",
+            "preview": "The selection has changed or the preview has expired. Generate a new preview.",
+            "current_password": "Enter your correct current password."
+        },
+        "author": {
+            "profile": "Public author profile",
+            "assign": "Assign posts",
+            "scope": "Which articles to assign",
+            "all": "All site articles",
+            "category": "From a category",
+            "source": "From a specific author",
+            "type": {
+                "admin": "Panel account",
+                "superadmin": "Global administrator",
+                "user": "Website user"
+            },
+            "preview": "Preview count before assigning",
+            "preview_count": ":count articles will be assigned to :name. Articles already assigned to this author are not counted.",
+            "confirm": "Confirm assignment",
+            "assigned": ":count articles have been assigned.",
+            "change": "Change author",
+            "select": "Select author",
+            "keep": "Keep current author"
+        },
+        "review": {
+            "pending": "Pending review",
+            "pending_list": "Pending",
+            "submit": "Submit for review",
+            "save_draft": "Save draft",
+            "note": "Review note",
+            "note_optional": "Note for the author (optional)",
+            "notification": "Article awaiting review",
+            "publish": "Publish",
+            "return": "Return to author",
+            "published_readonly": "This article is already published. To change it, ask an editor to return it to draft.",
+            "back": "Back to articles",
+            "view": "View",
+            "all": "All"
+        },
+        "docs": {
+            "title": "Documentation",
+            "index": "All guides",
+            "search": "Search guides",
+            "empty": "No guides are available for these permissions or this search."
+        },
+        "changelog": {
+            "title": "Panel users, editorial review and internal documentation",
+            "body": "Panel accounts separated from members, one-use invitations to set a password, editorial roles, review before publication, authorship and reassignment with a preview, navigation based on permissions and internal guides in Spanish and English."
+        },
+        "email_changed": {
+            "subject": "Your panel account email has changed",
+            "body": "An administrator changed your panel account email. Your sessions, connections and access links have been revoked. Contact your administrator if you did not expect this change."
+        },
+        "password_changed": {
+            "subject": "Your account password has changed",
+            "body": "Your account password has changed. Sessions and linked access have been revoked. Contact your administrator if you did not expect this change."
+        }
+    },
+    "roles_catalog": {
+        "global_notice": "Permissions belong to the shared catalog. They are assigned to each site through its roles.",
+        "scope": "Where it can be assigned",
+        "scope_tenant": "Site panel",
+        "scope_superadmin": "Superadmin only",
+        "admin_full": "This role has full access to the site.",
+        "changelog_title": "Clearer roles and a single permission catalog",
+        "changelog_body": "One permission catalog, grouped by section. Administrator has full site access, including future permissions. Editorial roles keep their permissions, and the principal account is protected."
     }
 }

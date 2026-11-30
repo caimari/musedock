@@ -8,7 +8,7 @@
         <div class="alert alert-danger">{{ flash('error') }}</div>
     @endif
 
-    <form action="{{ admin_url('roles/create') }}" method="POST">
+    <form action="{{ admin_url('roles/create') }}" method="POST">{!! csrf_field() !!}
         <div class="form-group">
             <label for="name">Nombre del Rol</label>
             <input type="text" name="name" id="name" class="form-control" required>

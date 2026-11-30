@@ -50,6 +50,9 @@
                              </a>
                          </div>
                          @endif
+                         @if(site_setting('footer_brand_address', ''))
+                         <address class="footer-brand-address">{{ site_setting('footer_brand_address', '') }}</address>
+                         @endif
                          <div class="footer-tittle">
                              <div class="footer-pera">
                                  <p style="color: var(--footer-text-color, #333);">{{ translatable_site_setting('footer_short_description', '') }}</p>
@@ -293,6 +296,7 @@
                         $footer3Title = $stmt->fetchColumn();
                     }
 
+                    $footerNewsletterEnabled = site_setting('footer_newsletter_enabled', '0') === '1';
                     $hasContactData = site_setting('contact_phone') || site_setting('contact_email') || site_setting('contact_address') || site_setting('contact_whatsapp');
 
                     $footer3WidgetContent = '';
@@ -303,13 +307,15 @@
                         $footer3WidgetContent = trim(\Screenart\Musedock\Widgets\WidgetManager::renderArea('footer3', $tenantId, $themeSlug));
                     }
                     $footer3TextContent = trim(strip_tags(preg_replace('/<!--.*?-->/s', '', $footer3WidgetContent)));
-                    $hasFooter3Content = $hasFooter3Menu || $hasContactData || !empty($footer3TextContent);
+                    $hasFooter3Content = $footerNewsletterEnabled || $hasFooter3Menu || $hasContactData || !empty($footer3TextContent);
                 @endphp
 
                 <div class="col-xl-3 col-lg-3 col-md-4 col-sm-6{{ $hasFooter3Content ? '' : ' footer-col-empty' }}">
                     @if($hasFooter3Content)
                     <div class="single-footer-caption mb-50" style="padding-top: {{ $__colPadTop }}px;">
-                        @if($hasFooter3Menu)
+                        @if($footerNewsletterEnabled)
+                            @include('partials.footer-newsletter')
+                        @elseif($hasFooter3Menu)
                             <div class="footer-tittle">
                                 @if($footer3Title && $showFooter3Title)
                                     <div class="footer-heading" style="color: var(--footer-heading-color, #333);">{{ $footer3Title }}</div>
@@ -470,22 +476,22 @@
                                 <ul class="footer-legal-nav" style="list-style:none; padding:0; margin:0; display:inline-flex; flex-wrap:wrap; gap:4px 16px; justify-content:center;">
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlAvisoLegal }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ $currentLang === 'en' ? 'Legal Notice' : 'Aviso Legal' }}
+                                            {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum'][$currentLang] ?? 'Aviso Legal' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlPrivacidad }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ $currentLang === 'en' ? 'Privacy Policy' : 'Política de Privacidad' }}
+                                            {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung'][$currentLang] ?? 'Política de Privacidad' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlCookies }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ $currentLang === 'en' ? 'Cookie Policy' : 'Política de Cookies' }}
+                                            {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie'][$currentLang] ?? 'Política de Cookies' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlTerminos }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ $currentLang === 'en' ? 'Terms & Conditions' : 'Términos y Condiciones' }}
+                                            {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen'][$currentLang] ?? 'Términos y Condiciones' }}
                                         </a>
                                     </li>
                                     @php
@@ -505,7 +511,7 @@
                                     @endphp
                                     <li class="footer-legal-item">
                                         <button type="button" id="open-cookie-settings" style="background: none; border: none; cursor: pointer; padding: 0; color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75; font-family: inherit;">
-                                            {!! $cookieIconHtml !!}{{ $currentLang === 'en' ? 'Cookie Settings' : 'Configuración de Cookies' }}
+                                            {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen'][$currentLang] ?? 'Configuración de Cookies' }}
                                         </button>
                                     </li>
                                     @endif

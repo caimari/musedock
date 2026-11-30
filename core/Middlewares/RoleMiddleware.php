@@ -18,21 +18,14 @@ class RoleMiddleware
     {
         SessionSecurity::startSession();
 
-        // Si es superadmin con rol superadmin => acceso total
-        if (isset($_SESSION['super_admin']) && ($_SESSION['super_admin']['role'] ?? '') === 'superadmin') {
+        $actor = SessionSecurity::getAuthenticatedUser();
+        if (($actor['type'] ?? '') === 'super_admin'
+            && \Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id'])) {
             return true;
         }
-
-        $userId = null;
-        $tenantId = null;
-
-        if (isset($_SESSION['admin'])) {
-            $userId = $_SESSION['admin']['id'];
-            $tenantId = $_SESSION['admin']['tenant_id'] ?? null;
-        } elseif (isset($_SESSION['user'])) {
-            $userId = $_SESSION['user']['id'];
-            $tenantId = $_SESSION['user']['tenant_id'] ?? null;
-        }
+        $userId = $actor['id'] ?? null;
+        $tenantId = $actor['tenant_id'] ?? null;
+        $userType = $actor['type'] ?? 'admin';
 
         if (!$userId) {
             flash('error', 'Sesión no válida.');
@@ -44,7 +37,7 @@ class RoleMiddleware
             exit;
         }
 
-        if (!PermissionManager::userHasRole($userId, $this->role, $tenantId)) {
+        if (!PermissionManager::userHasRole($userId, $this->role, $tenantId, $userType)) {
             flash('error', 'No tienes el rol necesario para acceder a esta sección.');
             // Redirigir a dashboard dinámico según contexto (tenant o superadmin)
             // Usar $GLOBALS['tenant'] en lugar de $tenantId (sesión) para determinar el contexto

@@ -4,9 +4,10 @@
         if (!$message) return null;
         // Decodificar entidades HTML (&quot;, &#039;, etc.)
         $message = html_entity_decode($message, ENT_QUOTES, 'UTF-8');
-        // Escapar para JavaScript pero mantener comillas legibles
-        $message = addslashes($message);
-        return $message;
+        // Auditoría 2026-11-30: escapar para una cadena JS entre comillas simples con json_encode + banderas HEX
+        // (addslashes dejaba pasar "</script>" y saltos de línea)
+        $json = json_encode((string) $message, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+        return $json === false ? '' : substr($json, 1, -1);
     }
 
     $success = cleanFlashMessage(consume_flash('success'));

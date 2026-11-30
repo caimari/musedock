@@ -3,6 +3,7 @@
 namespace WpImporter\Services;
 
 use Screenart\Musedock\Logger;
+use Screenart\Musedock\Security\UrlGuard;
 
 /**
  * Cliente REST API para WordPress
@@ -45,7 +46,7 @@ class WpApiClient
      * curl_exec con pausa entre peticiones y reintentos.
      * $beforeRetry se llama antes de repetir (p. ej. para vaciar el fichero de destino).
      */
-    private function execCurl($ch, ?callable $beforeRetry = null)
+    private function execCurl($ch, ?callable $beforeRetry = null, ?callable $retryAllowed = null)
     {
         $attempt = 0;
         while (true) {
@@ -60,7 +61,7 @@ class WpApiClient
             $errno = curl_errno($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $blocked = $errno !== 0 || in_array($code, [429, 503, 508], true);
-            if (!$blocked || $attempt >= $this->maxRetries) {
+            if (!$blocked || $attempt >= $this->maxRetries || ($retryAllowed && !$retryAllowed())) {
                 return $result;
             }
             $attempt++;
@@ -74,6 +75,62 @@ class WpApiClient
                 $beforeRetry();
             }
         }
+    }
+
+    /** Bounded HTTP transport: validate and pin every hop, preserving importer pacing/retries. */
+    private function safeRequest(string $url, array $headers = [], int $timeout = 30, int $maxBytes = 10485760, bool $sameOriginOnly = false): array
+    {
+        $origin = static function (string $value): array {
+            $p = parse_url($value);
+            $scheme = strtolower($p['scheme'] ?? '');
+            return [$scheme, strtolower($p['host'] ?? ''), (int)($p['port'] ?? ($scheme === 'https' ? 443 : 80))];
+        };
+        $initialOrigin = $origin($url);
+        for ($hop = 0; $hop <= 5; $hop++) {
+            $ip = UrlGuard::resolvePublicIp($url);
+            if ($ip === null || ($sameOriginOnly && $origin($url) !== $initialOrigin)) {
+                return ['body'=>null, 'status'=>0, 'headers'=>[], 'error'=>'URL o redirección no permitida'];
+            }
+            $p = parse_url($url);
+            $host = trim($p['host'], '[]');
+            $port = $p['port'] ?? (strtolower($p['scheme']) === 'https' ? 443 : 80);
+            $body = ''; $responseHeaders = []; $tooBig = false;
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER=>false,
+                CURLOPT_FOLLOWLOCATION=>false,
+                CURLOPT_PROXY=>'',
+                CURLOPT_PROTOCOLS=>CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                CURLOPT_SSL_VERIFYPEER=>true,
+                CURLOPT_SSL_VERIFYHOST=>2,
+                CURLOPT_TIMEOUT=>$timeout,
+                CURLOPT_CONNECTTIMEOUT=>5,
+                CURLOPT_USERAGENT=>'MuseDock-WP-Importer/1.0',
+                CURLOPT_HTTPHEADER=>$headers,
+                CURLOPT_RESOLVE=>[$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
+                CURLOPT_HEADERFUNCTION=>function ($curl, $header) use (&$responseHeaders) {
+                    $parts = explode(':', $header, 2);
+                    if (count($parts) === 2) $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+                    return strlen($header);
+                },
+                CURLOPT_WRITEFUNCTION=>function ($curl, $chunk) use (&$body, &$tooBig, $maxBytes) {
+                    if (strlen($body) + strlen($chunk) > $maxBytes) { $tooBig = true; return 0; }
+                    $body .= $chunk;
+                    return strlen($chunk);
+                },
+            ]);
+            $success = $this->execCurl($ch, function () use (&$body, &$responseHeaders) { $body = ''; $responseHeaders = []; }, function () use (&$tooBig) { return !$tooBig; });
+            $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $location = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            $error = curl_error($ch);
+            curl_close($ch);
+            if ($tooBig || $success === false || $error !== '') {
+                return ['body'=>null, 'status'=>$status, 'headers'=>$responseHeaders, 'error'=>$tooBig ? 'Respuesta demasiado grande' : ($error ?: 'Error de conexión')];
+            }
+            if ($status >= 300 && $status < 400 && $location) { $url = $location; continue; }
+            return ['body'=>$body, 'status'=>$status, 'headers'=>$responseHeaders, 'error'=>null];
+        }
+        return ['body'=>null, 'status'=>0, 'headers'=>[], 'error'=>'Demasiadas redirecciones'];
     }
 
     /**
@@ -930,41 +987,12 @@ class WpApiClient
             $url = preg_replace('#' . preg_quote($path, '#') . '#', $encodedPath, $url, 1);
         }
 
-        // Auditoría 2026-10-05: solo http(s) hacia IPs públicas (nada de red interna ni file://)
-        if (!preg_match('#^https?://#i', (string) $url) || \Screenart\Musedock\Security\UrlGuard::resolvePublicIp((string) $url) === null) { return false; }
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); // Auditoría 2026-10-05
-        $fp = fopen($destPath, 'wb');
-
-        if (!$fp) {
-            Logger::error("WpApiClient: No se pudo abrir archivo para escritura: {$destPath}");
+        $response = $this->safeRequest($url, [], 15, 50 * 1024 * 1024);
+        if ($response['error'] !== null || $response['status'] < 200 || $response['status'] >= 300 || $response['body'] === '') {
+            Logger::debug("WpApiClient: Error descargando {$url}: HTTP {$response['status']}");
             return false;
         }
-
-        curl_setopt_array($ch, [
-            CURLOPT_FILE => $fp,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 5,
-            CURLOPT_TIMEOUT => 15,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_USERAGENT => 'MuseDock-WP-Importer/1.0',
-        ]);
-
-        $result = $this->execCurl($ch, function () use ($fp) { ftruncate($fp, 0); rewind($fp); });
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
-
-        curl_close($ch);
-        fclose($fp);
-
-        if (!$result || $httpCode >= 400) {
-            Logger::debug("WpApiClient: Error descargando {$url}: HTTP {$httpCode} - {$error}");
-            @unlink($destPath);
-            return false;
-        }
-
-        return true;
+        return file_put_contents($destPath, $response['body']) === strlen($response['body']);
     }
 
     /**
@@ -972,28 +1000,8 @@ class WpApiClient
      */
     public function fetchHomepageHtml(): ?string
     {
-        // Auditoría 2026-10-05: solo http(s) hacia IPs públicas (nada de red interna ni file://)
-        if (!preg_match('#^https?://#i', (string) $this->siteUrl) || \Screenart\Musedock\Security\UrlGuard::resolvePublicIp((string) $this->siteUrl) === null) { return null; }
-        $ch = curl_init($this->siteUrl);
-        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); // Auditoría 2026-10-05
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 5,
-            CURLOPT_TIMEOUT => $this->timeout,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; MuseDock-Importer/1.0)',
-        ]);
-
-        $html = $this->execCurl($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($httpCode >= 400 || !$html) {
-            return null;
-        }
-
-        return $html;
+        $response = $this->safeRequest($this->siteUrl, [], $this->timeout);
+        return $response['error'] === null && $response['status'] >= 200 && $response['status'] < 300 ? $response['body'] : null;
     }
 
     /**
@@ -1043,24 +1051,9 @@ class WpApiClient
                 continue;
             }
 
-            // Auditoría 2026-10-05: solo http(s) hacia IPs públicas (nada de red interna ni file://)
-            if (!preg_match('#^https?://#i', (string) $url) || \Screenart\Musedock\Security\UrlGuard::resolvePublicIp((string) $url) === null) { continue; }
-            $ch = curl_init($url);
-            curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); // Auditoría 2026-10-05
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_TIMEOUT => 10,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_USERAGENT => 'MuseDock-Importer/1.0',
-            ]);
-
-            $content = $this->execCurl($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($httpCode < 400 && $content) {
-                $css .= "\n/* Source: {$url} */\n" . $content;
+            $response = $this->safeRequest($url, [], 10, 2 * 1024 * 1024);
+            if ($response['error'] === null && $response['status'] >= 200 && $response['status'] < 300 && $response['body']) {
+                $css .= "\n/* Source: {$url} */\n" . $response['body'];
             }
         }
 
@@ -1089,48 +1082,30 @@ class WpApiClient
             $url .= (strpos($url, '?') !== false ? '&' : '?') . http_build_query($params);
         }
 
-        // Auditoría 2026-10-05: solo http(s) hacia IPs públicas (nada de red interna ni file://)
-        if (!preg_match('#^https?://#i', (string) $url) || \Screenart\Musedock\Security\UrlGuard::resolvePublicIp((string) $url) === null) { return ['data' => null, 'error' => 'URL no permitida', 'headers' => []]; }
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); // Auditoría 2026-10-05
-
         $headers = ['Accept: application/json'];
 
         // Autenticación con Application Passwords
         if ($this->username && $this->appPassword) {
+            if (strtolower((string)parse_url($url, PHP_URL_SCHEME)) !== 'https') {
+                return ['data'=>null, 'error'=>'La autenticación de WordPress requiere HTTPS', 'headers'=>[]];
+            }
             $credentials = base64_encode($this->username . ':' . $this->appPassword);
             $headers[] = "Authorization: Basic {$credentials}";
         }
 
-        $responseHeaders = [];
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 5,
-            CURLOPT_TIMEOUT => $this->timeout,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_USERAGENT => 'MuseDock-WP-Importer/1.0',
-            CURLOPT_HEADERFUNCTION => function ($curl, $header) use (&$responseHeaders) {
-                $parts = explode(':', $header, 2);
-                if (count($parts) === 2) {
-                    $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
-                }
-                return strlen($header);
-            },
-        ]);
-
-        $body = $this->execCurl($ch, function () use (&$responseHeaders) { $responseHeaders = []; });
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
-        curl_close($ch);
+        // WordPress credentials may only accompany requests within the configured origin.
+        $response = $this->safeRequest($url, $headers, $this->timeout, 10 * 1024 * 1024, true);
+        $body = $response['body'];
+        $responseHeaders = $response['headers'];
+        $httpCode = $response['status'];
+        $error = $response['error'];
 
         if ($error) {
             Logger::error("WpApiClient: cURL error en {$endpoint}: {$error}");
             return ['data' => null, 'error' => "Error de conexión: {$error}", 'headers' => []];
         }
 
-        if ($httpCode >= 400) {
+        if ($httpCode < 200 || $httpCode >= 300) {
             // Auto-detect: si /wp-json/ da 404, intentar con ?rest_route=
             if ($httpCode === 404 && !$this->useRestRouteParam && strpos($endpoint, '/wp-json/') === 0) {
                 Logger::info("WpApiClient: /wp-json/ devolvió 404, probando con ?rest_route=");

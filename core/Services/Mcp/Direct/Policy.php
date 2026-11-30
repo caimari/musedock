@@ -25,16 +25,23 @@ final class Policy
     public const APPROVE = 'musedock-cms:requests:approve';
     public const COPY = 'musedock-cross-publisher:drafts:copy';
     public const IMPORT = 'musedock-news-aggregator:drafts:import';
+    public const SOCIAL = 'musedock-social:posts:propose';
+    public const SOCIAL_PUBLISH = 'musedock-social:posts:publish';
+    /** Opcional: invitar cuentas al panel de los sitios (PanelUsers). Nunca lleva contraseñas. */
+    public const USERS = 'musedock-cms:users:invite';
     public static function scopes(string $resource): array
     {
         $scopes = [self::PAGES_ARCHIVE,self::COLLECTIONS_ARCHIVE,self::PAGES_READ,self::PAGES_EDIT,self::PAGES_PUBLISH,self::COLLECTIONS_READ,self::COLLECTIONS_EDIT,self::COLLECTIONS_PUBLISH,self::READ, self::CREATE, self::UPDATE, self::EDITOR, self::POSTS, self::TAXONOMY, self::COMMENTS, self::TRANSLATIONS, self::MEDIA, self::APPROVE];
         if ($resource === 'plugin:cross-publisher') $scopes[] = self::COPY;
         if (self::news($resource)) $scopes[] = self::IMPORT;
+        if (SocialActions::available($resource)) { $scopes[] = self::SOCIAL; $scopes[] = self::SOCIAL_PUBLISH; }
+        // Al final de la lista: nunca sale marcado por defecto al crear o editar un acceso.
+        if (PanelUsers::available($resource)) $scopes[] = self::USERS;
         return $scopes;
     }
     public static function label(string $scope): string
     {
-        return match($scope) { self::PAGES_ARCHIVE=>'Archivar páginas',self::COLLECTIONS_ARCHIVE=>'Archivar colecciones', self::PAGES_READ=>'Consultar páginas',self::PAGES_EDIT=>'Crear y editar páginas',self::PAGES_PUBLISH=>'Publicar y despublicar páginas',self::COLLECTIONS_READ=>'Consultar colecciones',self::COLLECTIONS_EDIT=>'Organizar colecciones y capítulos',self::COLLECTIONS_PUBLISH=>'Publicar y despublicar colecciones', self::READ=>'Consultar contenido autorizado', self::CREATE=>'Crear borradores', self::UPDATE=>'Editar borradores', self::EDITOR=>'Editar todas las opciones de borradores', self::POSTS=>'Publicar, programar y editar artículos publicados', self::TAXONOMY=>'Crear y editar categorías y etiquetas', self::COMMENTS=>'Consultar y moderar comentarios', self::TRANSLATIONS=>'Consultar y guardar traducciones', self::MEDIA=>'Consultar, subir y generar imágenes', self::APPROVE=>'Aprobar solicitudes propias desde MCP', self::COPY=>'Copiar artículos a otros sitios como borradores y encargar resúmenes editoriales', self::IMPORT=>(function_exists('detectLanguage') && detectLanguage()==='en' ? 'Manage news tips and evidence' : 'Gestionar avisos y documentación de noticias'), default=>$scope };
+        return match($scope) { self::PAGES_ARCHIVE=>'Archivar páginas',self::COLLECTIONS_ARCHIVE=>'Archivar colecciones', self::PAGES_READ=>'Consultar páginas',self::PAGES_EDIT=>'Crear y editar páginas',self::PAGES_PUBLISH=>'Publicar y despublicar páginas',self::COLLECTIONS_READ=>'Consultar colecciones',self::COLLECTIONS_EDIT=>'Organizar colecciones y capítulos',self::COLLECTIONS_PUBLISH=>'Publicar y despublicar colecciones', self::READ=>'Consultar contenido autorizado', self::CREATE=>'Crear borradores', self::UPDATE=>'Editar borradores', self::EDITOR=>'Editar todas las opciones de borradores', self::POSTS=>'Publicar, programar y editar artículos publicados', self::TAXONOMY=>'Crear y editar categorías y etiquetas', self::COMMENTS=>'Consultar y moderar comentarios', self::TRANSLATIONS=>'Consultar y guardar traducciones', self::MEDIA=>'Consultar, subir y generar imágenes', self::APPROVE=>'Aprobar solicitudes propias desde MCP', self::COPY=>'Copiar artículos a otros sitios como borradores y encargar resúmenes editoriales', self::SOCIAL=>'Preparar publicaciones en redes sociales (por aprobar)', self::SOCIAL_PUBLISH=>'Publicar en redes sociales (cada una la aprueba una persona)', self::USERS=>(function_exists('detectLanguage') && detectLanguage()==='en' ? 'Invite accounts to the site panel: Contributor, Writer or Editor (no passwords; a person approves each invitation)' : 'Invitar cuentas al panel del sitio: Colaborador, Redactor o Editor (sin contraseñas; cada invitación la aprueba una persona)'),self::IMPORT=>(function_exists('detectLanguage') && detectLanguage()==='en' ? 'Manage news tips and evidence' : 'Gestionar avisos y documentación de noticias'), default=>$scope };
     }
     public static function news(string $resource): bool
     {

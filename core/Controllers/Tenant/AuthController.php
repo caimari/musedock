@@ -46,6 +46,9 @@ class AuthController
         $target = $_SESSION['auth_return_to'] ?? null;
         unset($_SESSION['auth_return_to']);
 
+        if ($target === '/organizer/festivals') {
+            return $target; // el administrador entra por el login de socios y va a su panel de organizador
+        }
         if (is_string($target) && (str_starts_with($target, '/oauth/authorize?') || str_starts_with($target, '/mcp-auth/cms/authorize?')) && !preg_match('/[\r\n]/', $target)) {
             return $target;
         }
@@ -127,6 +130,14 @@ class AuthController
             exit;
         }
 
+        $identifier = '2fa|' . $pending['type'] . '|' . $pending['id'] . '|' . \Screenart\Musedock\Security\IPHelper::getRealIP();
+        $accountKey = '2fa|' . $pending['type'] . '|' . $pending['id'];
+        $limit = \Screenart\Musedock\Security\RateLimiter::checkDual($identifier, $accountKey);
+        if (!$limit['allowed']) {
+            unset($_SESSION['tenant_2fa_pending']);
+            header("Location: {$adminPath}/login");
+            exit;
+        }
         $code = preg_replace('/\s+/', '', (string) ($_POST['code'] ?? ''));
         $useRecovery = ($_POST['use_recovery'] ?? '') === '1';
 
@@ -139,6 +150,7 @@ class AuthController
         }
 
         if (!$verified) {
+            \Screenart\Musedock\Security\RateLimiter::incrementDual($identifier, $accountKey);
             \Screenart\Musedock\Security\SecurityEventLog::log('twofa_failed');
             $left = self::TWO_FACTOR_MAX_ATTEMPTS - $pending['attempts'];
             flash('error', "Código incorrecto. Te quedan {$left} intentos.");
@@ -146,6 +158,18 @@ class AuthController
             exit;
         }
 
+        $table = $pending['type'] === 'admin' ? 'admins' : 'users';
+        $q = Database::connect()->prepare('SELECT * FROM ' . $table . ' WHERE tenant_id=? AND id=?');
+        $q->execute([(int)tenant_id(), (int)$pending['id']]);
+        $row = $q->fetch(\PDO::FETCH_ASSOC);
+        if (!$row || empty($row['two_factor_enabled'])
+            || (int)($row['auth_version'] ?? 0) !== (int)($pending['data']['auth_version'] ?? 0)
+            || !hash_equals((string)($pending['data']['credential_stamp'] ?? ''), hash('sha256', (string)($row['password'] ?? '')))
+            || ($pending['type'] === 'admin' && !\Screenart\Musedock\Services\Panel\PanelAccounts::active($row))) {
+            unset($_SESSION['tenant_2fa_pending']);
+            \Screenart\Musedock\Security\Content\Access::deny();
+        }
+        \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $accountKey);
         unset($_SESSION['tenant_2fa_pending']);
         $_SESSION[$pending['type']] = $pending['data'];
         $_SESSION['last_active'] = time();
@@ -174,11 +198,12 @@ class AuthController
 
         error_log("Estado inicial de sesión: " . json_encode(array_keys($_SESSION))); /* Auditoría 2026-10-05: sin secretos de sesión en logs */
 
-        $email = trim($_POST['email'] ?? '');
-        $password = trim($_POST['password'] ?? '');
+        $email = strtolower(trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : ''));
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
         $tenantId = tenant_id();
         $adminPath = '/' . admin_path();
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        // Auditoría 2026-11-30: IP real (Cloudflare / proxy de confianza), como el login de superadmin
+        $ip = \Screenart\Musedock\Security\IPHelper::getRealIP();
 
         // --- RATE LIMITING CON DOBLE BLOQUEO ---
         $identifier = $email . '|' . $tenantId . '|' . $ip;
@@ -204,8 +229,8 @@ class AuthController
             error_log("Intento de login (email hash: {$emailHash}, tenant: $tenantId)");
 
             // Primero intentamos con admin
-            $stmt = $db->prepare("SELECT * FROM admins WHERE email = :email LIMIT 1");
-            $stmt->execute(['email' => $email]);
+            $stmt = $db->prepare("SELECT * FROM admins WHERE LOWER(email) = LOWER(:email) AND tenant_id = :tenant_id LIMIT 1");
+            $stmt->execute(['email' => $email, 'tenant_id' => $tenantId]);
             $admin = $stmt->fetch(\PDO::FETCH_ASSOC);
 
             if ($admin) {
@@ -222,12 +247,14 @@ class AuthController
                 // 🔒 SECURITY: No loguear email completo
                 error_log("Verificación de contraseña para admin (hash: {$emailHash}): " . ($passwordValid ? 'OK' : 'FALLO'));
 
-                if ($passwordValid) {
+                if ($passwordValid && \Screenart\Musedock\Services\Panel\PanelAccounts::active($admin)) {
                     // Limpiar intentos fallidos (específico + global)
                     \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $email);
                     $adminSession = [
                         'id'         => $admin['id'],
                         'email'      => $admin['email'],
+                        'auth_version'=>(int)($admin['auth_version']??0),
+                        'credential_stamp'=>hash('sha256', $admin['password']),
                         'name'       => $admin['name'] ?? 'Admin',
                         'tenant_id'  => $tenantId,
                         'role'       => $admin['role'] ?? 'admin',
@@ -282,15 +309,16 @@ class AuthController
                 $user = $stmt->fetch(\PDO::FETCH_ASSOC);
 
                 if (!$user) {
+                    // Auditoría 2026-11-30: mismo coste y mismo camino que una contraseña errónea
+                    // (contador, mensaje y redirección comunes más abajo), para no delatar qué
+                    // correos existen ni por el texto ni por el tiempo de respuesta.
+                    password_verify($password, '$2y$10$Swe.3eTTy2p8qFw.l9h/yekoCBaFHqhakG46QgRNdWicw9jtY2s/e');
                     // 🔒 SECURITY: No loguear email completo
                     error_log("Usuario no encontrado (hash: {$emailHash}, tenant: $tenantId)");
-                    flash('error', __('auth.invalid_credentials') ?? 'Credenciales incorrectas');
-                    header("Location: {$adminPath}/login");
-                    exit;
                 }
 
                 // Verificar contraseña
-                $passwordValid = password_verify($password, $user['password']);
+                $passwordValid = $user ? password_verify($password, $user['password']) : false;
                 // 🔒 SECURITY: No loguear email completo
                 error_log("Verificación de contraseña para usuario (hash: {$emailHash}): " . ($passwordValid ? 'OK' : 'FALLO'));
 
@@ -300,6 +328,8 @@ class AuthController
                     $userSession = [
                         'id'         => $user['id'],
                         'email'      => $user['email'],
+                        'auth_version'=>(int)($user['auth_version']??0),
+                        'credential_stamp'=>hash('sha256', $user['password']),
                         'name'       => $user['name'] ?? 'Usuario',
                         'tenant_id'  => $tenantId,
                         'role'       => $user['role'] ?? 'user'
@@ -363,7 +393,9 @@ class AuthController
         // 🔒 SECURITY: No loguear email completo
         error_log("Login fallido (hash: {$emailHash}). Intentos restantes: {$remaining}, Global: {$attempts['global_attempts']}");
 
-        if ($remaining > 0) {
+        // Auditoría 2026-11-30: el aviso de intentos solo aparece cuando quedan 2 o menos; el
+        // contador por email|tenant|IP avanza igual exista o no la cuenta, así que no la delata.
+        if ($remaining > 0 && $remaining <= 2) {
             flash('error', __('auth.invalid_credentials_attempts', ['attempts' => $remaining]) ?? "Credenciales incorrectas. Te quedan {$remaining} intentos.");
         } else {
             flash('error', __('auth.invalid_credentials') ?? 'Credenciales incorrectas');
@@ -429,66 +461,23 @@ class AuthController
         }
     }
 
-   private function updateUserActivity($userId, $type)
-{
-    try {
-        error_log("Actualizando actividad de usuario - Usuario ID: $userId, Tipo: $type, Session ID: " . '[oculto]'); /* Auditoría 2026-10-05: sin secretos de sesión en logs */
-
+    private function updateUserActivity($userId, $type)
+    {
+        if (!in_array($type, ['admin','user','super_admin'], true)) return false;
         $db = Database::connect();
-
-        // Utilizamos REPLACE INTO para garantizar un solo registro por usuario
-        // REPLACE INTO funciona como INSERT, pero si existe un registro con la misma clave primaria,
-        // lo elimina y crea uno nuevo (operación UPSERT)
-
-        if ($type === 'admin') {
-            $stmt = $db->prepare("REPLACE INTO admin_activity 
-                                  (admin_id, tenant_id, ip, user_agent, last_active, created_at) 
-                                  VALUES (:id, :tenant_id, :ip, :ua, NOW(), NOW())");
-            $params = [
-                'id' => $userId,
-                'tenant_id' => $_SESSION['admin']['tenant_id'] ?? null,
-                'ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
-                'ua' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown'
-            ];
-        } elseif ($type === 'user') {
-            $stmt = $db->prepare("REPLACE INTO user_activity 
-                                  (user_id, tenant_id, ip, user_agent, last_active, created_at) 
-                                  VALUES (:id, :tenant_id, :ip, :ua, NOW(), NOW())");
-            $params = [
-                'id' => $userId,
-                'tenant_id' => $_SESSION['user']['tenant_id'] ?? null,
-                'ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
-                'ua' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown'
-            ];
-        } elseif ($type === 'super_admin') {
-            $stmt = $db->prepare("REPLACE INTO super_admin_activity 
-                                  (super_admin_id, ip, user_agent, last_active, created_at) 
-                                  VALUES (:id, :ip, :ua, NOW(), NOW())");
-            $params = [
-                'id' => $userId,
-                'ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
-                'ua' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown'
-            ];
-        } else {
-            error_log("Tipo de usuario no reconocido en updateUserActivity: $type");
-            return false;
-        }
-
-        $success = $stmt->execute($params);
-
-        if ($success) {
-            error_log("Actividad de usuario actualizada correctamente");
-        } else {
-            error_log("Error al actualizar actividad de usuario: " . json_encode($stmt->errorInfo()));
-        }
-
-        return $success;
-    } catch (\Exception $e) {
-        error_log("Excepción al actualizar actividad de usuario: " . $e->getMessage());
-        return false;
+        $table = $type === 'super_admin' ? 'super_admin_activity' : $type . '_activity';
+        $column = $type === 'super_admin' ? 'super_admin_id' : $type . '_id';
+        $data = [$column => (int)$userId, 'ip'=>$_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 'user_agent'=>$_SERVER['HTTP_USER_AGENT'] ?? ''];
+        if ($type !== 'super_admin') $data['tenant_id'] = (int)tenant_id();
+        $columns = array_keys($data);
+        $pg = $db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        $updates = [];
+        foreach (array_diff($columns, [$column]) as $key) $updates[] = $key . ($pg ? '=EXCLUDED.'.$key : '=VALUES('.$key.')');
+        $updates[] = 'last_active=CURRENT_TIMESTAMP';
+        $sql = 'INSERT INTO '.$table.'('.implode(',',$columns).',last_active,created_at) VALUES('.implode(',',array_fill(0,count($data),'?')).',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)';
+        $sql .= $pg ? ' ON CONFLICT ('.$column.') DO UPDATE SET ' : ' ON DUPLICATE KEY UPDATE ';
+        return $db->prepare($sql.implode(',',$updates))->execute(array_values($data));
     }
-}
-
 
     public function forgotPasswordForm()
     {
@@ -499,100 +488,40 @@ class AuthController
 
     public function sendResetLink()
     {
-        $email = trim($_POST['email'] ?? '');
-        $tenantId = tenant_id();
+        \Screenart\Musedock\Security\Content\Access::csrf();
+        $email = strtolower(trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : ''));
+        $tenantId = (int)tenant_id();
         $adminPath = '/' . admin_path();
-
-        // Mismo mensaje que si no existiera la cuenta: no se envía nada ni se revela el bloqueo
-        if (!\Screenart\Musedock\Security\RateLimiter::allowPasswordReset($email, 'tenant_' . $tenantId)) {
-            flash('success', 'Si el correo existe en nuestro sistema, recibirás un enlace de recuperación.');
-            header("Location: {$adminPath}/password/forgot");
-            exit;
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) && \Screenart\Musedock\Security\RateLimiter::allowPasswordReset($email, 'tenant_' . $tenantId)) {
+            try {
+                $db = Database::connect();
+                $type = 'admin';
+                $q = $db->prepare('SELECT id,email,name FROM admins WHERE email=? AND tenant_id=? LIMIT 1');
+                $q->execute([$email, $tenantId]);$account = $q->fetch(\PDO::FETCH_ASSOC);
+                if (!$account) {
+                    $type = 'user';
+                    $q = $db->prepare('SELECT id,email,name FROM users WHERE email=? AND tenant_id=? LIMIT 1');
+                    $q->execute([$email, $tenantId]);$account = $q->fetch(\PDO::FETCH_ASSOC);
+                }
+                if ($account) {
+                    $recovery = new \Screenart\Musedock\Services\Panel\PasswordRecovery($db);
+                    $token = $recovery->issue($tenantId, $account, $type);
+                    $baseUrl = 'https://' . $GLOBALS['tenant']['domain'];
+                    $url = $baseUrl . $adminPath . '/password/reset/' . $token;
+                    $expiry = \Screenart\Musedock\Services\Panel\PasswordRecovery::minutes() . ' minutos';
+                    if (!Mailer::send($account['email'], 'Recuperación de Contraseña - MuseDock CMS', Mailer::passwordResetTemplate($url, htmlspecialchars($account['name'] ?? 'Usuario', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $expiry), Mailer::passwordResetTextTemplate($url, $account['name'] ?? 'Usuario', $expiry), null, null, $tenantId)) {
+                        error_log('Tenant recovery email delivery failed');
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('Tenant password recovery failed: ' . get_class($e));
+            }
         }
-
-        try {
-            $db = Database::connect();
-
-            // Verificar si el email existe en admins (para panel admin) o users
-            $stmt = $db->prepare("SELECT id, email, name FROM admins WHERE email = :email AND tenant_id = :tenant_id LIMIT 1");
-            $stmt->execute(['email' => $email, 'tenant_id' => $tenantId]);
-            $user = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            // Si no es admin, verificar en users
-            if (!$user) {
-                $stmt = $db->prepare("SELECT id, email, name FROM users WHERE email = :email AND tenant_id = :tenant_id LIMIT 1");
-                $stmt->execute(['email' => $email, 'tenant_id' => $tenantId]);
-                $user = $stmt->fetch(\PDO::FETCH_ASSOC);
-            }
-
-            // Por seguridad, no revelamos si el email existe o no
-            if (!$user) {
-                // 🔒 SECURITY: No loguear email completo para prevenir information disclosure
-                $emailHash = substr(hash('sha256', $email), 0, 8);
-                error_log("Intento de recuperación de contraseña para email no existente (hash: {$emailHash})");
-                flash('success', 'Si el correo existe en nuestro sistema, recibirás un enlace de recuperación.');
-                header("Location: {$adminPath}/password/forgot");
-                exit;
-            }
-
-            // Generar token único
-            $token = bin2hex(random_bytes(32));
-            $tokenHash = hash('sha256', $token);
-
-            // Eliminar tokens antiguos del mismo email
-            $db->prepare("DELETE FROM password_resets WHERE email = :email")
-               ->execute(['email' => $email]);
-
-            // Guardar nuevo token
-            $db->prepare("INSERT INTO password_resets (email, token, created_at) VALUES (:email, :token, NOW())")
-               ->execute(['email' => $email, 'token' => $tokenHash]);
-
-            // Construir URL de recuperación
-            $baseUrl = getenv('APP_URL') ?: 'https://' . $_SERVER['HTTP_HOST'];
-            $resetUrl = "{$baseUrl}{$adminPath}/password/reset/{$token}";
-
-            // 🔒 SECURITY: No loguear tokens ni URLs completas para prevenir information disclosure
-            $emailHash = substr(hash('sha256', $email), 0, 8);
-            error_log("Token de recuperación generado para usuario (hash: {$emailHash})");
-
-            // Preparar y enviar email
-            $userName = $user['name'] ?? 'Usuario';
-            $expiryMinutes = getenv('PASSWORD_RESET_EXPIRY') ?: 60;
-            $expiryTime = $expiryMinutes . ' minutos';
-
-            $htmlBody = Mailer::passwordResetTemplate($resetUrl, $userName, $expiryTime);
-            $textBody = Mailer::passwordResetTextTemplate($resetUrl, $userName, $expiryTime);
-
-            $sent = Mailer::send(
-                $email,
-                'Recuperación de Contraseña - ' . (getenv('APP_NAME') ?: 'MuseDock CMS'),
-                $htmlBody,
-                $textBody
-            );
-
-            // 🔒 SECURITY: No loguear email completo para prevenir information disclosure
-            if ($sent) {
-                error_log("Email de recuperación enviado exitosamente (hash: {$emailHash})");
-            } else {
-                error_log("⚠️ ADVERTENCIA: No se pudo enviar el email de recuperación (hash: {$emailHash})");
-            }
-
-            flash('success', 'Si el correo existe en nuestro sistema, recibirás un enlace de recuperación en tu bandeja de entrada.');
-            header("Location: {$adminPath}/password/forgot");
-            exit;
-
-        } catch (\Exception $e) {
-            error_log("Error al procesar recuperación de contraseña: " . $e->getMessage());
-            flash('error', 'Hubo un problema al procesar tu solicitud. Por favor, intenta de nuevo.');
-            header("Location: {$adminPath}/password/forgot");
-            exit;
-        }
+        flash('success', 'Si el correo existe en nuestro sistema, recibirás un enlace de recuperación.');
+        header("Location: {$adminPath}/password/forgot");
+        exit;
     }
 
-    /**
-     * 🔒 SECURITY: Primera visita con token - guardar en sesión y redirigir
-     * Esto evita que el token quede en logs/historial del navegador
-     */
     public function resetPasswordForm($token)
     {
         $adminPath = '/' . admin_path();
@@ -640,107 +569,30 @@ class AuthController
      */
     public function processPasswordReset()
     {
-        $password = $_POST['password'] ?? '';
-        $confirm = $_POST['password_confirmation'] ?? '';
+        \Screenart\Musedock\Security\Content\Access::csrf();
         $adminPath = '/' . admin_path();
-        $tenantId = tenant_id();
-
-        // Obtener token de sesión
-        $token = $_SESSION['password_reset_token'] ?? null;
-
-        if (!$token) {
-            flash('error', 'Token no válido. Por favor, solicita un nuevo enlace.');
-            header("Location: {$adminPath}/password/forgot");
-            exit;
+        $password = (string)($_POST['password'] ?? '');
+        $confirm = (string)($_POST['password_confirmation'] ?? '');
+        $token = $_SESSION['password_reset_token'] ?? '';
+        if (!$token || time() - ($_SESSION['password_reset_token_time'] ?? 0) > 300) {
+            unset($_SESSION['password_reset_token'], $_SESSION['password_reset_token_time']);
+            flash('error', 'El enlace ha expirado o no es válido. Solicita uno nuevo.');
+            header("Location: {$adminPath}/password/forgot");exit;
         }
-
+        // Auditoría 2026-11-30: mínimo 12 caracteres, como PanelAccounts (invitaciones y cuentas del panel)
+        if (strlen($password) < 12 || strlen($password) > 4096 || $password !== $confirm) {
+            flash('error', 'Las contraseñas deben coincidir y tener al menos 12 caracteres.');
+            header("Location: {$adminPath}/password/reset");exit;
+        }
         try {
-            // Validar contraseñas
-            if (empty($password) || empty($confirm)) {
-                flash('error', 'Todos los campos son obligatorios.');
-                header("Location: {$adminPath}/password/reset");
-                exit;
-            }
-
-            if ($password !== $confirm) {
-                flash('error', 'Las contraseñas no coinciden.');
-                header("Location: {$adminPath}/password/reset");
-                exit;
-            }
-
-            // Validar longitud mínima
-            if (strlen($password) < 6) {
-                flash('error', 'La contraseña debe tener al menos 6 caracteres.');
-                header("Location: {$adminPath}/password/reset");
-                exit;
-            }
-
-            $tokenHash = hash('sha256', $token);
-            $db = Database::connect();
-
-            // Verificar token con expiración
-            $expiryMinutes = getenv('PASSWORD_RESET_EXPIRY') ?: 60;
-
-            $stmt = $db->prepare("
-                SELECT * FROM password_resets
-                WHERE token = :token
-                AND created_at > DATE_SUB(NOW(), INTERVAL :minutes MINUTE)
-                LIMIT 1
-            ");
-            $stmt->execute(['token' => $tokenHash, 'minutes' => $expiryMinutes]);
-            $reset = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            if (!$reset) {
-                // 🔒 SECURITY: No loguear tokens completos
-                error_log("Password reset fallido: token inválido o expirado");
-                flash('error', 'El enlace ha expirado o no es válido. Por favor, solicita uno nuevo.');
-                header("Location: {$adminPath}/password/forgot");
-                exit;
-            }
-
-            $email = $reset['email'];
-            $newHash = password_hash($password, PASSWORD_DEFAULT);
-
-            // 🔒 SECURITY: Hash email antes de loguear
-            $emailHash = substr(hash('sha256', $email), 0, 8);
-
-            // Verificar si es admin o user y actualizar correspondiente
-            $stmt = $db->prepare("SELECT COUNT(*) FROM admins WHERE email = :email AND tenant_id = :tenant_id");
-            $stmt->execute(['email' => $email, 'tenant_id' => $tenantId]);
-            $isAdmin = $stmt->fetchColumn() > 0;
-
-            if ($isAdmin) {
-                $db->prepare("UPDATE admins SET password = :password WHERE email = :email AND tenant_id = :tenant_id")
-                   ->execute(['password' => $newHash, 'email' => $email, 'tenant_id' => $tenantId]);
-                \Screenart\Musedock\Security\SessionSecurity::forgetRememberTokens('admin', 'email = ? AND tenant_id = ?', [$email, $tenantId]); // Auditoría 2026-10-05
-                // 🔒 SECURITY: No loguear email completo
-                error_log("Contraseña actualizada para admin (hash: {$emailHash})");
-            } else {
-                $db->prepare("UPDATE users SET password = :password WHERE email = :email AND tenant_id = :tenant_id")
-                   ->execute(['password' => $newHash, 'email' => $email, 'tenant_id' => $tenantId]);
-                \Screenart\Musedock\Security\SessionSecurity::forgetRememberTokens('user', 'email = ? AND tenant_id = ?', [$email, $tenantId]); // Auditoría 2026-10-05
-                // 🔒 SECURITY: No loguear email completo
-                error_log("Contraseña actualizada para user (hash: {$emailHash})");
-            }
-
-            // Eliminar token usado
-            $db->prepare("DELETE FROM password_resets WHERE email = :email")
-               ->execute(['email' => $email]);
-
-            // 🔒 SECURITY: Limpiar token de sesión
-            unset($_SESSION['password_reset_token']);
-            unset($_SESSION['password_reset_token_time']);
-
-            flash('success', 'Contraseña actualizada correctamente. Ahora puedes iniciar sesión con tu nueva contraseña.');
-            header("Location: {$adminPath}/login");
-            exit;
-
-        } catch (\Exception $e) {
-            error_log("Error al procesar reset de contraseña: " . $e->getMessage());
-            flash('error', 'Hubo un problema al actualizar tu contraseña. Por favor, intenta de nuevo.');
-            // 🔒 SECURITY: Redirigir sin token en URL
-            header("Location: {$adminPath}/password/reset");
-            exit;
+            (new \Screenart\Musedock\Services\Panel\PasswordRecovery(Database::connect()))->consume((int)tenant_id(), $token, $password);
+            unset($_SESSION['password_reset_token'], $_SESSION['password_reset_token_time']);
+            flash('success', 'Contraseña actualizada correctamente. Ahora puedes iniciar sesión.');
+            header("Location: {$adminPath}/login");exit;
+        } catch (\Throwable $e) {
+            error_log('Tenant password reset rejected: ' . get_class($e));
+            flash('error', 'El enlace ha expirado o no es válido. Solicita uno nuevo.');
+            header("Location: {$adminPath}/password/forgot");exit;
         }
     }
 
@@ -758,7 +610,7 @@ class AuthController
 
         // Recibir los datos del formulario
         $name = trim($_POST['name'] ?? '');
-        $email = trim($_POST['email'] ?? '');
+        $email = strtolower(trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : ''));
         $password = $_POST['password'] ?? '';
         $password_confirmation = $_POST['password_confirmation'] ?? '';
         $terms = isset($_POST['terms']);

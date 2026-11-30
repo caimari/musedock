@@ -33,6 +33,8 @@ if (!function_exists('register_module_admin_menu')) {
         $iconType = $config['icon_type'] ?? 'bi';
         $order = isset($config['order']) ? (int)$config['order'] : 50;
         $permission = $config['permission'] ?? null;
+        // Opcional: false = el módulo es solo para tenants y no sale en el menú del CMS principal (superadmin).
+        $showInSuperadmin = array_key_exists('show_in_superadmin', $config) && !$config['show_in_superadmin'] ? 0 : 1;
 
         if (!$moduleSlug || !$menuSlug || !$title || !$superadminUrl) {
             return;
@@ -89,7 +91,7 @@ if (!function_exists('register_module_admin_menu')) {
             if ($menuId) {
                 $update = $pdo->prepare("
                     UPDATE admin_menus
-                    SET parent_id = ?, module_id = ?, title = ?, url = ?, icon = ?, icon_type = ?, order_position = ?, permission = ?, is_active = 1, show_in_superadmin = 1, show_in_tenant = 1, updated_at = NOW()
+                    SET parent_id = ?, module_id = ?, title = ?, url = ?, icon = ?, icon_type = ?, order_position = ?, permission = ?, is_active = 1, show_in_superadmin = ?, show_in_tenant = 1, updated_at = NOW()
                     WHERE id = ?
                 ");
                 $update->execute([
@@ -101,13 +103,14 @@ if (!function_exists('register_module_admin_menu')) {
                     $iconType,
                     $order,
                     $permission,
+                    $showInSuperadmin,
                     $menuId
                 ]);
             } else {
                 $insert = $pdo->prepare("
                     INSERT INTO admin_menus
                         (parent_id, module_id, title, slug, url, icon, icon_type, order_position, permission, is_active, show_in_superadmin, show_in_tenant, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, NOW(), NOW())
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, NOW(), NOW())
                 ");
                 $insert->execute([
                     $parentId,
@@ -118,7 +121,8 @@ if (!function_exists('register_module_admin_menu')) {
                     $icon,
                     $iconType,
                     $order,
-                    $permission
+                    $permission,
+                    $showInSuperadmin
                 ]);
                 $menuId = (int) $pdo->lastInsertId();
             }

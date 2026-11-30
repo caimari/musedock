@@ -1,0 +1,31 @@
+<?php
+require __DIR__.'/bootstrap.php';
+use Screenart\Musedock\Models\ApiKey;
+use Screenart\Musedock\Middlewares\ApiKeyAuth;
+use Screenart\Musedock\Controllers\Api\V1\{EditorialController,PageController};
+use Screenart\Musedock\Services\Mcp\ApiAbort;
+$db=editorialFixture();$n=0;
+$db->exec("INSERT INTO admins(id,tenant_id,role,is_root_admin) VALUES(33,3,'admin',1)");
+$check=function($v,$label)use(&$n){if(!$v)throw new RuntimeException($label);$n++;};
+$auth=function($permissions,$tenant=1){$key=new ApiKey(['tenant_id'=>$tenant,'permissions'=>$permissions,'user_id'=>$tenant===3?33:11]);$key->id=91;ApiKeyAuth::beginInternal($key);};
+$call=function($tool,$args=[],?int $id=null){$GLOBALS['_JSON_INPUT']=$args;$_GET=$args;ob_start();try{(new EditorialController())->handle($tool,$id);$s=ob_get_clean();return json_decode($s,true,512,JSON_THROW_ON_ERROR);}catch(Throwable $e){ob_end_clean();throw $e;}};
+$denied=function($fn,$status,$label)use($check){try{$fn();}catch(ApiAbort $e){$check($e->status===$status,$label);return;}throw new RuntimeException('Not denied '.$label);};
+$auth(['collections.read']);$denied(fn()=>$call('create_collection',['title'=>'X','slug'=>'x','idempotency_key'=>'api-new-one']),403,'read-only API cannot create');
+$auth(['collections.create','collections.update','collections.read']);$denied(fn()=>$call('create_collection',['title'=>'X','slug'=>'x','status'=>'published','idempotency_key'=>'api-live-one']),403,'API cannot create live without publish');
+$auth(['collections.*','pages.*']);$args=['title'=>'API collection','slug'=>'api-collection','summary'=>'Example','idempotency_key'=>'api-create-one'];$one=$call('create_collection',$args);$two=$call('create_collection',$args);$check($one['id']===$two['id']&&!empty($two['recovered']),'REST create receipt recovers');
+$id=$one['id'];$foreign=$call('get_collection',[],$id);$check($foreign['collection']['revision']==='1','API returns revision');
+$auth(['collections.*'],3);$denied(fn()=>$call('get_collection',[],$id),422,'API ID does not cross site');
+$auth(['collections.*','pages.*']);$denied(fn()=>$call('update_collection',['summary'=>'x','expected_revision'=>'wrong','idempotency_key'=>'api-stale-one'],$id),422,'API stale revision denied');
+$add=$call('add_collection_chapter',['post_id'=>4,'expected_revision'=>'1','idempotency_key'=>'api-chapter-one'],$id);$check($add['revision']==='2','API chapter association');
+$pub=$call('publish_collection',['expected_revision'=>'2','idempotency_key'=>'api-publish-one'],$id);$check($pub['status']==='published','API publish');
+$denied(fn()=>$call('archive_collection',['expected_revision'=>'3','idempotency_key'=>'api-archive-one'],$id),422,'API archive explicit confirmation');
+$unpub=$call('unpublish_collection',['expected_revision'=>'3','idempotency_key'=>'api-unpublish-one'],$id);$check($unpub['status']==='draft','API unpublish');
+// Legacy page API retains its response envelope and optional server-generated slug.
+$invokePage=function($method,$args,$id=null){$GLOBALS['_JSON_INPUT']=$args;ob_start();try{$c=new PageController();$id===null?$c->$method():$c->$method($id);return json_decode(ob_get_clean(),true,512,JSON_THROW_ON_ERROR);}catch(Throwable $e){ob_end_clean();throw $e;}};
+$pageArgs=['title'=>'Editorial page','content'=>'<p>Text</p>','idempotency_key'=>'legacy-page-create'];$page=$invokePage('store',$pageArgs);$repeat=$invokePage('store',$pageArgs);$check($page['page']['id']===$repeat['page']['id'],'page API idempotent');
+$pid=$page['page']['id'];$check($page['page']['url']==='https://a.example/editorial-page','page URL matches route registry');
+$edit=$invokePage('update',['title'=>'Changed','expected_revision'=>$page['page']['revision'],'idempotency_key'=>'legacy-page-edit'],$pid);$check($edit['page']['title']==='Changed','page API edit');
+$auth(['pages.update']);$denied(fn()=>$invokePage('update',['title'=>'Wrong','expected_revision'=>'wrong'],$pid),422,'page API concurrency');
+$auth(['pages.create']);$draft=$invokePage('store',['title'=>'Writer','status'=>'published']);$check($draft['page']['status']==='draft','legacy publication fallback retained');
+$auth(['collections.read']);$own=$call('list_collections',['tenant_id'=>3]);$check(count($own['items'])===1 && (int)$own['items'][0]['site_id']===1,'tenant API ignores foreign tenant selector');
+echo "PASS: $n REST/API-backed MCP permission, validation, revision, publication, URL and idempotency checks.\n";

@@ -75,30 +75,56 @@
 @endphp
 
 @section('content')
-@if(userCan('media.view.own') || userCan('image_gallery.view.own'))
-<div class="container-fluid pt-3 d-flex gap-2">
-  @if(userCan('media.view.own'))<a class="btn btn-outline-secondary btn-sm" href="{{ admin_url('media') }}">Mis fotografías</a>@endif
-  @if(userCan('image_gallery.view.own'))<a class="btn btn-outline-secondary btn-sm" href="{{ admin_url('image-gallery') }}">Mis galerías</a>@endif
-</div>
-@endif
+<style>
+  .bp-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+  .bp-head h2{margin:0}
+  .bp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .bp-actions .bp-sep{width:1px;height:26px;background:#dee2e6;margin:0 4px}
+  .bp-filter{display:inline-flex;border:1px solid #dee2e6;border-radius:8px;padding:3px;background:#fff;gap:2px;margin-bottom:16px}
+  .bp-filter a{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:6px;font-size:.9rem;color:#555;text-decoration:none}
+  .bp-filter a:hover{background:#f3f5f7;color:#222}
+  .bp-filter a.active{background:#eef3fb;color:#1f5fbf;font-weight:600}
+  .bp-filter .bp-count{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#e9ecef;color:#555;font-size:.75rem;line-height:18px;text-align:center}
+  .bp-filter .bp-count.has{background:#ffc107;color:#3b2f00}
+</style>
 
 <div class="app-content">
   <div class="container-fluid">
 
     {{-- Título y Botones de Acción --}}
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="bp-head">
       <h2>{{ $title }}</h2>
-      <div class="d-flex gap-2">
+      <div class="bp-actions">
+        @if(userCan('media.view.own'))
+        <a href="{{ admin_url('media') }}" class="btn btn-outline-secondary" title="Fotografías y archivos">
+          <i class="bi bi-images me-1"></i> Medios
+        </a>
+        @endif
+        @if(userCan('image_gallery.view.own'))
+        <a href="{{ admin_url('image-gallery') }}" class="btn btn-outline-secondary" title="Galerías de imágenes">
+          <i class="bi bi-grid-3x3-gap me-1"></i> Galerías
+        </a>
+        @endif
+        @if(userCan('media.view.own') || userCan('image_gallery.view.own'))<span class="bp-sep d-none d-md-inline-block"></span>@endif
+        @if(userCan('blog.edit') || userCan('blog.edit.all'))
         <a href="{{ admin_url('blog/comments') }}" class="btn btn-outline-secondary" title="Moderar comentarios">
           <i class="bi bi-chat-left-text me-1"></i> Comentarios
         </a>
+        @endif
+        @if(userCan('blog.delete'))
         <a href="{{ admin_url('blog/posts/trash') }}" class="btn btn-outline-danger" title="{{ __('blog.post.view_trash') }}">
           <i class="bi bi-trash me-1"></i> {{ __('blog.post.trash') }}
         </a>
-        <a href="{{ admin_url('blog/posts/create') }}" class="btn btn-primary">{{ __('blog.post.add_post') }}</a>
+        @endif
+        @if(userCan('blog.create'))<a class="btn btn-primary" href="{{ admin_url('blog/posts/create') }}"><i class="bi bi-plus-lg me-1"></i>{{ __('blog.post.add_post') }}</a>@endif
       </div>
     </div>
 
+    @php $isPending = ($statusFilter ?? '') === 'pending'; $pc = (int) ($pendingCount ?? 0); @endphp
+    <div class="bp-filter" role="tablist">
+      <a href="{{ admin_url('blog/posts') }}" class="{{ $isPending ? '' : 'active' }}">{{ __('panel.review.all') }}</a>
+      <a href="{{ admin_url('blog/posts?status=pending') }}" class="{{ $isPending ? 'active' : '' }}"><i class="bi bi-hourglass-split"></i> {{ __('panel.review.pending_list') }} <span class="bp-count {{ $pc > 0 ? 'has' : '' }}">{{ $pc }}</span></a>
+    </div>
     {{-- Alertas con SweetAlert2 --}}
     @if (session('success'))
       <script>
@@ -106,7 +132,7 @@
           Swal.fire({
             icon: 'success',
             title: {!! json_encode(__('common.success')) !!},
-            text: {!! json_encode(session('success')) !!},
+            text: {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonColor: '#3085d6'
           });
         });
@@ -118,7 +144,7 @@
           Swal.fire({
             icon: 'error',
             title: {!! json_encode(__('common.error')) !!},
-            text: {!! json_encode(session('error')) !!},
+            text: {!! json_encode(session('error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonColor: '#d33'
           });
         });
@@ -189,9 +215,9 @@
             @foreach ($posts as $post)
               @php
                 // Obtenemos datos asociados
-                $author = $authors[$post->user_id] ?? null;
+                $author = $authors[$post->user_type . ':' . $post->user_id] ?? null;
                 $baseLang = $post->base_locale ?? setting('language', 'es');
-                $status = $post->status === 'published' ? __('blog.post.published') : __('blog.post.draft');
+                $status = $post->status === 'pending' ? __('panel.review.pending') : ($post->status === 'published' ? __('blog.post.published') : __('blog.post.draft'));
 
                 // Formato de fecha desde settings
                 $dateFormat = setting('date_format', 'd/m/Y');
@@ -242,25 +268,27 @@
                   @endif
                   <br>
                   <small>
-                    <a href="{{ admin_url('blog/posts/' . $post->id . '/edit') }}">{{ __('common.edit') }}</a>
+                    <a href="{{ admin_url('blog/posts/' . $post->id . '/edit') }}">{{ $post->status === 'published' && !\Screenart\Musedock\Services\Panel\PostReview::canPublish() ? __('panel.review.view') : __('common.edit') }}</a>
                     @if ($post->status === 'published')
                        |
                       <a href="{{ blog_url($post->slug) }}" target="_blank" rel="noopener noreferrer">{{ __('blog.post.view_post') }}</a>
-                      @php $__igOk = function_exists('instagram_has_publishable_connection') && instagram_has_publishable_connection() && !empty($post->featured_image); @endphp
-                      @if($__igOk)
+                      @if(function_exists('instagram_has_publishable_connection') && instagram_has_publishable_connection() && userCan('instagram.edit'))
                          |
-                        <a href="#" class="share-instagram-link" data-post-id="{{ $post->id }}" style="color:#dc2743;text-decoration:none;" title="Compartir en redes">
-                          <i class="bi bi-megaphone"></i> {{ (!empty($post->instagram_posted_at) || !empty($post->facebook_posted_at)) ? 'Re-publicar' : 'Compartir' }}
+                        <a href="{{ admin_url('social-publisher/compose') }}?post_id={{ $post->id }}" style="color:#dc2743;text-decoration:none;" title="Instagram y Facebook">
+                          <i class="bi bi-megaphone"></i> Publicar en redes
                         </a>
                       @endif
                     @endif
                      |
-                    <a href="#" class="delete-post-link" data-post-id="{{ $post->id }}" data-post-title="{{ htmlspecialchars($post->title, ENT_QUOTES, 'UTF-8') }}" style="color: #dc3545; text-decoration: none;">{{ __('common.delete') }}</a>
+                    @if(userCan('blog.delete'))<a href="#" class="delete-post-link" data-post-id="{{ $post->id }}" data-post-title="{{ htmlspecialchars($post->title, ENT_QUOTES, 'UTF-8') }}" style="color: #dc3545; text-decoration: none;">{{ __('common.delete') }}</a>@endif
                   </small>
                 </td>
                 <td>{{ $author?->name ?? '—' }}</td>
                 <td><small class="text-muted">{{ $categoryNames ?: '—' }}</small></td>
                 <td>
+                  @if($post->status === 'pending' && \Screenart\Musedock\Services\Panel\PostReview::canPublish())
+                  <div class="d-flex flex-wrap gap-1 mb-2"><button type="button" class="btn btn-sm btn-success review-post" data-post="{{ $post->id }}" data-action="publish">{{ __('panel.review.publish') }}</button><button type="button" class="btn btn-sm btn-outline-warning review-post" data-post="{{ $post->id }}" data-action="return">{{ __('panel.review.return') }}</button></div>
+                  @endif
                   {{-- Estado --}}
                   <span class="badge {{ $post->status === 'published' ? 'bg-success' : 'bg-secondary' }}">
                     {{ $status }}
@@ -305,14 +333,16 @@
           <select name="action" class="form-select form-select-sm me-2" id="bulkActionSelect" style="width: auto;" required>
             <option value="">{{ __('blog.bulk.actions') }}</option>
             <option value="edit">{{ __('blog.bulk.edit') }}</option>
-            <option value="delete">{{ __('blog.bulk.delete') }}</option>
-            <option value="published">{{ __('blog.bulk.publish_selected') }}</option>
+            <option value="pending">{{ __('panel.review.submit') }}</option>
+            @if(userCan('blog.delete'))<option value="delete">{{ __('blog.bulk.delete') }}</option>@endif
+            @if(\Screenart\Musedock\Services\Panel\PostReview::canPublish())<option value="published">{{ __('blog.bulk.publish_selected') }}</option>@endif
+            @if(userCan('blog.edit.all'))<option value="change_author">{{ __('panel.author.change') }}</option>@endif
             <option value="draft">{{ __('blog.bulk.set_as_draft') }}</option>
             <option value="public">{{ __('blog.bulk.make_public') }}</option>
             <option value="private">{{ __('blog.bulk.make_private') }}</option>
-            <option value="featured">{{ __('blog.bulk.mark_as_featured') }}</option>
-            <option value="unfeatured">{{ __('blog.bulk.remove_featured') }}</option>
+
           </select>
+          @if(userCan('blog.edit.all'))<select name="author_id" id="bulk-author" class="form-select form-select-sm me-2" style="max-width:220px" aria-label="{{ __('blog.post.author') }}"><option value="">{{ __('panel.author.select') }}</option>@foreach($panelAuthors as $author)<option value="{{ $author['id'] }}">{{ $author['name'] }}</option>@endforeach</select>@endif
           <button class="btn btn-secondary btn-sm" type="submit" id="applyBulkAction" disabled>{{ __('common.apply') }}</button>
         </div>
         @else
@@ -337,229 +367,6 @@
 
   </div> {{-- fin container-fluid --}}
 </div> {{-- fin app-content --}}
-
-@if(function_exists('instagram_has_publishable_connection') && instagram_has_publishable_connection())
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-(function(){
-    const adminPath = @json(admin_path());
-    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
-    const escAttr = s => String(s ?? '').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-
-    document.addEventListener('click', async function(e) {
-        const link = e.target.closest('.share-instagram-link');
-        if (!link) return;
-        e.preventDefault();
-        await openShare(link.dataset.postId);
-    });
-
-    async function openShare(postId) {
-        Swal.fire({
-            title: 'Preparando publicación…',
-            allowOutsideClick: false,
-            didOpen: () => Swal.showLoading()
-        });
-
-        let preview;
-        try {
-            const res = await fetch(`/${adminPath}/instagram/share/preview?post_id=${encodeURIComponent(postId)}`, {
-                credentials: 'same-origin',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            preview = await res.json();
-        } catch (err) {
-            Swal.fire({ icon: 'error', title: 'Error de red', text: err.message });
-            return;
-        }
-
-        if (!preview.ok) {
-            Swal.fire({ icon: 'error', title: 'No se puede compartir', text: preview.message });
-            return;
-        }
-
-        showShareForm(postId, preview);
-    }
-
-    /**
-     * Reconstruye el caption reemplazando la línea de hashtags por preset+dinámicos
-     * de la cuenta actual. Preserva el resto del caption (título, excerpt, link).
-     * Mismo merge que el backend: preset primero, dinámicos después, cap 30.
-     */
-    function rebuildCaption(preview, preset) {
-        const dynamic = preview.dynamic_hashtags || [];
-        const seen = {};
-        const out = [];
-        const add = (h) => {
-            if (!h || seen[h] || out.length >= 30) return;
-            seen[h] = true; out.push('#' + h);
-        };
-        (preset || []).forEach(add);
-        dynamic.forEach(add);
-        // El caption original tiene la línea de hashtags al final (la del backend).
-        // La sustituimos buscando el último bloque separado por doble salto.
-        const parts = preview.caption.split('\n\n');
-        // Si la última parte empieza por '#', es la línea de hashtags → reemplazar.
-        if (parts.length > 1 && parts[parts.length - 1].trim().startsWith('#')) {
-            parts.pop();
-        }
-        if (out.length) parts.push(out.join(' '));
-        return parts.join('\n\n');
-    }
-
-    function showShareForm(postId, preview, prefillCaption) {
-        const accountsOptions = preview.accounts.map(a => {
-            const fbTag = a.facebook_enabled ? ` — <i class="bi bi-facebook" style="color:#1877f2;"></i> ${escAttr(a.facebook_page_name || 'FB')}` : '';
-            return `<option value="${a.id}" data-fb="${a.facebook_enabled ? '1' : '0'}" data-fb-name="${escAttr(a.facebook_page_name || '')}">@${escAttr(a.username)}${fbTag}</option>`;
-        }).join('');
-        const caption = prefillCaption !== undefined ? prefillCaption : preview.caption;
-        const firstHasFb = preview.accounts.length > 0 && preview.accounts[0].facebook_enabled;
-
-        const html = `
-            <div style="text-align:left;font-size:0.9rem;">
-                <div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start;">
-                    <div>
-                        <label class="form-label" style="font-size:0.8rem;margin-bottom:4px;">Imagen</label>
-                        <div style="aspect-ratio:1;background:#f8f9fa;border:1px solid #e9ecef;border-radius:6px;overflow:hidden;">
-                            <img src="${escAttr(preview.image_url)}" style="width:100%;height:100%;object-fit:cover;">
-                        </div>
-                        <small class="text-muted" style="display:block;margin-top:6px;font-size:0.72rem;">Instagram pedirá imagen cuadrada o vertical.</small>
-                    </div>
-                    <div>
-                        <div style="margin-bottom:12px;">
-                            <label class="form-label" style="font-size:0.8rem;margin-bottom:4px;">Cuenta</label>
-                            <select class="form-select" id="swal-account">${accountsOptions}</select>
-                        </div>
-                        <div style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;">
-                            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                                <input type="checkbox" id="swal-publish-ig" checked>
-                                <i class="bi bi-instagram" style="color:#dc2743;"></i>
-                                <strong>Instagram</strong>
-                            </label>
-                            <label id="swal-fb-label" style="display:${firstHasFb ? 'flex' : 'none'};align-items:center;gap:6px;cursor:pointer;">
-                                <input type="checkbox" id="swal-publish-fb">
-                                <i class="bi bi-facebook" style="color:#1877f2;"></i>
-                                <strong>Facebook</strong>
-                                <small class="text-muted" id="swal-fb-hint"></small>
-                            </label>
-                        </div>
-                        <div>
-                            <label class="form-label" style="font-size:0.8rem;margin-bottom:4px;display:flex;justify-content:space-between;">
-                                <span>Texto a publicar</span>
-                                <small class="text-muted"><span id="swal-charcount">0</span> / 2200</small>
-                            </label>
-                            <textarea class="form-control" id="swal-caption" rows="8" maxlength="2200" style="font-size:0.85rem;">${escAttr(caption)}</textarea>
-                            <small class="text-muted" style="font-size:0.72rem;">Instagram <strong>no permite enlaces clicables</strong>. En Facebook el link va aparte y genera preview automático.</small>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        Swal.fire({
-            title: '<i class="bi bi-megaphone"></i> Compartir post',
-            html: html,
-            width: 760,
-            showCancelButton: true,
-            confirmButtonText: '<i class="bi bi-send"></i> Publicar ahora',
-            cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#dc2743',
-            focusConfirm: false,
-            didOpen: () => {
-                const ta = document.getElementById('swal-caption');
-                const counter = document.getElementById('swal-charcount');
-                const select = document.getElementById('swal-account');
-                const fbLabel = document.getElementById('swal-fb-label');
-                const fbCheck = document.getElementById('swal-publish-fb');
-                const fbHint = document.getElementById('swal-fb-hint');
-                const updateCount = () => { counter.textContent = ta.value.length; };
-                ta.addEventListener('input', updateCount);
-
-                const refreshFbUI = () => {
-                    const opt = select.options[select.selectedIndex];
-                    const hasFb = opt && opt.dataset.fb === '1';
-                    fbLabel.style.display = hasFb ? 'flex' : 'none';
-                    if (!hasFb) {
-                        fbCheck.checked = false;
-                        fbHint.textContent = '';
-                    } else {
-                        fbHint.textContent = `(→ ${opt.dataset.fbName || ''})`;
-                    }
-                };
-                refreshFbUI();
-
-                let originalCaption = caption;
-                let userEdited = false;
-                ta.addEventListener('input', () => { userEdited = ta.value !== originalCaption; });
-                select.addEventListener('change', () => {
-                    refreshFbUI();
-                    if (userEdited) return;
-                    const acc = preview.accounts.find(a => String(a.id) === select.value);
-                    if (!acc) return;
-                    const newCaption = rebuildCaption(preview, acc.hashtags_preset || []);
-                    ta.value = newCaption;
-                    originalCaption = newCaption;
-                    updateCount();
-                });
-                updateCount();
-            },
-            preConfirm: async () => {
-                const accountId = document.getElementById('swal-account').value;
-                const captionVal = document.getElementById('swal-caption').value;
-                const doIG = document.getElementById('swal-publish-ig').checked;
-                const doFB = document.getElementById('swal-publish-fb').checked;
-                if (!accountId) { Swal.showValidationMessage('Selecciona una cuenta'); return false; }
-                if (!doIG && !doFB) { Swal.showValidationMessage('Marca al menos una red.'); return false; }
-
-                const fd = new FormData();
-                fd.append('post_id', postId);
-                fd.append('connection_id', accountId);
-                fd.append('caption', captionVal);
-                fd.append('publish_instagram', doIG ? '1' : '0');
-                fd.append('publish_facebook', doFB ? '1' : '0');
-                fd.append('_csrf', csrf());
-
-                try {
-                    const res = await fetch(`/${adminPath}/social-publisher/share/publish`, {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf() },
-                        body: fd
-                    });
-                    const data = await res.json();
-                    if (!data.ok && !data.partial) {
-                        Swal.showValidationMessage(data.message || 'Error al publicar');
-                        return false;
-                    }
-                    return data;
-                } catch (err) {
-                    Swal.showValidationMessage('Error de red: ' + err.message);
-                    return false;
-                }
-            }
-        }).then(result => {
-            if (!result.isConfirmed || !result.value) return;
-            const data = result.value;
-            let linksHtml = '';
-            if (data.instagram?.permalink) {
-                linksHtml += `<div style="margin:6px 0;"><a href="${escAttr(data.instagram.permalink)}" target="_blank" rel="noopener" style="color:#dc2743;font-weight:600;"><i class="bi bi-instagram"></i> Ver en Instagram →</a></div>`;
-            }
-            if (data.facebook?.permalink) {
-                linksHtml += `<div style="margin:6px 0;"><a href="${escAttr(data.facebook.permalink)}" target="_blank" rel="noopener" style="color:#1877f2;font-weight:600;"><i class="bi bi-facebook"></i> Ver en Facebook →</a></div>`;
-            }
-            if ((data.errors || []).length) {
-                linksHtml += `<div class="alert alert-warning mt-3" style="text-align:left;font-size:0.85rem;"><strong>Parcial:</strong><br>${data.errors.join('<br>')}</div>`;
-            }
-            Swal.fire({
-                icon: data.partial ? 'warning' : 'success',
-                title: data.partial ? 'Publicado con errores' : '¡Publicado!',
-                html: linksHtml || data.message,
-            });
-        });
-    }
-})();
-</script>
-@endpush
-@endif
 
 @endsection
 
@@ -759,4 +566,21 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 });
 </script>
+@endpush
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const action = document.getElementById('bulkActionSelect'), author = document.getElementById('bulk-author');
+  if(action && author){const update=function(){author.hidden=action.value!=='change_author';author.required=!author.hidden;};action.addEventListener('change',update);update();}
+  document.querySelectorAll('.review-post').forEach(function(button){button.addEventListener('click',async function(){
+    let note='';if(button.dataset.action==='return'){const result=await Swal.fire({title:@json(__('panel.review.return')),input:'textarea',inputLabel:@json(__('panel.review.note_optional')),showCancelButton:true});if(!result.isConfirmed)return;note=result.value||'';}
+    const form=document.createElement('form');form.method='post';form.action=@json(admin_url('blog/posts'))+'/'+button.dataset.post+'/review';
+    const csrf=document.querySelector('#bulkActionForm input[name="_csrf"],#bulkActionForm input[name="_token"]');
+    if(!csrf)return;
+    for(const [name,value] of [[csrf.name,csrf.value],['review_action',button.dataset.action],['review_note',note]]){const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input);}document.body.appendChild(form);form.submit();
+  });});
+});
+</script>
+
 @endpush

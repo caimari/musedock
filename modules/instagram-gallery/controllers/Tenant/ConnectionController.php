@@ -30,6 +30,8 @@ class ConnectionController
 
     public function __construct()
     {
+        require_once dirname(__DIR__, 2) . '/services/load.php';
+        \Modules\InstagramGallery\Services\PanelScope::redirectMainDomainToSuperadmin();
         $this->pdo = \Screenart\Musedock\Database::connect();
         InstagramConnection::setPdo($this->pdo);
         InstagramPost::setPdo($this->pdo);
@@ -74,8 +76,8 @@ class ConnectionController
             // Superadmin: sólo cuentas globales.
             return $conn->tenant_id === null;
         }
-        // Tenant: cuentas propias o globales compartidas.
-        return $conn->tenant_id === null || $conn->tenant_id === $this->tenantId;
+        // Tenant: cuentas propias o compartidas que tenga asignadas.
+        return $conn->usableBy((int) $this->tenantId);
     }
 
     /**
@@ -134,22 +136,45 @@ class ConnectionController
             echo json_encode(['ok' => false, 'message' => 'El App ID debe ser numérico.']);
             return;
         }
-        if (strlen($appSecret) < 20) {
-            echo json_encode(['ok' => false, 'message' => 'El App Secret parece demasiado corto.']);
+        $conn = $connectionId > 0 ? InstagramConnection::find($connectionId) : null;
+        if ($connectionId > 0 && (!$conn || !$this->connectionOwnedForWrite($conn))) {
+            echo json_encode(['ok' => false, 'message' => 'Conexión no encontrada']);
             return;
         }
-
-        if ($connectionId > 0) {
-            $conn = InstagramConnection::find($connectionId);
-            if (!$conn || !$this->connectionOwnedForWrite($conn)) {
-                echo json_encode(['ok' => false, 'message' => 'Conexión no encontrada']);
+        // Otra cuenta del mismo ámbito con la misma app de Meta: se reutilizan sus claves sin volver a pegarlas
+        $same = null;
+        foreach (InstagramConnection::getByTenant($this->tenantId, false) as $other) {
+            if ($other->app_id === $appId && !empty($other->app_secret) && $this->connectionOwnedForWrite($other) && (!$conn || $other->id !== $conn->id)) {
+                $same = $other;
+                break;
+            }
+        }
+        // Vacío = conservar la clave guardada (nunca se envía al navegador)
+        if ($appSecret === '') {
+            $appSecret = $conn && $conn->app_id === $appId ? (string) $conn->app_secret : (string) ($same->app_secret ?? '');
+        }
+        if (strlen($appSecret) < 20) {
+            echo json_encode(['ok' => false, 'message' => 'Falta la clave secreta de Instagram (o parece demasiado corta).']);
+            return;
+        }
+        $fb = ['fb_app_id' => trim((string) ($_POST['fb_app_id'] ?? '')), 'fb_config_id' => trim((string) ($_POST['fb_config_id'] ?? '')), 'fb_app_secret' => trim((string) ($_POST['fb_app_secret'] ?? ''))];
+        foreach (['fb_app_id' => 'El identificador de la app de Facebook', 'fb_config_id' => 'El identificador de configuración de Facebook'] as $field => $label) {
+            if ($fb[$field] !== '' && !preg_match('/^[0-9]{6,}$/', $fb[$field])) {
+                echo json_encode(['ok' => false, 'message' => $label . ' debe ser numérico.']);
                 return;
             }
+        }
+        if ($fb['fb_app_secret'] === '' && $fb['fb_app_id'] !== '') {
+            $fb['fb_app_secret'] = $conn && $conn->fb_app_id === $fb['fb_app_id'] ? (string) $conn->fb_app_secret : (string) ($same && $same->fb_app_id === $fb['fb_app_id'] ? $same->fb_app_secret : '');
+        }
+        $fb = array_map(static fn ($v) => $v !== '' ? $v : null, $fb);
+
+        if ($conn) {
             $conn->update([
                 'app_id' => $appId,
                 'app_secret' => $appSecret,
                 'redirect_uri' => $redirectUri,
-            ]);
+            ] + $fb);
             echo json_encode(['ok' => true, 'message' => 'Credenciales guardadas.', 'connection_id' => $conn->id]);
             return;
         }
@@ -168,6 +193,7 @@ class ConnectionController
             'token_expires_at' => date('Y-m-d H:i:s', time() + 60), // se sobrescribe en callback
             'is_active' => 0,
         ]);
+        $new->update($fb);
         echo json_encode([
             'ok' => true,
             'message' => 'Credenciales guardadas. Ahora pulsa «Conectar con Instagram» para autorizar.',
@@ -250,7 +276,7 @@ class ConnectionController
         }
 
         $conn = $connectionId > 0 ? InstagramConnection::find($connectionId) : null;
-        if (!$conn) {
+        if (!$conn || !$this->connectionOwnedForWrite($conn)) {
             $_SESSION['error'] = 'No se encontró la conexión en curso. Vuelve a empezar el proceso.';
             redirect('/' . $this->basePath . '/social-publisher');
             return;
@@ -268,25 +294,35 @@ class ConnectionController
             $tokenData = $api->getAccessToken($code);
             $profile = $api->getUserProfile($tokenData['access_token']);
             $expiresAt = InstagramApiService::calculateExpirationDate($tokenData['expires_in']);
+            // user_id = cuenta profesional (la que publica); id = identificador interno de la app
+            $igUserId = (string) ($profile['user_id'] ?? $profile['id']);
 
             // ¿El id de Instagram ya pertenece a otra conexión distinta?
             // Si sí (y no es la actual), unificamos: mantenemos la conexión
             // actual con los datos nuevos y borramos la duplicada.
-            $existing = InstagramConnection::findByInstagramUserId($profile['id'], $tenantId);
+            $existing = InstagramConnection::findByInstagramUserId($igUserId, $tenantId);
             if ($existing && $existing->id !== $conn->id) {
+                // Los sitios asignados y las publicaciones pasan a la conexión nueva
+                $this->pdo->prepare('UPDATE social_account_sites SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
+                $this->pdo->prepare('UPDATE social_posts SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
+                if ($existing->facebookReady() && !$conn->facebookReady()) {
+                    $conn->update(['facebook_page_id' => $existing->facebook_page_id, 'facebook_page_name' => $existing->facebook_page_name, 'facebook_page_token' => $existing->facebook_page_token,
+                        'facebook_user_token' => $existing->facebook_user_token, 'facebook_enabled' => 1]);
+                }
                 $existing->delete();
             }
 
             $conn->update([
-                'instagram_user_id' => $profile['id'],
+                'instagram_user_id' => $igUserId,
                 'username' => $profile['username'],
                 'access_token' => $tokenData['access_token'],
                 'token_expires_at' => $expiresAt,
                 'is_active' => 1,
                 'last_error' => null,
+                'alerted_at' => null,
             ]);
 
-            $_SESSION['success'] = 'Cuenta @' . $profile['username'] . ' autorizada correctamente.';
+            $_SESSION['success'] = 'Cuenta @' . $profile['username'] . ' autorizada correctamente.' . ($this->tenantId === null ? ' Ahora elige qué sitios la usan.' : '');
         } catch (Exception $e) {
             error_log('Instagram OAuth error: ' . $e->getMessage());
             $_SESSION['error'] = 'Error al completar OAuth: ' . $e->getMessage();
@@ -379,7 +415,7 @@ class ConnectionController
         // Si algún campo viene vacío y hay connection_id, rellenar desde BD.
         if ($connectionId > 0 && ($appId === '' || $appSecret === '' || $redirectUri === '')) {
             $c = InstagramConnection::find($connectionId);
-            if ($c && $c->tenant_id === $this->tenantId) {
+            if ($c && $this->connectionOwnedForWrite($c)) {
                 $appId = $appId !== '' ? $appId : ($c->app_id ?? '');
                 $appSecret = $appSecret !== '' ? $appSecret : ($c->app_secret ?? '');
                 $redirectUri = $redirectUri !== '' ? $redirectUri : ($c->redirect_uri ?? '');
@@ -472,8 +508,7 @@ class ConnectionController
                 return;
             }
 
-            // Check if tenant owns this connection or it's global
-            if ($connection->tenant_id !== null && $connection->tenant_id !== $this->tenantId) {
+            if (!$this->connectionBelongsToScope($connection)) {
                 echo json_encode([
                     'success' => false,
                     'message' => __instagram('errors.permission_denied')
@@ -522,7 +557,9 @@ class ConnectionController
                 return;
             }
 
-            // Delete connection and all posts
+            // Delete connection and all posts; lo que estuviera en cola se descarta
+            $this->pdo->prepare("UPDATE social_posts SET status = 'cancelled', dedupe_key = NULL, last_error = 'La cuenta se desconectó.' WHERE connection_id = ? AND status IN ('proposed','approved','failed')")->execute([$connection->id]);
+            $this->pdo->prepare('DELETE FROM social_account_sites WHERE connection_id = ?')->execute([$connection->id]);
             $connection->delete();
 
             $_SESSION['success'] = __instagram('connection.disconnected_success');
@@ -549,8 +586,7 @@ class ConnectionController
             return;
         }
 
-        // Check if tenant can access this connection (own or global)
-        if ($connection->tenant_id !== null && $connection->tenant_id !== $this->tenantId) {
+        if (!$this->connectionBelongsToScope($connection)) {
             $_SESSION['error'] = __instagram('errors.permission_denied');
             redirect('/' . $this->basePath . '/social-publisher');
             return;
@@ -561,7 +597,8 @@ class ConnectionController
 
         return View::renderModule('instagram-gallery', 'tenant.instagram.posts', [
             'connection' => $connection,
-            'posts' => $posts
+            'posts' => $posts,
+            'basePath' => $this->basePath,
         ]);
     }
 
@@ -607,8 +644,8 @@ class ConnectionController
             redirect('/' . $this->basePath . '/social-publisher');
             return;
         }
-        if (empty($conn->app_id) || empty($conn->app_secret)) {
-            $_SESSION['error'] = 'La conexión no tiene credenciales de Meta guardadas.';
+        if (empty($conn->fb_app_id) || empty($conn->fb_app_secret)) {
+            $_SESSION['error'] = 'Para vincular la Página, pega antes en «Credenciales» el identificador y la clave de la app de Facebook (no son los de Instagram).';
             redirect('/' . $this->basePath . '/social-publisher');
             return;
         }
@@ -619,8 +656,8 @@ class ConnectionController
         $_SESSION['fb_oauth_connection_id'] = $conn->id;
         $_SESSION['fb_oauth_redirect_uri'] = $redirectUri;
 
-        $api = new InstagramApiService($conn->app_id, $conn->app_secret, $conn->redirect_uri ?: '');
-        redirect($api->getFacebookAuthorizationUrl($redirectUri, $state));
+        $api = new InstagramApiService($conn->fb_app_id, $conn->fb_app_secret, $redirectUri);
+        redirect($api->getFacebookAuthorizationUrl($redirectUri, $state, $conn->fb_config_id));
     }
 
     /**
@@ -659,7 +696,10 @@ class ConnectionController
         }
 
         try {
-            $api = new InstagramApiService($conn->app_id, $conn->app_secret, $conn->redirect_uri ?: '');
+            if (!$this->connectionOwnedForWrite($conn)) {
+                throw new Exception('Conexión no válida.');
+            }
+            $api = new InstagramApiService((string) $conn->fb_app_id, (string) $conn->fb_app_secret, $redirectUri);
             $short = $api->exchangeFacebookCode($code, $redirectUri);
             $long = $api->getFacebookLongLivedUserToken($short['access_token']);
             $userToken = $long['access_token'];

@@ -533,7 +533,13 @@ document.getElementById('delete-logo-btn').addEventListener('click', function() 
     cancelButtonText: 'Cancelar'
   }).then((result) => {
     if (result.isConfirmed) {
-      window.location.href = "{{ route('settings.delete_logo') }}";
+      // Auditoría 2026-11-30: la ruta es POST con CSRF
+      var f = document.createElement('form');
+      f.method = 'POST';
+      f.action = "{{ route('settings.delete_logo') }}";
+      f.innerHTML = '{!! csrf_field() !!}';
+      document.body.appendChild(f);
+      f.submit();
     }
   })
 });
@@ -552,7 +558,13 @@ document.getElementById('delete-favicon-btn').addEventListener('click', function
     cancelButtonText: 'Cancelar'
   }).then((result) => {
     if (result.isConfirmed) {
-      window.location.href = "{{ route('settings.delete_favicon') }}";
+      // Auditoría 2026-11-30: la ruta es POST con CSRF
+      var f = document.createElement('form');
+      f.method = 'POST';
+      f.action = "{{ route('settings.delete_favicon') }}";
+      f.innerHTML = '{!! csrf_field() !!}';
+      document.body.appendChild(f);
+      f.submit();
     }
   })
 });

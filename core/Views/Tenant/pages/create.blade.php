@@ -146,6 +146,9 @@
           <input type="datetime-local" class="form-control" id="published_at" name="published_at"
                  value="{{ old('published_at', $Page->published_at ? \Carbon\Carbon::parse($Page->published_at)->format('Y-m-d\TH:i') : '') }}">
           <small class="text-muted">{{ __('pages.publish_immediately_help') }}</small>
+          <small class="text-muted d-block">Hora del sitio (UTC): ahora son las {{ gmdate('H:i') }}.</small>
+          <div class="alert alert-warning py-1 px-2 mt-2 mb-0 d-none" id="published_at_future_warn" style="font-size:.85rem">Esta fecha es futura (hora UTC): la página no se verá hasta entonces. Déjala vacía para publicar ahora.</div>
+          <script>(function(){var el=document.getElementById('published_at'),w=document.getElementById('published_at_future_warn');if(!el||!w)return;var srv={{ time() }}*1000,t0=Date.now();function chk(){if(!el.value){w.classList.add('d-none');return;}var m=el.value.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);if(!m)return;var d=Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]);w.classList.toggle('d-none',d<=srv+(Date.now()-t0));}el.addEventListener('input',chk);el.addEventListener('change',chk);chk();})();</script>
       </div>
 
       {{-- Mostrar fechas si estamos editando --}}

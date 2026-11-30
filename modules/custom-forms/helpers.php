@@ -126,6 +126,7 @@ if (!function_exists('render_custom_form')) {
                 <input type="hidden" name="_token" value="<?= csrf_token() ?>">
                 <input type="hidden" name="_form_id" value="<?= $form->id ?>">
                 <input type="hidden" name="_page_url" value="<?= htmlspecialchars($_SERVER['REQUEST_URI'] ?? '') ?>">
+                <input type="hidden" name="_ft" value="<?= htmlspecialchars(form_time_token()) ?>">
 
                 <?php
                 // Honeypot anti-spam

@@ -130,6 +130,12 @@ class ApiToolsRegistry
             self::registerMediaTools();
         }
 
+        \Screenart\Musedock\Services\Editorial\ApiRegistration::register();
+        foreach (['create_page','update_page'] as $name) {
+            foreach (['slug','expected_revision','idempotency_key','base_locale','slider_image','seo_image','seo_keywords','robots_directive','twitter_title','twitter_description','twitter_image'] as $field) {
+                self::$tools[$name]['parameters'][]=['name'=>$field,'type'=>'string','required'=>false,'in'=>'body'];
+            }
+        }
         self::discoverPluginTools();
     }
 

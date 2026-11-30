@@ -6,6 +6,8 @@ use CustomForms\Models\Form;
 use CustomForms\Models\FormField;
 use CustomForms\Models\FormSubmission;
 use CustomForms\Models\FormSetting;
+use CustomForms\Models\SpamGuard;
+use CustomForms\Models\FormAttachment;
 use Screenart\Musedock\Mail\Mailer;
 
 /**
@@ -93,7 +95,8 @@ class PublicController
 
         $form = Form::find((int) $formId);
 
-        if (!$form || !$form->is_active) {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        if (!$form || !$form->is_active || ($form->tenant_id === null ? $tenantId !== null : (int)$form->tenant_id !== (int)$tenantId)) {
             return $this->response(false, __forms('form.not_found'), null, $isJson);
         }
 
@@ -106,8 +109,14 @@ class PublicController
             unset($data['_hp_' . $form->id]);
         }
 
+        // Señales antispam (se leen antes de quitar los campos internos)
+        $spamInput = [
+            SpamGuard::TRAP_FIELD => (string)($data[SpamGuard::TRAP_FIELD] ?? ''),
+        ];
+        $tokenAge = SpamGuard::tokenAge(is_scalar($data[SpamGuard::TOKEN_FIELD] ?? null) ? (string)$data[SpamGuard::TOKEN_FIELD] : null);
+
         // Eliminar tokens y campos internos
-        unset($data['_token'], $data['_form_id']);
+        unset($data['_token'], $data['_form_id'], $data[SpamGuard::TOKEN_FIELD], $data[SpamGuard::TRAP_FIELD]);
 
         // Obtener campos del formulario
         $fields = $form->activeFields();
@@ -120,10 +129,12 @@ class PublicController
             return $this->response(false, $form->error_message ?: __forms('form.validation_error'), null, $isJson, $errors);
         }
 
-        // Procesar archivos si hay
+        // Only declared file fields may create attachments. Do not store uploads before antispam.
+        $pendingUploads = [];
+        $fileFields = array_filter($inputFields, fn($f) => $f->field_type === 'file');
+        foreach ($fileFields as $field) unset($data[$field->field_name]);
         if (!empty($_FILES)) {
-            $fileData = $this->processFiles($_FILES, $form);
-            $data = array_merge($data, $fileData);
+            $pendingUploads = array_intersect_key($_FILES, array_flip(array_map(fn($f) => $f->field_name, $fileFields)));
         }
 
         // Filtrar solo campos del formulario
@@ -136,27 +147,75 @@ class PublicController
             }
         }
 
+        // Antispam: el spam se guarda marcado y sin aviso; el visitante ve lo mismo que un envío bueno
+        $clientIp = $this->getClientIp();
+        $submitterEmail = '';
+        $longestText = '';
+        foreach ($inputFields as $field) {
+            $val = is_scalar($filteredData[$field->field_name] ?? null) ? trim((string)$filteredData[$field->field_name]) : '';
+            if ($submitterEmail === '' && ($field->field_type ?? '') === 'email') {
+                $submitterEmail = $val;
+            }
+            if (($field->field_type ?? '') === 'textarea' && mb_strlen($val) > mb_strlen($longestText)) {
+                $longestText = $val;
+            }
+        }
+        $verdict = SpamGuard::evaluate(
+            array_merge($filteredData, $spamInput),
+            $tokenAge,
+            SpamGuard::recentCounts($clientIp, $submitterEmail, $longestText)
+        );
+        $isSpam = $verdict['spam'];
+        if ($isSpam) {
+            error_log('custom-forms: envío marcado como spam (form ' . $form->id . ', ' . SpamGuard::siteHost() . '): '
+                . implode(', ', array_merge($verdict['reasons'], $verdict['soft'])));
+        }
+        // Adjuntos (auditoría 2026-11-30): a almacenamiento privado y solo si el envío se guarda
+        // (sin envío guardado no habría forma autenticada de descargarlos). Límite duro por IP/formulario.
+        if (!$isSpam && $pendingUploads) {
+            if (!$form->store_submissions) {
+                error_log('custom-forms: adjuntos descartados (el formulario ' . $form->id . ' no guarda envíos)');
+            } elseif (!FormAttachment::underIpLimit((int) $form->id, $clientIp)) {
+                error_log('custom-forms: adjuntos descartados por límite de IP (form ' . $form->id . ')');
+            } else {
+                $filteredData = array_merge($filteredData, $this->processFiles($pendingUploads, $form));
+            }
+        }
+
         // Guardar en BD si está habilitado
         $submission = null;
         if ($form->store_submissions) {
             $submission = FormSubmission::create([
                 'form_id' => $form->id,
                 'data' => $filteredData,
-                'ip_address' => $this->getClientIp(),
+                'ip_address' => $clientIp,
                 'user_agent' => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 500),
                 'referrer_url' => $_SERVER['HTTP_REFERER'] ?? null,
                 'page_url' => $data['_page_url'] ?? null,
-                'user_id' => function_exists('user') && user() ? user()->id : null
+                'user_id' => function_exists('user') && user() ? user()->id : null,
+                'is_spam' => $isSpam ? 1 : 0,
+                'notes' => $isSpam ? 'Spam automático: ' . implode(', ', array_merge($verdict['reasons'], $verdict['soft'])) : null,
             ]);
 
-            // Incrementar contador
-            $form->incrementSubmissions();
+            // Incrementar contador (solo envíos buenos)
+            if (!$isSpam) {
+                $form->incrementSubmissions();
+            }
+        }
+
+        if ($isSpam) {
+            return $this->response(
+                true,
+                $form->success_message ?: __forms('form.success_default'),
+                $form->redirect_url,
+                $isJson
+            );
         }
 
         // Enviar email de notificación
         $emailSent = false;
         if (!empty($form->email_to)) {
-            $emailSent = $this->sendNotificationEmail($form, $filteredData, $inputFields);
+            $emailSent = $this->sendNotificationEmail($form, $filteredData, $inputFields, $submission ? (int) $submission->id : null);
 
             if ($submission && $emailSent) {
                 $submission->update([
@@ -208,22 +267,24 @@ class PublicController
     private function processFiles(array $files, Form $form): array
     {
         $data = [];
-        $maxSize = (int) (FormSetting::get('max_file_size_mb', $form->tenant_id, 5)) * 1024 * 1024;
-        $allowedTypes = explode(',', FormSetting::get('allowed_file_types', $form->tenant_id, 'pdf,doc,docx,jpg,jpeg,png,gif'));
+        $maxSize = min(50, max(1, (int) FormSetting::get('max_file_size_mb', $form->tenant_id, 5))) * 1024 * 1024;
+        $allowedTypes = array_map(fn($type) => strtolower(trim($type)), explode(',', FormSetting::get('allowed_file_types', $form->tenant_id, 'pdf,doc,docx,jpg,jpeg,png,gif')));
 
         foreach ($files as $fieldName => $file) {
-            if ($file['error'] !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+            if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+                || !is_string($file['tmp_name'] ?? null) || !is_string($file['name'] ?? null)
+                || !is_uploaded_file($file['tmp_name'])) {
                 continue;
             }
 
             // Validar tamaño
-            if ($file['size'] > $maxSize) {
+            if (filesize($file['tmp_name']) < 1 || filesize($file['tmp_name']) > $maxSize) {
                 continue;
             }
 
             // Validar extensión
             $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-            // Auditoría 2026-10-05: los adjuntos van a public/ y los sube cualquier visitante;
+            // Auditoría 2026-10-05: los adjuntos los sube cualquier visitante (desde 2026-11-30 van a almacenamiento privado);
             // aunque el tenant configure otra cosa, solo se aceptan tipos de esta lista fija
             $safeExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'txt', 'csv',
                 'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'avif', 'mp3', 'wav', 'ogg', 'm4a', 'mp4', 'mov', 'webm', 'zip'];
@@ -231,20 +292,14 @@ class PublicController
                 continue;
             }
 
-            // Generar nombre único
-            $newName = uniqid() . '-' . preg_replace('/[^a-zA-Z0-9._-]/', '', $file['name']);
-            $uploadDir = '/uploads/forms/' . $form->id . '/';
-            $fullDir = rtrim($_SERVER['DOCUMENT_ROOT'], '/') . $uploadDir;
-
-            if (!is_dir($fullDir)) {
-                mkdir($fullDir, 0755, true);
+            if (!\Screenart\Musedock\Helpers\FileUploadValidator::matchesDocumentType($file['tmp_name'], $ext)) {
+                continue;
             }
 
-            $destPath = $fullDir . $newName;
-
-            if (move_uploaded_file($file['tmp_name'], $destPath)) {
-                $baseUrl = rtrim(getenv('APP_URL') ?: '', '/');
-                $data[$fieldName] = $baseUrl . $uploadDir . $newName;
+            // Almacenamiento privado (fuera de public/): en el envío solo queda la referencia «cf-file:…»
+            $ref = FormAttachment::store($file['tmp_name'], $ext, $form);
+            if ($ref !== null) {
+                $data[$fieldName] = $ref;
             }
         }
 
@@ -254,10 +309,17 @@ class PublicController
     /**
      * Envía email de notificación al administrador
      */
-    private function sendNotificationEmail(Form $form, array $data, array $fields): bool
+    private function sendNotificationEmail(Form $form, array $data, array $fields, ?int $submissionId = null): bool
     {
-        $toRaw = (string)($form->email_to ?? '');
+        $toRaw = $this->ownerRecipient($form);
         $subject = $form->email_subject ?: __forms('email.new_submission', ['form' => $form->name]);
+        // Todas las webs avisan al mismo buzón: el asunto dice de cuál viene
+        $siteHost = SpamGuard::siteHost();
+        $subject = SpamGuard::subjectWithSite($subject, $siteHost);
+        $pageUrl = is_scalar($_POST['_page_url'] ?? null) ? (string)$_POST['_page_url'] : '';
+        if ($pageUrl === '' && !empty($_SERVER['HTTP_REFERER'])) {
+            $pageUrl = (string)(parse_url((string)$_SERVER['HTTP_REFERER'], PHP_URL_PATH) ?? '');
+        }
 
         $fromName = $form->email_from_name ?: FormSetting::get('default_from_name', $form->tenant_id, 'MuseDock');
         $fromEmail = $form->email_from_email ?: FormSetting::get('default_from_email', $form->tenant_id, 'noreply@' . ($_SERVER['HTTP_HOST'] ?? 'localhost'));
@@ -277,14 +339,31 @@ class PublicController
                 $value = $value ? __forms('email.yes') : __forms('email.no');
             }
 
+            // Adjunto: enlace al panel del sitio (pide sesión y permiso de ver envíos), nunca al fichero
+            if ($field->field_type === 'file' && FormAttachment::isReference($value)) {
+                if ($submissionId !== null) {
+                    $url = FormAttachment::downloadUrl($submissionId, (string) $field->field_name, $form->tenant_id === null || (int) $form->tenant_id === 0);
+                    $cell = "<a href='" . htmlspecialchars($url, ENT_QUOTES) . "'>" . htmlspecialchars(__forms('submission.download_file')) . "</a>"
+                        . " <span style='color:#666;font-size:12px;'>(" . htmlspecialchars($url) . ")</span>";
+                } else {
+                    $cell = 'Adjunto recibido';
+                }
+            } else {
+                $cell = htmlspecialchars((string) $value);
+            }
+
             $body .= "<tr style='border-bottom: 1px solid #eee;'>";
             $body .= "<td style='padding: 10px; font-weight: bold; width: 30%;'>" . htmlspecialchars($field->field_label) . "</td>";
-            $body .= "<td style='padding: 10px;'>" . htmlspecialchars($value) . "</td>";
+            $body .= "<td style='padding: 10px;'>" . $cell . "</td>";
             $body .= "</tr>";
         }
 
         $body .= "</table>";
         $body .= "<p style='margin-top: 20px; color: #666; font-size: 12px;'>";
+        if ($siteHost !== '') {
+            $origin = $siteHost . ($pageUrl !== '' && str_starts_with($pageUrl, '/') ? $pageUrl : '');
+            $body .= "Web: " . htmlspecialchars($origin) . "<br>";
+        }
         $body .= __forms('email.sent_at') . ": " . date('d/m/Y H:i:s') . "<br>";
         $body .= "IP: " . $this->getClientIp();
         $body .= "</p>";
@@ -293,6 +372,18 @@ class PublicController
         $recipients = array_values(array_filter(array_map('trim', explode(',', $toRaw))));
         if (empty($recipients)) {
             return false;
+        }
+
+        // Email de quien rellenó el formulario (primer campo de tipo email con valor válido)
+        $submitterEmail = null;
+        foreach ($fields as $field) {
+            if (($field->field_type ?? '') === 'email') {
+                $candidate = trim((string) ($data[$field->field_name] ?? ''));
+                if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+                    $submitterEmail = $candidate;
+                    break;
+                }
+            }
         }
 
         $allSent = true;
@@ -308,7 +399,9 @@ class PublicController
                 $textBody,
                 $fromEmail,
                 $fromName,
-                $form->tenant_id !== null ? (int)$form->tenant_id : null
+                $form->tenant_id !== null ? (int)$form->tenant_id : null,
+                // «Responder» en el aviso contesta a quien rellenó el formulario
+                $submitterEmail
             );
 
             if (!$sent) {
@@ -332,7 +425,11 @@ class PublicController
             if (is_array($value)) {
                 $value = implode(', ', $value);
             }
-            $body = str_replace('{{' . $key . '}}', $value, $body);
+            // Al visitante nunca se le manda la referencia interna del adjunto
+            if (FormAttachment::isReference($value)) {
+                $value = 'Adjunto recibido';
+            }
+            $body = str_replace('{{' . $key . '}}', (string) $value, $body);
         }
 
         $fromName = $form->email_from_name ?: FormSetting::get('default_from_name', $form->tenant_id, 'MuseDock');
@@ -431,9 +528,14 @@ class PublicController
                 $resolvedEmail = $currentEmail;
                 if ($currentEmail === '') {
                     $resolvedEmail = $emailTo;
-                } elseif ($emailTo !== '' && $envFrom !== '' && strcasecmp($currentEmail, $envFrom) === 0 && strcasecmp($emailTo, $envFrom) !== 0) {
-                    // Auto-corrección: reemplaza fallback global por email real del tenant.
-                    $resolvedEmail = $emailTo;
+                } elseif ($tenantId !== null && $emailTo !== '') {
+                    // Auto-corrección: si el aviso de una web cliente va a una dirección global del CMS
+                    // (remitente del .env o contacto/email del sitio principal, p. ej. hello@musedock.com)
+                    // y la web ya tiene su propio contacto, el aviso pasa a su dueño.
+                    $globals = array_map('strtolower', array_filter([$envFrom, ...$this->globalContactEmails()]));
+                    if (in_array(strtolower($currentEmail), $globals, true) && !in_array(strtolower($emailTo), $globals, true)) {
+                        $resolvedEmail = $emailTo;
+                    }
                 }
 
                 $form->update([
@@ -503,6 +605,56 @@ class PublicController
         } catch (\Throwable $e) {
             error_log('ensureFooterContactForm error: ' . $e->getMessage());
             return null;
+        }
+    }
+
+    /**
+     * Destino del aviso. Si el formulario de una web cliente apunta a una dirección global del CMS
+     * (p. ej. hello@musedock.com, que se le asignó al crearse cuando la web aún no tenía contacto)
+     * y la web ya tiene su propio contact_email, el aviso va a su dueño y el formulario se corrige.
+     */
+    private function ownerRecipient(Form $form): string
+    {
+        $current = trim((string)($form->email_to ?? ''));
+        if ($form->tenant_id === null || $current === '') {
+            return $current;
+        }
+        try {
+            $globals = array_map('strtolower', array_filter([
+                trim((string)(getenv('MAIL_FROM_ADDRESS') ?: '')),
+                ...$this->globalContactEmails(),
+            ]));
+            if (!in_array(strtolower($current), $globals, true)) {
+                return $current;
+            }
+            $pdo = \Screenart\Musedock\Database::connect();
+            $stmt = $pdo->prepare("SELECT value FROM tenant_settings WHERE tenant_id = ? AND key = 'contact_email' LIMIT 1");
+            $stmt->execute([(int)$form->tenant_id]);
+            $own = trim((string)($stmt->fetchColumn() ?: ''));
+            if ($own === '' || !filter_var($own, FILTER_VALIDATE_EMAIL) || in_array(strtolower($own), $globals, true)) {
+                return $current;
+            }
+            $form->update(['email_to' => $own]);
+            error_log("custom-forms: aviso del formulario {$form->id} pasa de {$current} a {$own} (contacto de su web)");
+
+            return $own;
+        } catch (\Throwable $e) {
+            return $current;
+        }
+    }
+
+    /**
+     * Correos del sitio principal (contact_email y site_email de la tabla settings global).
+     * Sirven para saber si el aviso de una web cliente se quedó apuntando al CMS por defecto.
+     */
+    private function globalContactEmails(): array
+    {
+        try {
+            $pdo = \Screenart\Musedock\Database::connect();
+            $stmt = $pdo->query("SELECT value FROM settings WHERE key IN ('contact_email', 'site_email')");
+            return array_values(array_filter(array_map('trim', $stmt->fetchAll(\PDO::FETCH_COLUMN) ?: [])));
+        } catch (\Throwable $e) {
+            return [];
         }
     }
 

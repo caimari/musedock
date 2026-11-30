@@ -134,16 +134,24 @@ Route::get('/admin/instagram', 'Modules\InstagramGallery\Controllers\Tenant\Conn
 Route::get('/admin/social-publisher/selector', 'Modules\InstagramGallery\Controllers\Tenant\ConnectionController@selector')
     ->name('tenant.social.selector');
 
-// Compartir post del blog en redes (tenant)
-Route::get('/admin/social-publisher/share/preview', 'Modules\InstagramGallery\Controllers\Tenant\BlogShareController@preview')
-    ->name('tenant.social.share.preview');
-Route::post('/admin/social-publisher/share/publish', 'Modules\InstagramGallery\Controllers\Tenant\BlogShareController@publish')
-    ->name('tenant.social.share.publish');
+// Publicaciones en redes: compositor, cola con aprobación y guía (tenant y superadmin)
+foreach ([['admin', 'Tenant', null], ['musedock', 'Superadmin', 'superadmin']] as [$__socialBase, $__socialScope, $__socialGuard]) {
+    $__socialController = 'Modules\\InstagramGallery\\Controllers\\' . $__socialScope . '\\SocialPostController@';
+    foreach ([
+        ['get', 'queue', 'index'], ['get', 'compose', 'compose'], ['get', 'guide', 'guide'],
+        ['post', 'compose/preview', 'preview'], ['post', 'compose/save', 'save'],
+        ['post', 'queue/{id}/approve', 'approve'], ['post', 'queue/{id}/cancel', 'cancel'], ['post', 'queue/{id}/resolve', 'resolve'], ['post', 'queue/{id}/collaborators', 'collaborators'],
+    ] as [$__socialVerb, $__socialPath, $__socialAction]) {
+        $__socialRoute = Route::$__socialVerb('/' . $__socialBase . '/social-publisher/' . $__socialPath, $__socialController . $__socialAction);
+        if ($__socialGuard) {
+            $__socialRoute->middleware($__socialGuard);
+        }
+    }
+}
+unset($__socialBase, $__socialScope, $__socialGuard, $__socialController, $__socialVerb, $__socialPath, $__socialAction, $__socialRoute);
 
-// Compartir post del blog en redes (superadmin)
-Route::get('/musedock/social-publisher/share/preview', 'Modules\InstagramGallery\Controllers\Tenant\BlogShareController@preview')
-    ->middleware('superadmin')
-    ->name('superadmin.social.share.preview');
-Route::post('/musedock/social-publisher/share/publish', 'Modules\InstagramGallery\Controllers\Tenant\BlogShareController@publish')
-    ->middleware('superadmin')
-    ->name('superadmin.social.share.publish');
+// Sitios que usan cada cuenta compartida (solo superadmin)
+Route::get('/musedock/social-publisher/{id}/sites', 'Modules\InstagramGallery\Controllers\Superadmin\SocialPostController@sites')
+    ->middleware('superadmin');
+Route::post('/musedock/social-publisher/{id}/sites', 'Modules\InstagramGallery\Controllers\Superadmin\SocialPostController@saveSites')
+    ->middleware('superadmin');

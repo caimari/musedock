@@ -38,7 +38,10 @@ final class Content
             && !$permissions::userCan(abs($actor),'mcp.connect',$site,$actor>0?'admin':'user')
             && !$permissions::userCan(abs($actor),'settings.edit',$site,$actor>0?'admin':'user')) return false;
         if($scope===Policy::APPROVE)return $this->actorCanConnect($resource,$actor);
-        [$section,$level]=match($scope) { Policy::PAGES_ARCHIVE=>['pages','delete'],Policy::COLLECTIONS_ARCHIVE=>['collections','delete'],Policy::PAGES_READ=>['pages','read'], Policy::PAGES_EDIT=>['pages','write'], Policy::PAGES_PUBLISH=>['pages','publish'], Policy::COLLECTIONS_READ=>['collections','read'], Policy::COLLECTIONS_EDIT=>['collections','write'], Policy::COLLECTIONS_PUBLISH=>['collections','publish'], Policy::POSTS=>['posts','publish'], Policy::TAXONOMY=>['categories','write'], Policy::COMMENTS=>['posts','write'], Policy::TRANSLATIONS=>['posts','write'], Policy::MEDIA=>['media','write'], default=>['posts',$scope===Policy::READ?'read':'write'] };
+        // Invitar cuentas: admin principal del sitio o una cuenta con «users.create» en él (nunca un usuario web).
+        if($scope===Policy::USERS)return $actor>0 && ($permissions::isTenantRootAdmin($actor,$site) || $permissions::userCan($actor,'users.create',$site,'admin'));
+        [$section,$level]=match($scope) { Policy::PAGES_ARCHIVE=>['pages','delete'],Policy::COLLECTIONS_ARCHIVE=>['collections','delete'],Policy::PAGES_READ=>['pages','read'], Policy::PAGES_EDIT=>['pages','write'], Policy::PAGES_PUBLISH=>['pages','publish'], Policy::COLLECTIONS_READ=>['collections','read'], Policy::COLLECTIONS_EDIT=>['collections','write'], Policy::COLLECTIONS_PUBLISH=>['collections','publish'], Policy::POSTS,Policy::SOCIAL_PUBLISH=>['posts','publish'], Policy::TAXONOMY=>['categories','write'], Policy::COMMENTS=>['posts','write'], Policy::TRANSLATIONS=>['posts','write'], Policy::MEDIA=>['media','write'], default=>['posts',$scope===Policy::READ?'read':'write'] };
+        if (in_array($scope,[Policy::SOCIAL,Policy::SOCIAL_PUBLISH],true) && !($actor>0 && $permissions::isTenantRootAdmin($actor,$site)) && !$permissions::userCan(abs($actor),'instagram.edit',$site,$actor>0?'admin':'user')) return false;
         return McpPermissions::userCanGrant($actor,$site,$section,$level) && ($scope!==Policy::TAXONOMY || McpPermissions::userCanGrant($actor,$site,'tags','write'));
     }
     public function sites(array $r, array $c): array
@@ -92,6 +95,8 @@ final class Content
     public function read(string $tool, array $r, array $c, array $args): array
     {
         if (isset(Editorial::MAP[$tool])) return (new Editorial($this))->read($tool,$r,$c,$args);
+        if (in_array($tool,SocialActions::READ,true)) return (new SocialActions($this))->read($tool,$r,$c,$args);
+        if (in_array($tool,PanelUsers::READ,true)) return (new PanelUsers($this))->read($tool,$r,$c,$args);
         if (in_array($tool,NewsReader::TOOLS,true)) { if (!Policy::news($r['id'])) throw new RuntimeException('Consulta exclusiva de News Aggregator.'); return (new NewsReader($this))->read($tool,$r,$c,$args); }
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->read($tool,$r,$c,$args);
         if ($tool==='list_sites') return $this->listSites($r,$c);
@@ -109,13 +114,18 @@ final class Content
         }
         if (in_array($tool,['list_categories','list_tags'],true)) {
             $table=$tool==='list_categories'?'blog_categories':'blog_tags';
-            return $this->query("SELECT id,name,slug FROM {$table} WHERE COALESCE(tenant_id,0)=? ORDER BY name LIMIT {$limit} OFFSET {$offset}",[$site]);
+            $rows=$this->query("SELECT id,name,slug,description FROM {$table} WHERE COALESCE(tenant_id,0)=? ORDER BY name LIMIT {$limit} OFFSET {$offset}",[$site]);
+            $translations=\Screenart\Musedock\Services\TaxonomyTranslations::readMany($tool==='list_tags'?'tags':'categories',array_column($rows,'id'),$site?:null);
+            foreach($rows as &$row) $row['translations']=$translations[(int)$row['id']]??new \stdClass();
+            unset($row); return $rows;
         }
         if ($tool==='list_news_items' && Policy::news($r['id'])) {
             $where='tenant_id=?'; $params=[$site];
             if (isset($args['status'])) { $where.=' AND status=?'; $params[]=$args['status']; }
             if (isset($args['source_id'])) { $where.=' AND source_id=?'; $params[]=$args['source_id']; }
-            return $this->query("SELECT id,tenant_id,source_id,original_title,original_url,status,created_post_id,CASE WHEN created_post_id IS NULL THEN 0 ELSE 1 END AS has_linked_article FROM news_aggregator_items WHERE {$where} ORDER BY id DESC LIMIT {$limit} OFFSET {$offset}",$params);
+            // Cotejo entre medios: confirmations = periódicos distintos que cuentan la historia.
+            if (isset($args['confirmed'])) $where.=$args['confirmed'] ? ' AND COALESCE(confirmations,1)>=2' : ' AND COALESCE(confirmations,1)<2';
+            return $this->query("SELECT id,tenant_id,source_id,original_title,original_url,status,created_post_id,CASE WHEN created_post_id IS NULL THEN 0 ELSE 1 END AS has_linked_article,COALESCE(confirmations,1) AS confirmations,CASE WHEN COALESCE(confirmations,1)>=2 THEN 'confirmed' ELSE 'single_source' END AS verification FROM news_aggregator_items WHERE {$where} ORDER BY id DESC LIMIT {$limit} OFFSET {$offset}",$params);
         }
         throw new RuntimeException('Herramienta no autorizada.');
     }
@@ -161,6 +171,8 @@ final class Content
     {
         if (isset(Editorial::MAP[$tool])) return (new Editorial($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,NewsActions::TOOLS,true)) return (new NewsActions($this))->plan($tool,$r,$c,$args);
+        if (in_array($tool,SocialActions::WRITE,true)) return (new SocialActions($this))->plan($tool,$r,$c,$args);
+        if (in_array($tool,PanelUsers::WRITE,true)) return (new PanelUsers($this))->plan($tool,$r,$c,$args);
         if ($tool==='import_news_draft') throw new RuntimeException('Escribe un artículo propio con create_draft y enlázalo con link_news_item_to_post.');
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->plan($tool,$r,$c,$args);
         $site=$this->siteArg($r,$c,$args);
@@ -189,6 +201,8 @@ final class Content
     {
         if ($plan['tool']==='import_news_draft') throw new RuntimeException('La importación literal está retirada. Crea un borrador propio y enlaza el aviso.');
         if (isset(Editorial::MAP[$plan['tool']])) return (new Editorial($this))->execute($plan,$actor,$auth,$args);
+        if (in_array($plan['tool'],SocialActions::WRITE,true)) return (new SocialActions($this))->execute($plan,$actor,$auth,$args);
+        if (in_array($plan['tool'],PanelUsers::WRITE,true)) return (new PanelUsers($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],NewsActions::TOOLS,true)) return (new NewsActions($this))->execute($plan,$actor,$auth,$args);
         if (isset(Editor::MAP[$plan['tool']])) return (new Editor($this))->execute($plan,$actor,$auth,$args);
         if ($plan['tool']==='queue_editorial_summary') return $this->executeSummary($plan,$actor,$auth,$args);
@@ -256,7 +270,7 @@ final class Content
     /** Artículo original publicado por post_id o por su URL pública (dominio del tenant o alias + slug). */
     private function summarySource(array $args): array
     {
-        $cols='id,tenant_id,title,slug,content,status,published_at';
+        $cols='id,tenant_id,title,slug,content,status,published_at,visibility';
         if (isset($args['post_id'])) {
             $row=$this->query("SELECT {$cols} FROM blog_posts WHERE id=? AND deleted_at IS NULL",[$args['post_id']])[0]??null;
         } elseif (isset($args['source_url'])) {
@@ -268,7 +282,7 @@ final class Content
             if (!$tenant) throw new RuntimeException('El dominio de source_url no pertenece a la red.');
             $row=$this->query("SELECT {$cols} FROM blog_posts WHERE tenant_id=? AND slug=? AND deleted_at IS NULL",[(int)$tenant,$slug])[0]??null;
         } else throw new RuntimeException('Indica post_id o source_url del artículo original.');
-        if (!$row || $row['status']!=='published' || empty($row['tenant_id'])) throw new RuntimeException('Artículo original no encontrado o no publicado.');
+        if (!$row || $row['status']!=='published' || ($row['visibility']??'public')!=='public' || empty($row['tenant_id'])) throw new RuntimeException('Artículo original no encontrado o no publicado.');
         if (!$this->query("SELECT id FROM tenants WHERE id=? AND status='active'",[(int)$row['tenant_id']])) throw new RuntimeException('El sitio del original no está activo.');
         return $row;
     }

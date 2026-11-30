@@ -35,7 +35,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'success',
-            title: {!! json_encode(session('success')) !!},
+            title: {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -54,7 +54,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'error',
-            title: {!! json_encode(session('error')) !!},
+            title: {!! json_encode(session('error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -154,6 +154,16 @@
           {{-- Card SEO --}}
           @include('partials._seo_fields', ['Page' => (object)['seo_title' => old('seo_title'), 'seo_description' => old('seo_description'), 'seo_keywords' => old('seo_keywords'), 'canonical_url' => old('canonical_url'), 'robots_directive' => old('robots_directive', 'index,follow'), 'seo_image' => old('seo_image'), 'twitter_title' => old('twitter_title'), 'twitter_description' => old('twitter_description'), 'twitter_image' => old('twitter_image')]])
 
+          {{-- Fuente original (artículo derivado de una entrevista o noticia de otro sitio) --}}
+          <div class="card mb-4">
+            <div class="card-header"><strong>Fuente original - Opcional</strong></div>
+            <div class="card-body">
+              <label for="source_url" class="form-label">URL de la pieza original</label>
+              <input type="url" class="form-control" id="source_url" name="source_url" maxlength="500" value="{{ old('source_url') }}" placeholder="https://festival.com/interviews/entrevista">
+              <small class="text-muted">Si este artículo está basado en otra pieza (p. ej. la entrevista completa en la web del festival), pon aquí su URL: se declara a Google como fuente. A diferencia de la URL canónica, este artículo sigue indexándose como propio.</small>
+            </div>
+          </div>
+
         </div> {{-- Fin .col-md-9 --}}
 
         {{-- Sidebar derecha --}}
@@ -167,6 +177,7 @@
                 <label class="form-label">{{ __('blog.post.status') }}</label>
                 <select class="form-select @error('status') is-invalid @enderror" name="status" id="status-select">
                   <option value="draft" @selected(old('status') === 'draft')>{{ __('blog.post.draft') }}</option>
+                  <option value="pending" @selected(old('status', 'published') === 'pending')>{{ __('panel.review.pending') }}</option>
                   <option value="published" @selected(old('status', 'published') === 'published')>{{ __('blog.post.published') }}</option>
                 </select>
                 @error('status')
@@ -285,6 +296,12 @@
                 <label class="form-check-label" for="featured">
                   {{ __('blog.post.featured_this_post') }}
                 </label>
+              </div>
+              <div class="form-check form-switch mb-3">
+                <input type="hidden" name="hero_primary_control" value="1">
+                <input class="form-check-input" type="checkbox" value="1" id="hero_primary" name="hero_primary" @checked(old('hero_primary', false))>
+                <label class="form-check-label" for="hero_primary">{{ __('blog.post.hero_primary') }}</label>
+                <small class="text-muted d-block">{{ __('blog.post.hero_primary_help') }}</small>
               </div>
 
               {{-- Permitir comentarios --}}

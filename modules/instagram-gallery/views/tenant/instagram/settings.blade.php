@@ -1,6 +1,6 @@
 @extends('layouts::app')
 
-@section('title', __instagram('settings.settings') . ' - Instagram Gallery')
+@section('title', __instagram('settings.settings') . ' - Redes sociales')
 
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">

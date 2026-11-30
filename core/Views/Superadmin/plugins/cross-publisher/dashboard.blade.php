@@ -25,6 +25,9 @@
             <a href="/musedock/cross-publisher/settings" class="btn btn-outline-secondary">
                 <i class="bi bi-gear me-1"></i>Configuración
             </a>
+            <a href="/musedock/cross-publisher/guide" class="btn btn-outline-secondary">
+                <i class="bi bi-book me-1"></i>Guía
+            </a>
         </div>
     </div>
 
@@ -35,8 +38,8 @@
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-warning bg-opacity-10 rounded-circle p-3">
-                                <i class="bi bi-clock-history text-warning" style="font-size: 1.5rem;"></i>
+                            <div class="bg-warning rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
+                                <i class="bi bi-clock-history text-white" style="font-size: 1.75rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
@@ -52,8 +55,8 @@
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-success bg-opacity-10 rounded-circle p-3">
-                                <i class="bi bi-check-circle text-success" style="font-size: 1.5rem;"></i>
+                            <div class="bg-success rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
+                                <i class="bi bi-check-circle text-white" style="font-size: 1.75rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
@@ -69,8 +72,8 @@
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-info bg-opacity-10 rounded-circle p-3">
-                                <i class="bi bi-link-45deg text-info" style="font-size: 1.5rem;"></i>
+                            <div class="bg-info rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
+                                <i class="bi bi-link-45deg text-white" style="font-size: 1.75rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
@@ -86,8 +89,8 @@
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-primary bg-opacity-10 rounded-circle p-3">
-                                <i class="bi bi-cpu text-primary" style="font-size: 1.5rem;"></i>
+                            <div class="bg-primary rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
+                                <i class="bi bi-cpu text-white" style="font-size: 1.75rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">

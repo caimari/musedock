@@ -138,7 +138,7 @@
           Swal.fire({
             icon: 'success',
             title: {!! json_encode(__('common.success')) !!},
-            text: {!! json_encode(session('success')) !!},
+            text: {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonColor: '#3085d6'
           });
         });
@@ -150,7 +150,7 @@
           Swal.fire({
             icon: 'error',
             title: {!! json_encode(__('common.error')) !!},
-            text: {!! json_encode(session('error')) !!},
+            text: {!! json_encode(session('error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonColor: '#d33'
           });
         });
@@ -229,7 +229,7 @@
                 // Obtenemos datos asociados
                 $author = $authors[$post->user_id] ?? null;
                 $baseLang = $post->base_locale ?? setting('language', 'es');
-                $status = $post->status === 'published' ? __('blog.post.published') : __('blog.post.draft');
+                $status = $post->status === 'pending' ? __('panel.review.pending') : ($post->status === 'published' ? __('blog.post.published') : __('blog.post.draft'));
 
                 // Formato de fecha desde settings
                 $dateFormat = setting('date_format', 'd/m/Y');
@@ -287,7 +287,6 @@
                       // Check if this post's tenant has active Instagram
                       $igAvailableForPost = !empty($post->tenant_id)
                           && in_array((int)$post->tenant_id, $tenantsWithInstagram ?? [], true)
-                          && !empty($post->featured_image)
                           && $post->status === 'published';
                     @endphp
                     <a href="{{ route('blog.posts.edit', ['id' => $post->id]) }}{{ $editScope }}">{{ __('common.edit') }}</a>
@@ -301,8 +300,8 @@
                     @endif
                     @if($igAvailableForPost)
                        |
-                      <a href="#" class="share-instagram-link-sa" data-post-id="{{ $post->id }}" data-tenant-id="{{ $post->tenant_id }}" style="color:#dc2743;text-decoration:none;" title="Compartir en redes (Instagram / Facebook)">
-                        <i class="bi bi-megaphone"></i> {{ (!empty($post->instagram_posted_at) || !empty($post->facebook_posted_at)) ? 'Re-publicar' : 'Compartir' }}
+                      <a href="/musedock/social-publisher/compose?post_id={{ $post->id }}" style="color:#dc2743;text-decoration:none;" title="Instagram y Facebook">
+                        <i class="bi bi-megaphone"></i> Publicar en redes
                       </a>
                     @endif
                      |
@@ -593,185 +592,4 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-{{-- Instagram publish from superadmin --}}
-@if(!empty($tenantsWithInstagram) && count($tenantsWithInstagram) > 0)
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-(function(){
-    const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
-        || document.querySelector('input[name="_token"]')?.value
-        || '';
-
-    document.addEventListener('click', async function(e) {
-        const link = e.target.closest('.share-instagram-link-sa');
-        if (!link) return;
-        e.preventDefault();
-        await openShare(link.dataset.postId);
-    });
-
-    async function openShare(postId) {
-        Swal.fire({
-            title: 'Preparando publicación…',
-            allowOutsideClick: false,
-            didOpen: () => Swal.showLoading(),
-        });
-
-        let preview;
-        try {
-            const res = await fetch(`/musedock/social-publisher/share/preview?post_id=${encodeURIComponent(postId)}`, {
-                credentials: 'same-origin',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            preview = await res.json();
-        } catch (err) {
-            Swal.fire({ icon: 'error', title: 'Error de red', text: err.message });
-            return;
-        }
-
-        if (!preview.ok) {
-            Swal.fire({ icon: 'error', title: 'No se puede compartir', text: preview.message });
-            return;
-        }
-
-        showShareForm(postId, preview);
-    }
-
-    function showShareForm(postId, preview, prefillCaption) {
-        const accounts = preview.accounts || [];
-        const accountOpts = accounts.map(a => {
-            const fbTag = a.facebook_enabled ? ` — <i class="bi bi-facebook" style="color:#1877f2;"></i> ${escapeHtml(a.facebook_page_name || 'FB')}` : '';
-            return `<option value="${a.id}" data-fb="${a.facebook_enabled ? '1' : '0'}" data-fb-name="${escapeAttr(a.facebook_page_name || '')}">@${escapeHtml(a.username)}${fbTag}</option>`;
-        }).join('');
-        const initialCaption = prefillCaption !== undefined ? prefillCaption : (preview.caption || '');
-        const firstHasFb = accounts.length > 0 && accounts[0].facebook_enabled;
-
-        Swal.fire({
-            title: '<i class="bi bi-megaphone"></i> Compartir post',
-            width: 720,
-            html: `
-                <div class="text-start">
-                    <div class="mb-3 text-center">
-                        <img src="${escapeAttr(preview.image_url)}" alt="" style="max-width:260px;max-height:260px;aspect-ratio:1/1;object-fit:cover;border-radius:8px;border:1px solid #dee2e6;">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Cuenta</label>
-                        <select id="ig-account" class="form-select form-select-sm">${accountOpts}</select>
-                    </div>
-                    <div class="mb-3 d-flex gap-3 flex-wrap">
-                        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                            <input type="checkbox" id="swal-publish-ig" checked>
-                            <i class="bi bi-instagram" style="color:#dc2743;"></i>
-                            <strong>Instagram</strong>
-                        </label>
-                        <label id="swal-fb-label" style="display:${firstHasFb ? 'flex' : 'none'};align-items:center;gap:6px;cursor:pointer;">
-                            <input type="checkbox" id="swal-publish-fb">
-                            <i class="bi bi-facebook" style="color:#1877f2;"></i>
-                            <strong>Facebook</strong>
-                            <small class="text-muted" id="swal-fb-hint"></small>
-                        </label>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold d-flex justify-content-between">
-                            <span>Caption</span>
-                            <span class="text-muted" id="ig-caption-counter">0/2200</span>
-                        </label>
-                        <textarea id="ig-caption" class="form-control form-control-sm" rows="8" maxlength="2200">${escapeHtml(initialCaption)}</textarea>
-                        <small class="text-muted">IG no permite enlaces clicables. En FB el link va aparte y genera preview.</small>
-                    </div>
-                </div>
-            `,
-            showCancelButton: true,
-            confirmButtonText: '<i class="bi bi-send me-1"></i> Publicar ahora',
-            cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#dc2743',
-            focusConfirm: false,
-            didOpen: () => {
-                const ta = document.getElementById('ig-caption');
-                const cc = document.getElementById('ig-caption-counter');
-                const select = document.getElementById('ig-account');
-                const fbLabel = document.getElementById('swal-fb-label');
-                const fbCheck = document.getElementById('swal-publish-fb');
-                const fbHint = document.getElementById('swal-fb-hint');
-
-                const update = () => { cc.textContent = `${ta.value.length}/2200`; };
-                ta.addEventListener('input', update);
-
-                const refreshFb = () => {
-                    const opt = select.options[select.selectedIndex];
-                    const hasFb = opt && opt.dataset.fb === '1';
-                    fbLabel.style.display = hasFb ? 'flex' : 'none';
-                    if (!hasFb) { fbCheck.checked = false; fbHint.textContent = ''; }
-                    else { fbHint.textContent = `(→ ${opt.dataset.fbName || ''})`; }
-                };
-                refreshFb();
-                select.addEventListener('change', refreshFb);
-                update();
-            },
-            preConfirm: async () => {
-                const connectionId = document.getElementById('ig-account').value;
-                const caption = document.getElementById('ig-caption').value;
-                const doIG = document.getElementById('swal-publish-ig').checked;
-                const doFB = document.getElementById('swal-publish-fb').checked;
-
-                if (!connectionId) { Swal.showValidationMessage('Selecciona una cuenta'); return false; }
-                if (!doIG && !doFB) { Swal.showValidationMessage('Marca al menos una red.'); return false; }
-
-                try {
-                    const res = await fetch('/musedock/social-publisher/share/publish', {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: new URLSearchParams({
-                            post_id: postId,
-                            connection_id: connectionId,
-                            caption: caption,
-                            publish_instagram: doIG ? '1' : '0',
-                            publish_facebook: doFB ? '1' : '0',
-                            _csrf: csrfToken(),
-                            _token: csrfToken(),
-                        }),
-                    });
-                    const data = await res.json();
-                    if (!data.ok && !data.partial) {
-                        Swal.showValidationMessage(data.message || 'Error al publicar');
-                        return false;
-                    }
-                    return data;
-                } catch (err) {
-                    Swal.showValidationMessage('Error de red: ' + err.message);
-                    return false;
-                }
-            },
-        }).then(result => {
-            if (!result.isConfirmed || !result.value) return;
-            const data = result.value;
-            let linksHtml = '';
-            if (data.instagram?.permalink) {
-                linksHtml += `<div style="margin:6px 0;"><a href="${escapeAttr(data.instagram.permalink)}" target="_blank" rel="noopener" style="color:#dc2743;font-weight:600;"><i class="bi bi-instagram"></i> Ver en Instagram →</a></div>`;
-            }
-            if (data.facebook?.permalink) {
-                linksHtml += `<div style="margin:6px 0;"><a href="${escapeAttr(data.facebook.permalink)}" target="_blank" rel="noopener" style="color:#1877f2;font-weight:600;"><i class="bi bi-facebook"></i> Ver en Facebook →</a></div>`;
-            }
-            if ((data.errors || []).length) {
-                linksHtml += `<div class="alert alert-warning mt-3" style="text-align:left;font-size:0.85rem;"><strong>Parcial:</strong><br>${(data.errors || []).join('<br>')}</div>`;
-            }
-            Swal.fire({
-                icon: data.partial ? 'warning' : 'success',
-                title: data.partial ? 'Publicado con errores' : '¡Publicado!',
-                html: linksHtml || data.message,
-            }).then(() => { window.location.reload(); });
-        });
-    }
-
-    function escapeHtml(s) {
-        s = s == null ? '' : String(s);
-        const d = document.createElement('div');
-        d.textContent = s;
-        return d.innerHTML;
-    }
-    function escapeAttr(s) {
-        return escapeHtml(s).replace(/"/g, '&quot;');
-    }
-})();
-</script>
-@endif
 @endpush

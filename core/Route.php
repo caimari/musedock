@@ -236,8 +236,21 @@ public static function resolve() {
     }
 
     // Detectar si nos mandan ?lang=xx en la URL
+    // Auditoría 2026-11-30: antes se guardaba sin validar (arrays o "../x" acababan en lang/{ctx}/{locale}.json).
+    // Solo códigos con formato de idioma y, si se pueden leer, que estén entre los idiomas activos del sitio.
     if (isset($_GET['lang'])) {
-        $_SESSION['lang'] = $_GET['lang'];
+        $reqLang = $_GET['lang'];
+        if (is_string($reqLang) && preg_match('/^[a-z]{2}(?:[-_][A-Za-z]{2})?$/D', $reqLang)) {
+            $activeLangs = [];
+            try {
+                $activeLangs = \Screenart\Musedock\Services\LanguageUrl::activeLanguages();
+            } catch (\Throwable $e) {
+                $activeLangs = [];
+            }
+            if (empty($activeLangs) || in_array($reqLang, $activeLangs, true)) {
+                $_SESSION['lang'] = $reqLang;
+            }
+        }
     }
 
     // --- PROTECCIÓN CSRF GLOBAL ---
@@ -259,29 +272,47 @@ public static function resolve() {
 
     if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'])) {
         // Rutas excluidas de CSRF (APIs públicas y rutas internas seguras)
-        $csrfExcludedRoutes = [
-            '/api/analytics/track',
+        // Auditoría 2026-11-30: antes se comparaba también por SUFIJO (cualquier URI terminada en /clear-flashes,
+        // /api/v1/ o /api/webhooks/ se saltaba el CSRF). Ahora: prefijos solo para APIs sin sesión y rutas exactas.
+        $csrfExcludedPrefixes = [
             // '/api/ai/' quitado (Auditoría 2026-10-05): usa la sesión del admin, así que necesita CSRF; los JS envían X-CSRF-TOKEN
-            '/api/v1/',         // API REST v1 (autenticación por API key, no sesión)
-            '/api/webhooks/',   // Para futuros webhooks
-            '/clear-flashes',   // Limpieza de flash messages (ya verifica sesión admin internamente)
-            '/shop/webhook/',   // Stripe webhooks (verified by signature)
+            '/api/v1/',         // API REST v1 (autenticación por API key / Bearer, no sesión)
+            '/api/webhooks/',   // Webhooks (firmados por el emisor)
+            '/shop/webhook/',   // Stripe webhooks (verificados por firma)
+        ];
+        $csrfExcludedExact = [
+            '/api/analytics/track',               // beacon público de analítica
+            '/musedock/clear-flashes',            // limpieza de flashes (verifica sesión admin internamente)
+            '/musedock/settings/clear-flashes',
         ];
 
         $currentUri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '/';
+        if (!is_string($currentUri) || $currentUri === '') {
+            $currentUri = '/';
+        }
         // Servidor MCP y endpoints OAuth máquina-a-máquina: autenticación por token/cliente,
         // sin sesión (coincidencia exacta). /oauth/authorize (consentimiento) SÍ lleva CSRF.
         $skipCsrf = (bool) preg_match('#^/mcp/(cross-publisher|news-aggregator)/?$#D', $currentUri)
             || (bool) preg_match('#^/mcp-auth/(cms|cross-publisher|news-aggregator)/(token|revoke)/?$#D', $currentUri)
             || in_array(rtrim($currentUri, '/'), ['/mcp', '/oauth/register', '/oauth/token', '/oauth/revoke'], true);
 
-        foreach ($csrfExcludedRoutes as $excludedRoute) {
-            // Verificar si la ruta comienza con el patrón O si termina con el patrón
-            // Esto permite excluir /api/analytics/track (prefix) y /admin/clear-flashes (suffix)
-            if (strpos($currentUri, $excludedRoute) === 0 ||
-                substr($currentUri, -strlen($excludedRoute)) === $excludedRoute) {
+        $uriNoSlash = rtrim($currentUri, '/');
+        if (in_array($uriNoSlash, $csrfExcludedExact, true)) {
+            $skipCsrf = true;
+        }
+        // Limpieza de flashes del panel del tenant: exactamente /{admin_path}/clear-flashes
+        if (!$skipCsrf && isset($GLOBALS['tenant']['admin_path']) && is_string($GLOBALS['tenant']['admin_path'])) {
+            $tenantAdminPath = '/' . trim($GLOBALS['tenant']['admin_path'], '/');
+            if ($uriNoSlash === $tenantAdminPath . '/clear-flashes') {
                 $skipCsrf = true;
-                break;
+            }
+        }
+        if (!$skipCsrf) {
+            foreach ($csrfExcludedPrefixes as $excludedPrefix) {
+                if (strpos($currentUri, $excludedPrefix) === 0) {
+                    $skipCsrf = true;
+                    break;
+                }
             }
         }
 
@@ -390,6 +421,9 @@ private static function enforceTenantAdminAuth(string $uri, array $middlewares):
     }
 
     // Rutas públicas del panel (sin sesión): login y reset de contraseña
+    if ($uri === $adminBase . '/invitation' || preg_match('#^' . preg_quote($adminBase, '#') . '/invitation/[a-f0-9]{64}$#D', $uri)) {
+        return true; // The invitation controller binds a one-use token to this tenant and requires CSRF.
+    }
     $publicAdminPrefixes = [
         $adminBase . '/login',
         $adminBase . '/password/forgot',
@@ -453,6 +487,7 @@ private static function enforceSuperadminAuth(string $uri, array $middlewares): 
     $publicPrefixes = [
         $matchedBase . '/login',
         $matchedBase . '/password/forgot',
+        $matchedBase . '/password/email',
         $matchedBase . '/password/reset',
         $matchedBase . '/captcha',
         $matchedBase . '/language/switch',
@@ -530,7 +565,11 @@ private static function render404Page(): void
 
     // Usar directamente el HTML genérico que SIEMPRE funciona (sin dependencias)
     // Esto garantiza que siempre se muestre una página 404 bonita
-    self::renderGeneric404Html();
+    try {
+        echo \Screenart\Musedock\View::renderTheme('404');
+    } catch (\Throwable $e) {
+        self::renderGeneric404Html();
+    }
 
     // Forzar el envío del output y terminar la ejecución
     if (ob_get_level() > 0) {
@@ -916,6 +955,14 @@ public static function getPathByName(string $name, array $params = []): ?string
     }
 
     $path = self::$namedRoutes[$name]['path'];
+
+    // route('x', 39) llega como ['id' => 39]: si la ruta no tiene {id} pero sí un único parámetro
+    // (p. ej. /admin/custom-forms/{formId}/submissions), el valor va a ese parámetro.
+    // Antes quedaba vacío (/admin/custom-forms//submissions → 404).
+    if (count($params) === 1 && array_key_exists('id', $params) && strpos($path, '{id}') === false
+        && preg_match_all('/\{([^\}]+)\}/', $path, $placeholders) === 1) {
+        $params = [$placeholders[1][0] => $params['id']];
+    }
 
     // Reemplazar los {parametros} por valores reales si existen
     foreach ($params as $key => $value) {

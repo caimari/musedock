@@ -142,6 +142,7 @@ class McpController
 
         $key = ApiKey::create([
             'tenant_id'       => $tenantId,
+            'user_id'         => (\Screenart\Musedock\Security\SessionSecurity::getAuthenticatedUser()['type'] ?? '') === 'admin' ? (int)\Screenart\Musedock\Security\SessionSecurity::getAuthenticatedUser()['id'] : null,
             'domain_group_id' => null,
             'name'            => $name,
             'api_key_hash'    => $keyData['hash'],

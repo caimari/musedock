@@ -17,15 +17,15 @@ try:
  body,status=request('/md-forms/submit/'+runid,{'_csrf':token,'email':'fixture@example.test','privacy_ack':'1'});assert status==200 and 'Solicitud recibida' in body,(status,body[:100])
  body,status=request('/md-forms/submit/'+runid,{'_csrf':'invalid','email':'fixture@example.test','privacy_ack':'1'});assert status in (302,403,419),(status,body[:100])
  body,status=request('/md-forms/manage');assert status in (302,401,403)
- body,status=request('/md-members/manage');assert status in (302,401,403)
+ body,status=request('/members/manage');assert status in (302,401,403)
  verify=boot+'$q=$db->prepare("SELECT COUNT(*) FROM md_form_submissions WHERE tenant_id=71 AND form_id=?");$q->execute([$argv[1]]);echo $q->fetchColumn();'
  assert subprocess.run(['php','-r',verify,str(state['id'])],capture_output=True,text=True,check=True).stdout.strip()=='1'
- body,status=request('/md-members/login');assert status==200
+ body,status=request('/members/login');assert status==200
  token=re.search(r'name="_csrf" value="([^"]+)"',body).group(1)
- body,status=request('/md-members/login',{'_csrf':token,'identifier':runid,'password':'Fixture-Only-Password-2026'});assert status==303,(status,body[:100])
- body,status=request('/md-members/account');assert status==200 and 'PRIVATE-FIXTURE' in body
- body,status=request('/md-members/directory');assert 'PRIVATE-FIXTURE' not in body and 'Fixture synthetic member' not in body
- body,status=request('/md-members/manage');assert status in (302,401,403)
+ body,status=request('/members/login',{'_csrf':token,'identifier':runid,'password':'Fixture-Only-Password-2026'});assert status==303,(status,body[:100])
+ body,status=request('/members/account');assert status==200 and 'PRIVATE-FIXTURE' in body
+ body,status=request('/members/directory');assert 'PRIVATE-FIXTURE' not in body and 'Fixture synthetic member' not in body
+ body,status=request('/members/manage');assert status in (302,401,403)
  print('OK HTTP: formulario nativo, sesión/CSRF, envío real de prueba, rechazo CSRF inválido y paneles protegidos.')
 finally:
  cleanup=boot+'$db->beginTransaction();$q=$db->prepare("DELETE FROM md_form_submissions WHERE tenant_id=71 AND form_id=?");$q->execute([$argv[1]]);$q=$db->prepare("DELETE FROM md_members WHERE tenant_id=71 AND source=\'integration-test\' AND source_id=?");$q->execute([$argv[2]]);$q=$db->prepare("DELETE FROM md_forms WHERE tenant_id=71 AND id=? AND source=\'integration-test\'");$q->execute([$argv[1]]);$db->commit();'

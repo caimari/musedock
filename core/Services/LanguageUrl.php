@@ -75,6 +75,9 @@ class LanguageUrl
         $uri = $_SERVER['REQUEST_URI'] ?? '/';
         $path = (string) parse_url($uri, PHP_URL_PATH);
         $query = (string) parse_url($uri, PHP_URL_QUERY);
+        if (BlogPreview::isPreviewPath($path)) {
+            return; // la vista previa privada fija su idioma en la propia ruta
+        }
         // A forced-language public site has no distinct ?lang= versions.
         // Keep pagination/search parameters, and leave administrative/API requests alone.
         $forced = function_exists('site_setting') ? (string) site_setting('force_lang', '') : '';
@@ -341,6 +344,10 @@ class LanguageUrl
     /** ¿La ruta (sin prefijo) es un post con traducción a $locale (o un listado del blog con artículos en ese idioma)? */
     private static function hasTranslation(string $path, string $locale): bool
     {
+        // Localized RSS uses the same taxonomy translations as its blog listings.
+        if (in_array($path, ['/feed', '/feed.xml'], true) && function_exists('blog_language_lists_enabled') && blog_language_lists_enabled()) {
+            return self::siteHasPostsIn($locale);
+        }
         if (self::isBlogListPath($path)) {
             return self::siteHasPostsIn($locale, self::isDocsIndexPath($path));
         }

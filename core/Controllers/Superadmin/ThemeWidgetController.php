@@ -151,14 +151,8 @@ public function save($slug, $tenantId = null)
     $token = $_POST['_token'] ?? '';
     $sessionToken = $_SESSION['_csrf_token'] ?? '';
 
-    error_log("CSRF Debug - Token recibido: " . substr($token, 0, 10) . "... (length: " . strlen($token) . ")");
-    error_log("CSRF Debug - Token en sesión: " . substr($sessionToken, 0, 10) . "... (length: " . strlen($sessionToken) . ")");
-    error_log("CSRF Debug - Session ID: " . session_id());
-    error_log("CSRF Debug - POST keys: " . implode(', ', array_keys($_POST)));
-
-    if (!validate_csrf($token)) {
+    if (!is_string($token) || !validate_csrf($token)) {
         error_log("CSRF token validation failed in ThemeWidgetController::save");
-        error_log("CSRF Debug - Tokens match: " . (hash_equals($sessionToken, $token) ? 'YES' : 'NO'));
 
         if ($isAjax) {
             $this->returnJsonResponse(false, 'Token CSRF inválido. Por favor, recarga la página.');

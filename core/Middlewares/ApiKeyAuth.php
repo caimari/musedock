@@ -32,6 +32,7 @@ class ApiKeyAuth
     public static function endInternal(): void
     {
         self::$internal = false;
+        self::$authenticatedKey = null;
     }
 
     public static function isInternal(): bool
@@ -49,6 +50,8 @@ class ApiKeyAuth
         if (self::$internal && self::$authenticatedKey) {
             return true;
         }
+
+        self::$authenticatedKey = null;
 
         // Set JSON content type for all API responses
         header('Content-Type: application/json; charset=utf-8');
@@ -84,7 +87,7 @@ class ApiKeyAuth
         }
 
         // Check active
-        if (!$apiKey->is_active) {
+        if (!$apiKey->is_active || ($apiKey->tenant_id && !\Screenart\Musedock\Services\Mcp\OAuthServer::grantOwnerActive($apiKey->user_id !== null ? (int)$apiKey->user_id : null, (int)$apiKey->tenant_id))) {
             self::respond(401, 'KEY_DISABLED', 'This API key has been deactivated.');
             return false;
         }
@@ -145,6 +148,11 @@ class ApiKeyAuth
 
         if ($tenantId === null) return null;
 
+        if ((!is_int($tenantId) && !is_string($tenantId))
+            || !preg_match('/^[1-9][0-9]*$/D', (string) $tenantId)
+            || filter_var($tenantId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            self::respond(422, 'VALIDATION_ERROR', 'tenant_id must be a positive integer.');
+        }
         $tenantId = (int) $tenantId;
 
         // Enforce domain group restriction
@@ -172,6 +180,7 @@ class ApiKeyAuth
      */
     public static function requirePermission(string $permission): void
     {
+        \Screenart\Musedock\Security\Content\ApiPostAccess::permission($permission);
         $key = self::$authenticatedKey;
         if (!$key || !$key->hasPermission($permission)) {
             self::respond(403, 'FORBIDDEN', "This API key does not have the '{$permission}' permission.");

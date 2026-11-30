@@ -90,22 +90,52 @@ function wwwOk(string $d, $requested = true): bool {
     return $dns[$d] ??= (bool)(@dns_get_record("www.{$d}", DNS_A) ?: @dns_get_record("www.{$d}", DNS_CNAME));
 }
 
-function caddyRequest(string $method, string $path, $body = null): array {
+/**
+ * Llamada a la API de Caddy. Devuelve code, body y etag (Caddy 2.x lo da en los GET de /config/).
+ * Auditoría 2026-11-30: $ifMatch = ETag de una lectura previa; si la config cambió entretanto,
+ * Caddy responde 412 y no se pisa lo que otro (panel, cluster-worker, web) acabe de escribir.
+ */
+function caddyRequest(string $method, string $path, $body = null, string $ifMatch = ''): array {
     global $caddyApi;
+    $etag = '';
     $ch = curl_init("{$caddyApi}{$path}");
-    $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30];
+    $headers = [];
+    $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+        CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$etag): int {
+            if (stripos($line, 'etag:') === 0) {
+                $etag = trim(substr($line, 5));
+            }
+            return strlen($line);
+        }];
     if ($method !== 'GET') {
         $opts[CURLOPT_CUSTOMREQUEST] = $method;
     }
     if ($body !== null) {
         $opts[CURLOPT_POSTFIELDS] = is_string($body) ? $body : json_encode($body);
-        $opts[CURLOPT_HTTPHEADER] = ['Content-Type: application/json'];
+        $headers[] = 'Content-Type: application/json';
+    }
+    if ($ifMatch !== '') {
+        $headers[] = 'If-Match: ' . $ifMatch;
+    }
+    if ($headers) {
+        $opts[CURLOPT_HTTPHEADER] = $headers;
     }
     curl_setopt_array($ch, $opts);
     $resp = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
-    return ['code' => $code, 'body' => $resp];
+    return ['code' => $code, 'body' => $resp, 'etag' => $etag];
+}
+
+/** Auditoría 2026-11-30: conjunto de hosts que sirve srv0 (para comprobar que no se pierde ninguno). */
+function srv0HostSet(string $routesJson): array {
+    $hosts = [];
+    foreach (json_decode($routesJson, false) ?: [] as $r) {
+        foreach (routeHostsObj($r) as $h) {
+            $hosts[$h] = true;
+        }
+    }
+    return $hosts;
 }
 
 /**
@@ -219,7 +249,17 @@ echo "Caddy API: OK ({$caddyApi})\n";
 
 // Get existing routes — keep raw JSON to preserve empty objects ({})
 $routesResp = caddyRequest('GET', '/config/apps/http/servers/srv0/routes');
-$existingRoutesRaw = $routesResp['body'] ?: '[]';
+// Auditoría 2026-11-30: si la lectura falla (timeout, 5xx, JSON roto) NO se sigue: antes quedaba
+// '[]' y el PATCH final sustituía TODAS las rutas solo por las «que faltaban» (borraba el resto).
+// Solo un srv0 confirmado vacío (200 con [] o null) se trata como vacío.
+$routesBody = trim((string)($routesResp['body'] ?? ''));
+$routesDecoded = json_decode($routesBody === '' ? 'null' : $routesBody, false);
+if ($routesResp['code'] !== 200 || json_last_error() !== JSON_ERROR_NONE || !($routesDecoded === null || is_array($routesDecoded))) {
+    echo "AVISO: no se pudieron leer las rutas de srv0 (HTTP {$routesResp['code']}). No se toca nada en esta pasada.\n";
+    exit(0);
+}
+$existingRoutesRaw = is_array($routesDecoded) ? $routesBody : '[]';
+$existingRoutesEtag = (string)($routesResp['etag'] ?? '');
 $existingRoutes = json_decode($existingRoutesRaw, true) ?: [];
 
 $existingRouteIds = [];
@@ -578,42 +618,76 @@ if (!$cfToken) {
 }
 
 $tlsAction = null; // 'add', 'fix', or null
-$tlsPolicies = json_decode(caddyRequest('GET', '/config/apps/tls/automation/policies')['body'] ?: '[]', true) ?: [];
+$tlsResp = caddyRequest('GET', '/config/apps/tls/automation/policies');
+$tlsPolicies = json_decode($tlsResp['body'] ?: '[]', true) ?: [];
+$tlsEtag = (string)($tlsResp['etag'] ?? '');
+$tlsReadOk = $tlsResp['code'] === 200 || $tlsResp['code'] === 404;
 
-if ($cfToken) {
+if ($cfToken && $tlsReadOk) {
     $hasCatchAll = false;
     $catchAllIdx = null;
     $needsTokenFix = false;
 
+    // Issuer DNS-01 de Cloudflare que este reparador garantiza en la política catch-all.
+    $cmsDnsIssuer = [
+        'module' => 'acme',
+        'email' => 'admin@musedock.com',
+        'challenges' => ['dns' => [
+            'provider' => ['name' => 'cloudflare', 'api_token' => $cfToken],
+            'resolvers' => ['1.1.1.1:53', '8.8.8.8:53']
+        ]]
+    ];
+
+    // Auditoría 2026-11-30: antes solo se miraba issuers[0] y, si no era «nuestro» DNS-01, se
+    // sustituía la política ENTERA por una solo DNS-01. El panel la monta con HTTP-01 primero
+    // (dominios sin Cloudflare) + DNS-01: tras cada reload el CMS le quitaba el HTTP-01 y el
+    // panel se lo devolvía después (una pelea que dejaba sin certificado a dominios fuera de
+    // Cloudflare). Ahora: si algún issuer ya hace DNS-01 de Cloudflare con el token vigente, no
+    // se toca; si lo hace con un token viejo, se corrige SOLO ese issuer; si no hay ninguno, se
+    // AÑADE el nuestro al final conservando los existentes.
+    $catchAllPolicy = null;
     foreach ($tlsPolicies as $idx => $p) {
         if (!isset($p['subjects']) || empty($p['subjects'])) {
             $hasCatchAll = true;
             $catchAllIdx = $idx;
-            $existingToken = $p['issuers'][0]['challenges']['dns']['provider']['api_token'] ?? '';
-            $existingResolvers = $p['issuers'][0]['challenges']['dns']['resolvers'] ?? [];
-            if (str_contains($existingToken, '{env.') || $existingToken !== $cfToken || empty($existingResolvers)) {
-                $needsTokenFix = true;
+            $issuers = is_array($p['issuers'] ?? null) ? $p['issuers'] : [];
+            $dnsIdx = null;
+            foreach ($issuers as $ii => $iss) {
+                if (($iss['challenges']['dns']['provider']['name'] ?? '') === 'cloudflare') {
+                    $dnsIdx = $ii;
+                    break;
+                }
             }
+            if ($dnsIdx === null) {
+                $issuers[] = $cmsDnsIssuer;
+                $needsTokenFix = true;
+            } else {
+                $existingToken = (string)($issuers[$dnsIdx]['challenges']['dns']['provider']['api_token'] ?? '');
+                $existingResolvers = $issuers[$dnsIdx]['challenges']['dns']['resolvers'] ?? [];
+                if (str_contains($existingToken, '{env.') || $existingToken !== $cfToken || empty($existingResolvers)) {
+                    $issuers[$dnsIdx]['challenges']['dns']['provider']['api_token'] = $cfToken;
+                    if (empty($existingResolvers)) {
+                        $issuers[$dnsIdx]['challenges']['dns']['resolvers'] = ['1.1.1.1:53', '8.8.8.8:53'];
+                    }
+                    $needsTokenFix = true;
+                }
+            }
+            $p['issuers'] = $issuers;
+            $catchAllPolicy = $p;
             break;
         }
     }
-
-    $catchAllPolicy = [
-        'issuers' => [[
-            'module' => 'acme',
-            'email' => 'admin@musedock.com',
-            'challenges' => ['dns' => [
-                'provider' => ['name' => 'cloudflare', 'api_token' => $cfToken],
-                'resolvers' => ['1.1.1.1:53', '8.8.8.8:53']
-            ]]
-        ]]
-    ];
+    if ($catchAllPolicy === null) {
+        $catchAllPolicy = ['issuers' => [$cmsDnsIssuer]];
+    }
 
     if (!$hasCatchAll) {
         $tlsAction = 'add';
     } elseif ($needsTokenFix) {
         $tlsAction = 'fix';
     }
+} elseif ($cfToken && !$tlsReadOk) {
+    echo "[TLS] AVISO: no se pudieron leer las políticas TLS (HTTP {$tlsResp['code']}); no se tocan.\n";
 }
 
 // ═══════════════════════════════════════════════════════
@@ -630,16 +704,20 @@ if ($dryRun) {
     // Strategy: merge existing routes (raw JSON) with new routes (PHP arrays)
     // into a single JSON string, preserving empty objects ({}) from Caddy config.
     // This way Caddy only does ONE config reload, not N.
-    $allRoutesJson = buildMergedRoutesJson($existingRoutesRaw, $missingRoutes);
-
     // Apply TLS policy FIRST (before routes, so certs can start immediately)
+    // Auditoría 2026-11-30: con If-Match (ETag de la ruta exacta): si el panel la cambió
+    // entretanto, Caddy responde 412 y se deja como está (el panel también la garantiza).
     if ($tlsAction === 'add') {
         $tlsPolicies[] = $catchAllPolicy;
-        $r = caddyRequest('PATCH', '/config/apps/tls/automation/policies', $tlsPolicies);
+        $r = caddyRequest('PATCH', '/config/apps/tls/automation/policies', $tlsPolicies, $tlsEtag);
         echo "[TLS] Catch-all DNS-01 policy añadida (HTTP {$r['code']})\n";
     } elseif ($tlsAction === 'fix') {
-        $r = caddyRequest('PATCH', "/config/apps/tls/automation/policies/{$catchAllIdx}", $catchAllPolicy);
-        echo "[TLS] Catch-all policy token corregido (HTTP {$r['code']})\n";
+        $tlsPath = "/config/apps/tls/automation/policies/{$catchAllIdx}";
+        $cur = caddyRequest('GET', $tlsPath);
+        $r = $cur['code'] === 200
+            ? caddyRequest('PATCH', $tlsPath, $catchAllPolicy, (string)$cur['etag'])
+            : ['code' => $cur['code']];
+        echo "[TLS] Catch-all policy: issuer DNS-01 de Cloudflare asegurado sin quitar los demás (HTTP {$r['code']})\n";
     } else {
         echo "[TLS] Catch-all policy OK\n";
     }
@@ -647,7 +725,55 @@ if ($dryRun) {
     // Apply ALL routes in a single PATCH (replaces entire routes array)
     // Caddy API: PUT = create new key (409 if exists), PATCH = replace existing key
     // Use raw JSON string to preserve empty objects ({}) from existing routes
-    $r = caddyRequest('PATCH', '/config/apps/http/servers/srv0/routes', $allRoutesJson);
+    // Auditoría 2026-11-30: el PATCH lleva If-Match con el ETag de la lectura. Si otro escritor
+    // (panel, cluster-worker, Domain Manager) cambió la lista entretanto, Caddy responde 412: se
+    // relee, se quitan de $missingRoutes las que ya existan (por @id) y se reintenta. Después se
+    // comprueba que ningún host que se servía antes ha desaparecido; si falta alguno, se
+    // devuelve la lista a como estaba.
+    $routesPath = '/config/apps/http/servers/srv0/routes';
+    $hostsBefore = srv0HostSet($existingRoutesRaw);
+    $r = ['code' => 0, 'body' => ''];
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $allRoutesJson = buildMergedRoutesJson($existingRoutesRaw, $missingRoutes);
+        $r = caddyRequest('PATCH', $routesPath, $allRoutesJson, $existingRoutesEtag);
+        if ($r['code'] !== 412) {
+            break;
+        }
+        echo "[ROUTES] La lista de rutas cambió mientras se reparaba; se relee (intento " . ($attempt + 2) . ")\n";
+        $re = caddyRequest('GET', $routesPath);
+        $reBody = trim((string)$re['body']);
+        $reDecoded = json_decode($reBody === '' ? 'null' : $reBody, false);
+        if ($re['code'] !== 200 || !($reDecoded === null || is_array($reDecoded))) {
+            $r = ['code' => $re['code'], 'body' => 'relectura fallida'];
+            break;
+        }
+        $existingRoutesRaw = is_array($reDecoded) ? $reBody : '[]';
+        $existingRoutesEtag = (string)$re['etag'];
+        $hostsBefore = srv0HostSet($existingRoutesRaw);
+        $nowIds = [];
+        foreach ((array)$reDecoded as $er) {
+            if (isset($er->{'@id'})) {
+                $nowIds[(string)$er->{'@id'}] = true;
+            }
+        }
+        $missingRoutes = array_values(array_filter($missingRoutes, static fn($mr) => !isset($nowIds[(string)($mr['@id'] ?? '')])));
+        if (!$missingRoutes) {
+            $r = ['code' => 200, 'body' => 'otro escritor ya repuso las rutas'];
+            break;
+        }
+    }
+    if ($r['code'] >= 200 && $r['code'] < 300 && $missingRoutes) {
+        $after = caddyRequest('GET', $routesPath);
+        $lostHosts = $after['code'] === 200
+            ? array_keys(array_diff_key($hostsBefore, srv0HostSet((string)$after['body'])))
+            : ['(lista ilegible tras escribir)'];
+        if ($lostHosts) {
+            $rv = $after['code'] === 200 ? caddyRequest('PATCH', $routesPath, $existingRoutesRaw, (string)$after['etag']) : ['code' => 0];
+            echo "[ROUTES] ERROR: tras reparar faltaban hosts (" . implode(', ', array_slice($lostHosts, 0, 10))
+                . "); lista devuelta a como estaba (HTTP {$rv['code']})\n";
+            $r = ['code' => 500, 'body' => 'revertido por hosts perdidos'];
+        }
+    }
     if ($r['code'] >= 200 && $r['code'] < 300) {
         echo "[ROUTES] " . count($missingRoutes) . " rutas añadidas en un solo PATCH (HTTP {$r['code']})\n";
 
@@ -681,15 +807,10 @@ if ($dryRun) {
     }
 }
 
-// Update autosave if anything was repaired
-if (($repaired > 0 || $panelRepaired > 0) && !$dryRun && $errors === 0) {
-    $autosavePath = '/var/lib/caddy/.config/caddy/autosave.json';
-    $currentConfig = caddyRequest('GET', '/config/')['body'];
-    if ($currentConfig && is_writable(dirname($autosavePath))) {
-        file_put_contents($autosavePath, $currentConfig);
-        echo "\n[AUTOSAVE] Config guardada en {$autosavePath}\n";
-    }
-}
+// Auditoría 2026-11-30: ya no se escribe autosave.json a mano. Caddy lo guarda él mismo tras
+// cada cambio por la API (config.persist por defecto), de forma atómica; escribirlo aquí (como
+// usuario caddy, sin rename atómico y con una lectura que podía ser de un instante anterior)
+// podía dejar en disco una foto vieja que el siguiente arranque con --resume cargaba.
 
 echo "\n=== Resumen ===\n";
 echo "Tenants OK: {$skipped}\n";

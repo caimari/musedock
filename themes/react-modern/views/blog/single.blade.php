@@ -145,7 +145,7 @@
             <nav class="mt-10 pt-8 border-t border-gray-200">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     @if(!empty($prevPost))
-                    <a href="{{ blog_url($prevPost->slug) }}" class="group flex items-center p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors">
+                    <a href="{{ $prevPost->public_url ?? blog_url($prevPost->slug) }}" class="group flex items-center p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors">
                         <svg class="w-6 h-6 text-gray-400 group-hover:text-indigo-600 mr-4 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
                         </svg>
@@ -157,7 +157,7 @@
                     @endif
 
                     @if(!empty($nextPost))
-                    <a href="{{ blog_url($nextPost->slug) }}" class="group flex items-center justify-end p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors text-right">
+                    <a href="{{ $nextPost->public_url ?? blog_url($nextPost->slug) }}" class="group flex items-center justify-end p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors text-right">
                         <div>
                             <span class="text-sm text-gray-500 block">{{ __('blog.next_post') }}</span>
                             <span class="font-medium text-gray-900 group-hover:text-indigo-600 transition-colors">{{ $nextPost->title }}</span>

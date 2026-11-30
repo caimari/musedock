@@ -491,6 +491,16 @@ try {
             }
         }
 
+        foreach ($result as $slug => &$item) {
+            $item['children'] = array_filter($item['children'], fn($child) => \Screenart\Musedock\Security\PanelAccess::allows($child['url'], $child['permission'] ?? null));
+            if (!\Screenart\Musedock\Security\PanelAccess::allows($item['url'])) {
+                if ($item['children']) $item['url'] = '#';
+                else unset($result[$slug]);
+            } elseif (($item['url'] === '/#' || $item['url'] === '#') && !$item['children']) {
+                unset($result[$slug]);
+            }
+        }
+        unset($item);
         $adminMenus = $result;
     }
 } catch (\Exception $e) {
@@ -853,7 +863,7 @@ function generate_id($prefix = 'menu-') {
                     </div>
                     <div class="col-6 text-end">
                         <ul class="list-inline">
-                            <li class="list-inline-item"></li>
+                            <li class="list-inline-item"><a class="text-muted" href="{{ admin_url('docs') }}">{{ __('panel.docs.title') }}</a></li>
                         </ul>
                     </div>
                 </div>

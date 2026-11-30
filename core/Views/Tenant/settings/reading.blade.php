@@ -171,6 +171,22 @@
                 <small class="d-block text-muted">Los posts se acceden directamente desde la raíz (ej: /mi-post)</small>
               </label>
             </div>
+
+            <div id="blog-list-path-input" class="ms-4 mt-3" style="display: {{ $hasBlogPrefix ? 'none' : 'block' }};">
+              <label class="form-label" for="blog_list_path_input">Dirección del listado de artículos</label>
+              <div class="input-group" style="max-width: 400px;">
+                <span class="input-group-text">/</span>
+                <input type="text" name="blog_list_path" id="blog_list_path_input" class="form-control"
+                  value="{{ $settings['blog_list_path'] ?? '' }}" placeholder="blog"
+                  pattern="[a-z0-9\-]*" maxlength="40" title="Solo letras minúsculas, números y guiones">
+              </div>
+              <small class="text-muted d-block">Vacío = <code>/blog</code>. Ejemplos: articulos, stories, ideas. <code>/blog</code> redirige siempre aquí, el sitemap se actualiza solo y, si cambias un nombre anterior, la dirección vieja redirige (301) a la nueva, también en cada idioma.</small>
+
+              <label class="form-label mt-3" for="blog_section_title_input">Título de la sección</label>
+              <input type="text" name="blog_section_title" id="blog_section_title_input" class="form-control" style="max-width: 400px;"
+                value="{{ $settings['blog_section_title'] ?? '' }}" placeholder="Blog" maxlength="60">
+              <small class="text-muted">Lo que se ve en el título del listado y en las migas de pan (p. ej. Artículos, Stories).</small>
+            </div>
           </div>
 
           <div class="alert alert-info mb-0 mt-3">
@@ -359,16 +375,25 @@ document.querySelectorAll('input[name="blog_url_mode"]').forEach(radio => {
     const prefixPreview = document.getElementById('prefix-preview');
     const inputField = document.getElementById('blog_url_prefix_input');
 
+    const listPathInput = document.getElementById('blog-list-path-input');
     if (this.value === 'prefix') {
       prefixInput.style.display = 'block';
+      if (listPathInput) listPathInput.style.display = 'none';
       const val = inputField.value.trim() || 'blog';
       prefixPreview.textContent = val + '/';
     } else {
       prefixInput.style.display = 'none';
+      if (listPathInput) listPathInput.style.display = 'block';
       prefixPreview.textContent = '';
     }
   });
 });
+const listPathField = document.getElementById('blog_list_path_input');
+if (listPathField) {
+  listPathField.addEventListener('input', function() {
+    this.value = this.value.toLowerCase().replace(/[^a-z0-9\-]/g, '');
+  });
+}
 
 // Actualizar preview al escribir
 const prefixField = document.getElementById('blog_url_prefix_input');

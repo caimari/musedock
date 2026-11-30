@@ -6,6 +6,7 @@
     $showSidebarTags = themeOption('blog.blog_sidebar_tags', true);
     $showSidebarCategories = themeOption('blog.blog_sidebar_categories', true);
 
+    $urbanSidebar = themeOption('blog.blog_layout', 'grid') === 'urban';
     // Orden configurable
     $__sidebarBlocks = [];
     if ($showSidebarSearch) $__sidebarBlocks[] = ['type' => 'search', 'order' => (int) themeOption('blog.blog_sidebar_search_order', 1)];
@@ -33,8 +34,8 @@
         $__relTypeSqlNoAlias = $__isDocs ? "AND post_type = 'docs'" : "AND COALESCE(post_type, 'post') <> 'docs'";
 
         // --- Related Posts ---
-        if ($showRelatedPosts && $currentPostId) {
-            $limit = max(1, min(6, $relatedPostsCount));
+        if ($showRelatedPosts && $currentPostId && !$urbanSidebar) {
+            $limit = max(1, min(12, $relatedPostsCount));
 
             $catIds = [];
             $tagIds = [];
@@ -75,7 +76,7 @@
                             WHERE bp.id IN ({$unionSql})
                               AND bp.id != ?
                               AND bp.tenant_id = ?
-                              AND bp.status = 'published' {$__relTypeSql}
+                              AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL {$__relTypeSql}
                             ORDER BY RANDOM()
                             LIMIT {$limit}";
                     $stmt = $pdo->prepare($sql);
@@ -86,7 +87,7 @@
                             WHERE bp.id IN ({$unionSql})
                               AND bp.id != ?
                               AND bp.tenant_id IS NULL
-                              AND bp.status = 'published' {$__relTypeSql}
+                              AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL {$__relTypeSql}
                             ORDER BY RANDOM()
                             LIMIT {$limit}";
                     $stmt = $pdo->prepare($sql);
@@ -109,7 +110,7 @@
                         FROM blog_posts
                         WHERE id NOT IN ({$excludePlaceholders})
                           AND tenant_id = ?
-                          AND status = 'published' {$__relTypeSqlNoAlias}
+                          AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL {$__relTypeSqlNoAlias}
                         ORDER BY RANDOM()
                         LIMIT {$remaining}
                     ");
@@ -120,7 +121,7 @@
                         FROM blog_posts
                         WHERE id NOT IN ({$excludePlaceholders})
                           AND tenant_id IS NULL
-                          AND status = 'published' {$__relTypeSqlNoAlias}
+                          AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL {$__relTypeSqlNoAlias}
                         ORDER BY RANDOM()
                         LIMIT {$remaining}
                     ");
@@ -138,7 +139,7 @@
             $__stmt = $pdo->prepare("SELECT p.id, p.tenant_id, p.slug, p.base_locale, p.title, p.published_at, p.created_at, tr.title AS tr_title
                 FROM blog_posts p
                 LEFT JOIN blog_post_translations tr ON tr.post_id = p.id AND tr.locale = ?
-                WHERE p.post_type = 'docs' AND p.status = 'published' AND " . ($tenantId ? 'p.tenant_id = ' . (int) $tenantId : 'p.tenant_id IS NULL') . "
+                WHERE p.post_type = 'docs' AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL AND " . ($tenantId ? 'p.tenant_id = ' . (int) $tenantId : 'p.tenant_id IS NULL') . "
                 ORDER BY COALESCE(p.published_at, p.created_at) DESC LIMIT 300");
             $__stmt->execute([(string) ($__urlLang ?? '')]);
             $__docs = $__stmt->fetchAll(\PDO::FETCH_OBJ);
@@ -158,7 +159,7 @@
                     $__d->rank = $__i;
                 }
                 usort($__docs, fn ($a, $b) => [$b->score, $a->rank] <=> [$a->score, $b->rank]);
-                foreach (array_slice($__docs, 0, max(1, min(6, $relatedPostsCount))) as $__d) {
+                foreach (array_slice($__docs, 0, max(1, min(12, $relatedPostsCount))) as $__d) {
                     $__paths = \Screenart\Musedock\Services\LanguageUrl::postPaths($__d);
                     $__base = (string) ($__d->base_locale ?: site_default_language());
                     $__d->url = ($__urlLang !== null && isset($__paths[$__urlLang])) ? $__paths[$__urlLang] : ($__paths[$__base] ?? ('/docs/' . $__d->slug));
@@ -176,7 +177,7 @@
                     FROM blog_tags t
                     INNER JOIN blog_post_tags pt ON t.id = pt.tag_id
                     INNER JOIN blog_posts bp ON bp.id = pt.post_id
-                    WHERE bp.tenant_id = ? AND bp.status = 'published'
+                    WHERE bp.tenant_id = ? AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                     GROUP BY t.id, t.name, t.slug, t.color
                     ORDER BY post_count DESC
                     LIMIT 10
@@ -188,13 +189,14 @@
                     FROM blog_tags t
                     INNER JOIN blog_post_tags pt ON t.id = pt.tag_id
                     INNER JOIN blog_posts bp ON bp.id = pt.post_id
-                    WHERE bp.tenant_id IS NULL AND bp.status = 'published'
+                    WHERE bp.tenant_id IS NULL AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                     GROUP BY t.id, t.name, t.slug, t.color
                     ORDER BY post_count DESC
                     LIMIT 10
                 ");
             }
             $sidebarPopularTags = $stmt->fetchAll(\PDO::FETCH_OBJ);
+            \Screenart\Musedock\Services\TagTranslation::apply($sidebarPopularTags);
         }
 
         // --- Popular Categories ---
@@ -205,7 +207,7 @@
                     FROM blog_categories c
                     INNER JOIN blog_post_categories pc ON c.id = pc.category_id
                     INNER JOIN blog_posts bp ON bp.id = pc.post_id
-                    WHERE bp.tenant_id = ? AND bp.status = 'published'
+                    WHERE bp.tenant_id = ? AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                     GROUP BY c.id, c.name, c.slug
                     ORDER BY post_count DESC
                     LIMIT 10
@@ -217,13 +219,15 @@
                     FROM blog_categories c
                     INNER JOIN blog_post_categories pc ON c.id = pc.category_id
                     INNER JOIN blog_posts bp ON bp.id = pc.post_id
-                    WHERE bp.tenant_id IS NULL AND bp.status = 'published'
+                    WHERE bp.tenant_id IS NULL AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                     GROUP BY c.id, c.name, c.slug
                     ORDER BY post_count DESC
                     LIMIT 10
                 ");
             }
             $sidebarPopularCategories = $stmt->fetchAll(\PDO::FETCH_OBJ);
+
+            \Screenart\Musedock\Services\CategoryTranslation::apply($sidebarPopularCategories);
         }
 
     } catch (\Exception $e) {
@@ -233,6 +237,9 @@
 
 {{-- Render blocks in configured order --}}
 @foreach($__sidebarBlocks as $__block)
+@if($__block['type'] === 'related' && $urbanSidebar && !empty($post->id))
+@include('blog.layouts._urban-sidebar-data')
+@endif
 
     @if($__block['type'] === 'search')
     <div class="sidebar-extras-section mb-4">
@@ -248,7 +255,7 @@
     </div>
     @endif
 
-    @if($__block['type'] === 'related' && !empty($sidebarRelatedPosts))
+    @if($__block['type'] === 'related' && !$urbanSidebar && !empty($sidebarRelatedPosts))
     <div class="sidebar-extras-section mb-4">
         <h5 class="sidebar-extras-title">{{ __('blog.related_posts') }}</h5>
         @foreach($sidebarRelatedPosts as $relatedPost)
@@ -266,10 +273,12 @@
                     $relDate = $relatedPost->published_at ?? $relatedPost->created_at;
                     $relDateStr = $relDate instanceof \DateTime ? $relDate->format('d/m/Y') : date('d/m/Y', strtotime($relDate));
                 @endphp
+                @if(!empty($relatedPost->featured_image) && !($relatedPost->hide_featured_image ?? false))
                 <div class="sidebar-related-img flex-shrink-0" style="width: 80px; height: 80px; overflow: hidden; border-radius: 6px; background: #f0f2f5; display: flex; align-items: center; justify-content: center;">
                     <img src="{{ $relImg }}" alt="{{ $relatedPost->title }}" loading="lazy" style="width: 100% !important; height: 100% !important; object-fit: cover; object-position: center;">
                 </div>
-                <div class="ms-3 d-flex flex-column justify-content-center" style="margin-left: 14px; min-width: 0;">
+                @endif
+                <div class="d-flex flex-column justify-content-center" style="margin-left: {{ !empty($relatedPost->featured_image) && !($relatedPost->hide_featured_image ?? false) ? '14px' : '0' }}; min-width: 0;">
                     <h6 class="mb-1 sidebar-related-title">{{ $relatedPost->title }}</h6>
                     <small class="text-muted" style="font-size: .75rem;"><i class="far fa-calendar"></i> {{ $relDateStr }}</small>
                 </div>

@@ -127,7 +127,7 @@
                     @csrf
                     @php
                         $currentType = $tenantProvider['provider_type'] ?? 'openai';
-                        $currentModel = $tenantProvider['model'] ?? 'gpt-4';
+                        $currentModel = $tenantProvider['model'] ?? ($currentType === 'openai_compatible' ? '' : 'gpt-4');
                         $currentEndpoint = $tenantProvider['endpoint'] ?? '';
                     @endphp
                     <div class="row">
@@ -138,7 +138,8 @@
                                     <option value="openai" {{ $currentType === 'openai' ? 'selected' : '' }}>OpenAI</option>
                                     <option value="claude" {{ $currentType === 'claude' ? 'selected' : '' }}>Claude (Anthropic)</option>
                                     <option value="gemini" {{ $currentType === 'gemini' ? 'selected' : '' }}>Gemini (Google)</option>
-                                    <option value="ollama" {{ $currentType === 'ollama' ? 'selected' : '' }}>Ollama (Local)</option>
+                                    <option value="ollama" {{ $currentType === 'ollama' ? 'selected' : '' }}>{{ detectLanguage() === 'en' ? 'Ollama (public server)' : 'Ollama (servidor público)' }}</option>
+                                    <option value="openai_compatible" {{ $currentType === 'openai_compatible' ? 'selected' : '' }}>{{ detectLanguage() === 'en' ? 'OpenAI-compatible (LM Studio, OpenRouter, Groq, vLLM…)' : 'Compatible con OpenAI (LM Studio, OpenRouter, Groq, vLLM…)' }}</option>
                                     <option value="minimax" {{ $currentType === 'minimax' ? 'selected' : '' }}>MiniMax</option>
                                 </select>
                             </div>
@@ -147,9 +148,10 @@
                             <div class="mb-3">
                                 <label for="api_key" class="form-label">API Key <span id="api_key_required">*</span></label>
                                 <div class="input-group">
+                                    {{-- La clave guardada nunca vuelve al navegador (auditoría 2026-11-30): vacío = se conserva --}}
                                     <input type="password" class="form-control" id="api_key" name="api_key"
-                                           value="{{ $tenantProvider['api_key'] ?? '' }}"
-                                           placeholder="sk-...">
+                                           value="" autocomplete="new-password"
+                                           placeholder="{{ !empty($tenantProvider['has_api_key']) ? 'Guardada ' . ($tenantProvider['api_key_mask'] ?? '') . ' (déjalo vacío para conservarla)' : 'sk-...' }}">
                                     <button type="button" class="btn btn-outline-secondary" onclick="toggleApiKey()">
                                         <i class="bi bi-eye" id="toggle-icon"></i>
                                     </button>
@@ -158,14 +160,14 @@
                             </div>
                         </div>
                     </div>
-                    <div class="row" id="endpoint_row" style="display: {{ $currentType === 'ollama' ? 'flex' : 'none' }};">
+                    <div class="row" id="endpoint_row" style="display: {{ in_array($currentType, ['ollama', 'openai_compatible'], true) ? 'flex' : 'none' }};">
                         <div class="col-md-12">
                             <div class="mb-3">
                                 <label for="endpoint" class="form-label">Endpoint (URL del servidor)</label>
                                 <input type="url" class="form-control" id="endpoint" name="endpoint"
                                        value="{{ $currentEndpoint }}"
-                                       placeholder="http://localhost:11434">
-                                <div class="form-text">URL de tu servidor Ollama. Si lo ejecutas localmente, suele ser <code>http://localhost:11434</code>.</div>
+                                       placeholder="https://openrouter.ai/api/v1">
+                                <div class="form-text" id="endpoint_help">{{ detectLanguage() === 'en' ? 'Public http/https server URL. Localhost and private networks are not allowed for tenant endpoints.' : 'URL http/https de un servidor público. Los endpoints de tenants no pueden acceder a localhost ni a redes privadas.' }}</div>
                             </div>
                         </div>
                     </div>
@@ -173,9 +175,8 @@
                         <div class="col-md-4">
                             <div class="mb-3">
                                 <label for="model" class="form-label">Modelo</label>
-                                <select class="form-select" id="model" name="model">
-                                    {{-- Populated by JS based on provider_type --}}
-                                </select>
+                                <input type="text" class="form-control" id="model" name="model" value="{{ $currentModel }}" list="ai-model-suggestions" autocomplete="off">
+                                <datalist id="ai-model-suggestions"></datalist>
                                 <div class="form-text" id="model_help">Selecciona el modelo de IA a utilizar.</div>
                             </div>
                         </div>
@@ -201,10 +202,11 @@
                             <i class="bi bi-check-lg"></i> {{ $tenantProvider ? 'Actualizar configuración' : 'Guardar API Key' }}
                         </button>
                         @if($tenantProvider)
-                        <a href="{{ admin_url('/ai/settings/delete-key') }}" class="btn btn-outline-danger"
-                           onclick="return confirm('¿Eliminar tu API Key propia? Las llamadas a IA volverán a usar el proveedor del sistema (con cuota).')">
+                        {{-- Auditoría 2026-11-30: la ruta es POST con CSRF (formulario creado al vuelo: el botón está dentro del formulario de ajustes) --}}
+                        <button type="button" class="btn btn-outline-danger"
+                           onclick="if (confirm('¿Eliminar tu API Key propia? Las llamadas a IA volverán a usar el proveedor del sistema (con cuota).')) { var f = document.createElement('form'); f.method = 'POST'; f.action = '{{ admin_url('/ai/settings/delete-key') }}'; var t = document.createElement('input'); t.type = 'hidden'; t.name = '_csrf'; t.value = '{{ csrf_token() }}'; f.appendChild(t); document.body.appendChild(f); f.submit(); } return false;">
                             <i class="bi bi-trash"></i> Eliminar mi API Key
-                        </a>
+                        </button>
                         @endif
                     </div>
                 </form>
@@ -257,6 +259,9 @@ const providerModels = {
         { value: 'phi3', label: 'Phi 3' },
         { value: 'codellama', label: 'Code Llama' }
     ],
+    openai_compatible: [
+        { value: 'local-model', label: {!! json_encode(detectLanguage() === 'en' ? 'Local model ID (example)' : 'ID de modelo local (ejemplo)') !!} }
+    ],
     minimax: [
         { value: 'MiniMax-Text-01', label: 'MiniMax Text 01' },
         { value: 'abab6.5s-chat', label: 'Abab 6.5s Chat' },
@@ -270,14 +275,20 @@ const providerHelp = {
     claude: { placeholder: 'sk-ant-...', help: 'Tu clave de API de Anthropic. La puedes obtener en <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a>.', required: true },
     gemini: { placeholder: 'AIza...', help: 'Tu clave de API de Google AI. La puedes obtener en <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com</a>.', required: true },
     ollama: { placeholder: '(opcional)', help: 'Ollama no requiere API Key por defecto. Solo necesaria si has configurado autenticación en tu servidor.', required: false },
+    openai_compatible: { placeholder: '', help: {!! json_encode(detectLanguage() === 'en' ? 'Optional. Leave empty or use none if the server does not require authentication. Otherwise enter the server’s API key.' : 'Opcional. Déjala vacía o usa none si el servidor no requiere autenticación. Si la requiere, introduce su clave API.', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}, required: false },
     minimax: { placeholder: 'eyJ...', help: 'Tu clave de API de MiniMax. La puedes obtener en <a href="https://www.minimaxi.com" target="_blank">minimaxi.com</a>.', required: true }
 };
 
-const savedModel = @json($currentModel);
+const savedModel = {!! json_encode($currentModel, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+const savedType = {!! json_encode($currentType, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+let previousProviderType = savedType;
+const hasSavedKey = {!! json_encode(!empty($tenantProvider['has_api_key'])) !!};
+const savedKeyPlaceholder = {!! json_encode('Guardada ' . ($tenantProvider['api_key_mask'] ?? '') . ' (déjalo vacío para conservarla)', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 
 function updateProviderUI() {
     const type = document.getElementById('provider_type').value;
     const modelSelect = document.getElementById('model');
+    const modelOptions = document.getElementById('ai-model-suggestions');
     const endpointRow = document.getElementById('endpoint_row');
     const apiKeyInput = document.getElementById('api_key');
     const apiKeyHelp = document.getElementById('api_key_help');
@@ -285,24 +296,39 @@ function updateProviderUI() {
 
     // Update models
     const models = providerModels[type] || [];
-    modelSelect.innerHTML = '';
+    modelOptions.innerHTML = '';
     models.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m.value;
         opt.textContent = m.label;
-        if (m.value === savedModel) opt.selected = true;
-        modelSelect.appendChild(opt);
+        modelOptions.appendChild(opt);
     });
 
-    // Show/hide endpoint for Ollama
-    endpointRow.style.display = (type === 'ollama') ? 'flex' : 'none';
+    if (type !== previousProviderType) {
+        modelSelect.value = type === savedType ? savedModel : (type === 'openai_compatible' ? '' : (models[0]?.value || ''));
+    }
+    previousProviderType = type;
+    const compatible = type === 'openai_compatible';
+    const showEndpoint = compatible || type === 'ollama';
+    endpointRow.style.display = showEndpoint ? 'flex' : 'none';
+    document.getElementById('endpoint').required = compatible;
+    modelSelect.required = compatible;
+    modelSelect.placeholder = compatible ? 'local-model' : '';
+    document.getElementById('model_help').textContent = compatible
+        ? {!! json_encode(detectLanguage() === 'en' ? 'Required: the exact model ID served by your endpoint. Suggestions are examples; you can enter any model ID.' : 'Obligatorio: el identificador exacto del modelo servido por tu endpoint. Las sugerencias son ejemplos; puedes escribir cualquier ID de modelo.') !!}
+        : {!! json_encode(detectLanguage() === 'en' ? 'Select a suggestion or enter your model ID.' : 'Selecciona una sugerencia o escribe el ID de tu modelo.') !!};
+    document.getElementById('endpoint_help').textContent = compatible
+        ? {!! json_encode(detectLanguage() === 'en' ? 'Required public http/https URL, e.g. https://openrouter.ai/api/v1. Accepts the base URL, /v1 or /v1/chat/completions. Local and private networks are not allowed.' : 'URL http/https pública obligatoria, por ejemplo https://openrouter.ai/api/v1. Acepta la URL base, /v1 o /v1/chat/completions. No se permiten redes locales ni privadas.') !!}
+        : {!! json_encode(detectLanguage() === 'en' ? 'Public Ollama server URL. Localhost and private networks are not allowed from a tenant.' : 'URL de un servidor Ollama público. Un tenant no puede acceder a localhost ni a redes privadas.') !!};
 
     // Update API key help
     const info = providerHelp[type] || providerHelp.openai;
-    apiKeyInput.placeholder = info.placeholder;
+    // Con clave guardada para este mismo proveedor, el campo vacío la conserva (no es obligatorio)
+    const keepsSavedKey = hasSavedKey && type === savedType;
+    apiKeyInput.placeholder = keepsSavedKey ? savedKeyPlaceholder : info.placeholder;
     apiKeyHelp.innerHTML = info.help;
-    apiKeyReq.style.display = info.required ? 'inline' : 'none';
-    apiKeyInput.required = info.required;
+    apiKeyReq.style.display = (info.required && !keepsSavedKey) ? 'inline' : 'none';
+    apiKeyInput.required = info.required && !keepsSavedKey;
 }
 
 // Initialize on page load

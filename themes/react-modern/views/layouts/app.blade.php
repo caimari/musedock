@@ -50,7 +50,7 @@
     @if($ogDescription)
     <meta property="og:description" content="{{ $ogDescription }}">
     @endif
-    <meta property="og:url" content="{{ url($_SERVER['REQUEST_URI']) }}">
+    <meta property="og:url" content="{{ $canonicalUrl ?: seo_self_url() }}">
     @if($siteName)
     <meta property="og:site_name" content="{{ $siteName }}">
     @endif
@@ -80,7 +80,7 @@
     @if($canonicalUrl)
     <link rel="canonical" href="{{ $canonicalUrl }}">
     @else
-    <link rel="canonical" href="{{ url($_SERVER['REQUEST_URI']) }}">
+    <link rel="canonical" href="{{ seo_self_url() }}">
     @endif
     <link rel="alternate" type="application/rss+xml" title="{{ setting('site_name', 'MuseDock') }} RSS Feed" href="{{ url('/feed') }}">
     @if($robotsDirective)

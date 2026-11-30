@@ -80,9 +80,18 @@
 
 @section('content')
 @php
+  $__nlL = in_array($nl_lang ?? 'es', ['es', 'en', 'de', 'ca'], true) ? $nl_lang : 'es';
+  $__t = [
+    'es' => ['unsub_yes' => 'Sí, darme de baja', 'unsub_no' => 'No, seguir suscrito', 'confirm' => 'Sí, confirmar mi email', 'home' => 'Volver al inicio', 'again' => 'Volver a suscribirme', 'prefs' => 'Elegir medios'],
+    'en' => ['unsub_yes' => 'Yes, unsubscribe me', 'unsub_no' => 'No, keep me subscribed', 'confirm' => 'Yes, confirm my email', 'home' => 'Back to home', 'again' => 'Subscribe again', 'prefs' => 'Choose outlets'],
+    'de' => ['unsub_yes' => 'Ja, abmelden', 'unsub_no' => 'Nein, angemeldet bleiben', 'confirm' => 'Ja, meine E-Mail bestätigen', 'home' => 'Zur Startseite', 'again' => 'Erneut anmelden', 'prefs' => 'Medien wählen'],
+    'ca' => ['unsub_yes' => 'Sí, donar-me de baixa', 'unsub_no' => 'No, continuar subscrit', 'confirm' => 'Sí, confirmar el meu email', 'home' => 'Tornar a l\'inici', 'again' => 'Tornar a subscriure\'m', 'prefs' => 'Triar mitjans'],
+  ][$__nlL];
+@endphp
+@php
   $state = $nl_state ?? 'error';
-  $iconClass = $state === 'confirmed' ? 'ok' : ($state === 'unsubscribed' ? 'bye' : 'error');
-  $iconFa    = $state === 'confirmed' ? 'fa-check' : ($state === 'unsubscribed' ? 'fa-envelope-o' : 'fa-exclamation');
+  $iconClass = in_array($state, ['confirmed', 'confirm_subscribe'], true) ? 'ok' : ($state === 'unsubscribed' ? 'bye' : 'error');
+  $iconFa    = $state === 'confirmed' ? 'fa-check' : ($state === 'confirm_subscribe' ? 'fa-envelope' : ($state === 'unsubscribed' ? 'fa-envelope-o' : 'fa-exclamation'));
 @endphp
 <div class="nl-status-area">
   <div class="nl-status-card">
@@ -93,14 +102,25 @@
     {{-- Paso de confirmación: la baja solo se hace al pulsar el botón --}}
     <form method="POST" action="{{ $nl_action ?? '' }}" class="nl-status-actions">
       {!! csrf_field() !!}
-      <button type="submit" class="nl-btn nl-btn-primary" style="background:#c0392b;cursor:pointer;">{{ ($nl_lang ?? 'es') === 'en' ? 'Yes, unsubscribe me' : 'Sí, darme de baja' }}</button>
-      <a href="{{ url('/') }}" class="nl-btn nl-btn-ghost">{{ ($nl_lang ?? 'es') === 'en' ? 'No, keep me subscribed' : 'No, seguir suscrito' }}</a>
+      <input type="hidden" name="lang" value="{{ $__nlL }}">
+      <button type="submit" class="nl-btn nl-btn-primary" style="background:#c0392b;cursor:pointer;">{{ $__t['unsub_yes'] }}</button>
+      <a href="{{ url('/') }}" class="nl-btn nl-btn-ghost">{{ $__t['unsub_no'] }}</a>
+    </form>
+    @elseif($state === 'confirm_subscribe')
+    {{-- Paso de confirmación del alta: solo se confirma al pulsar (los antivirus del correo abren los enlaces solos) --}}
+    <form method="POST" action="{{ $nl_action ?? '' }}" class="nl-status-actions">
+      {!! csrf_field() !!}
+      <input type="hidden" name="lang" value="{{ $__nlL }}">
+      <button type="submit" class="nl-btn nl-btn-primary" style="background:#1e8449;cursor:pointer;">{{ $__t['confirm'] }}</button>
     </form>
     @else
     <div class="nl-status-actions">
-      <a href="{{ url('/') }}" class="nl-btn nl-btn-primary">{{ ($nl_lang ?? 'es') === 'en' ? 'Back to home' : 'Volver al inicio' }}</a>
+      @if(!empty($nl_prefs_url))
+      <a href="{{ $nl_prefs_url }}" class="nl-btn nl-btn-primary" style="background:#1e8449;">{{ $nl_prefs_label ?? $__t['prefs'] }}</a>
+      @endif
+      <a href="{{ url('/') }}" class="nl-btn nl-btn-primary">{{ $__t['home'] }}</a>
       @if(($nl_showResubscribe ?? false))
-      <a href="{{ url('/') }}#newsletter" class="nl-btn nl-btn-ghost">{{ ($nl_lang ?? 'es') === 'en' ? 'Subscribe again' : 'Volver a suscribirme' }}</a>
+      <a href="{{ url('/') }}#newsletter" class="nl-btn nl-btn-ghost">{{ $__t['again'] }}</a>
       @endif
     </div>
     @endif

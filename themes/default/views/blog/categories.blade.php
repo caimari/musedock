@@ -11,23 +11,21 @@
 
 @section('content')
 
-<div class="container py-5">
-    {{-- Cabecera --}}
-    <div class="mb-4 pb-3 border-bottom">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-2" style="background: transparent; padding-left: 0;">
-                <li class="breadcrumb-item"><a href="/" style="color: #333;">{{ __('common.home') }}</a></li>
-                @if(blog_prefix() !== '')
-                <li class="breadcrumb-item"><a href="{{ blog_url() }}" style="color: #333;">{{ blog_section_title() }}</a></li>
-                @endif
-                <li class="breadcrumb-item active" aria-current="page" style="color: #666;">{{ __('blog.categories') }}</li>
-            </ol>
-        </nav>
-    </div>
-
+@php
+$editorialBreadcrumb=[
+            'breadcrumbEnglish'=>detectLanguage()==='en',
+            'breadcrumbTitle'=>null,
+            'breadcrumbSectionLabel'=>__('blog.categories'),
+            'breadcrumbSectionUrl'=>blog_url('', 'category'),
+            'breadcrumbParents'=>blog_prefix() !== '' ? [['url'=>blog_url(), 'label'=>blog_section_title()]] : []
+        ];
+@endphp
+<div class="container md-editorial-section py-5">
+@include('partials.editorial-breadcrumb-slot', ['breadcrumbSlot'=>'top','breadcrumbData'=>$editorialBreadcrumb])
     @if(!empty($categories) && count($categories) > 0)
         @php $__usedImages = []; @endphp
-        <div class="row">
+        @include('partials.taxonomy-sort')
+        <div class="row pt-3" data-tx-sort-list>
         @foreach($categories as $category)
         @php
             $__catImg = null;
@@ -39,7 +37,7 @@
                     $__tid = tenant_id();
                     $__baseSql = "SELECT bp.featured_image FROM blog_posts bp
                         INNER JOIN blog_post_categories pc ON bp.id = pc.post_id
-                        WHERE pc.category_id = ? AND bp.status = 'published'
+                        WHERE pc.category_id = ? AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                         " . ($__tid ? " AND bp.tenant_id = {$__tid}" : " AND bp.tenant_id IS NULL") . "
                         AND bp.featured_image IS NOT NULL AND bp.featured_image != ''";
 
@@ -66,7 +64,7 @@
                 $__catImg = asset($__catImg);
             }
         @endphp
-        <div class="col-lg-4 col-md-6 mb-4">
+        <div class="col-lg-4 col-md-6 mb-4" data-name="{{ $category->name }}" data-count="{{ (int) ($category->post_count ?? 0) }}">
             <a href="{{ blog_url($category->slug, 'category') }}" class="cat-card-link">
                 <div class="cat-card">
                     <div class="cat-card-img" @if($__catImg) style="background-image:url('{{ $__catImg }}')" @endif>
@@ -98,6 +96,7 @@
             <a href="{{ blog_url() }}" class="btn btn-outline-secondary mt-2">{{ __('blog.view_all') }}</a>
         </div>
     @endif
+@include('partials.editorial-breadcrumb-slot', ['breadcrumbSlot'=>'bottom','breadcrumbData'=>$editorialBreadcrumb])
 </div>
 
 <style>

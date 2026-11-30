@@ -77,7 +77,8 @@ class TextWidget extends WidgetBase
     {
         // Extraer configuración
         $title = $config['title'] ?? '';
-        $content = $config['content'] ?? '';
+        // Also sanitize older stored configurations before expanding trusted shortcodes.
+        $content = \Screenart\Musedock\SafeHtml::clean($config['content'] ?? '');
         $applyFilters = $config['apply_filters'] ?? false;
 
         // Si no hay contenido, devolver comentario HTML vacío
@@ -118,27 +119,7 @@ class TextWidget extends WidgetBase
         
         // Permitir HTML en el contenido pero eliminar scripts potencialmente peligrosos
         if (isset($config['content'])) {
-            $content = trim($config['content']);
-            
-            // Opcionalmente podríamos usar una librería como HTMLPurifier para una sanitización más segura
-            // Por ahora, simplemente eliminamos scripts y eventos on* potencialmente peligrosos
-            $dangerous = ['<script', 'javascript:', 'onerror=', 'onload=', 'onclick=', 'onmouseover='];
-            $isSafe = true;
-            
-            foreach ($dangerous as $check) {
-                if (stripos($content, $check) !== false) {
-                    $isSafe = false;
-                    break;
-                }
-            }
-            
-            // Si hay contenido peligroso, advertir y eliminar los scripts
-            if (!$isSafe) {
-                error_log("Contenido potencialmente inseguro detectado en widget Text: " . substr($content, 0, 100) . "...");
-                $content = strip_tags($content, '<p><br><a><strong><em><ul><ol><li><h1><h2><h3><h4><h5><h6><img><blockquote><table><tr><td><th><span><div><hr>');
-            }
-            
-            $sanitized['content'] = $content;
+            $sanitized['content'] = \Screenart\Musedock\SafeHtml::clean(trim($config['content']));
         } else {
             $sanitized['content'] = '';
         }

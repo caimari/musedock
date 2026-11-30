@@ -6,6 +6,7 @@ use Screenart\Musedock\View;
 use Shop\Models\Product;
 use Shop\Models\Order;
 use Screenart\Musedock\Services\SlugService;
+use Screenart\Musedock\Security\SettingSecret;
 
 /**
  * Tenant admin controller for managing shop (products, orders, settings)
@@ -170,14 +171,20 @@ class ShopAdminController
 
     // ========== SETTINGS ==========
 
+    /**
+     * Auditoría 2026-11-30: los ajustes de la tienda (claves de Stripe) exigen permiso de ajustes.
+     * Los secretos nunca vuelven al navegador: la vista solo recibe una máscara.
+     */
     public function settings()
     {
+        $this->requireSettingsPermission();
+
         echo View::renderModule('musedock-shop', 'tenant.shop.admin.settings', [
             'title' => __('shop.settings_page.title'),
             'shopSettings' => [
-                'stripe_secret_key' => tenant_setting('shop_stripe_secret_key', ''),
+                'stripe_secret_key_mask' => SettingSecret::mask((string) tenant_setting('shop_stripe_secret_key', ''), 'shop-stripe'),
                 'stripe_publishable_key' => tenant_setting('shop_stripe_publishable_key', ''),
-                'stripe_webhook_secret' => tenant_setting('shop_stripe_webhook_secret', ''),
+                'stripe_webhook_secret_mask' => SettingSecret::mask((string) tenant_setting('shop_stripe_webhook_secret', ''), 'shop-stripe'),
                 'default_currency' => tenant_setting('shop_default_currency', 'eur'),
                 'default_tax_rate' => tenant_setting('shop_default_tax_rate', '21'),
                 'order_email' => tenant_setting('shop_order_email', ''),
@@ -187,22 +194,47 @@ class ShopAdminController
 
     public function saveSettings()
     {
+        $this->requireSettingsPermission();
+
+        // Secretos: vacío = se conserva el guardado; «borrar» lo elimina; si llega uno nuevo se guarda cifrado
+        foreach (shop_secret_setting_keys() as $field) {
+            if (!empty($_POST['clear_' . $field])) {
+                set_tenant_setting("shop_{$field}", '');
+                continue;
+            }
+            $value = trim((string) ($_POST[$field] ?? ''));
+            if ($value !== '') {
+                set_tenant_setting("shop_{$field}", SettingSecret::encrypt($value, 'shop-stripe'));
+            }
+        }
+
         $fields = [
-            'stripe_secret_key',
             'stripe_publishable_key',
-            'stripe_webhook_secret',
             'default_currency',
             'default_tax_rate',
             'order_email',
         ];
 
         foreach ($fields as $field) {
-            $value = $_POST[$field] ?? '';
+            $value = is_scalar($_POST[$field] ?? null) ? trim((string) $_POST[$field]) : '';
             set_tenant_setting("shop_{$field}", $value);
         }
 
         flash('success', __('shop.settings_page.saved'));
         header('Location: ' . admin_url('shop/settings'));
         exit;
+    }
+
+    /** Ajustes de la tienda: solo quien puede editar los ajustes del sitio */
+    private function requireSettingsPermission(): void
+    {
+        if (isset($_SESSION['super_admin'])) {
+            return;
+        }
+        if (!function_exists('userCan') || !userCan('settings.edit')) {
+            flash('error', function_exists('__') ? __('messages.no_permission') : 'No tienes permiso.');
+            header('Location: ' . admin_url('dashboard'));
+            exit;
+        }
     }
 }

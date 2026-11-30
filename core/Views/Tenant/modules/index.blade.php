@@ -344,7 +344,7 @@ document.addEventListener('DOMContentLoaded', function() {
         Swal.fire({
             icon: 'success',
             title: '{{ __("success") ?? "Éxito" }}',
-            text: {!! json_encode($successMessage) !!},
+            text: {!! json_encode($successMessage, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonText: '{{ __("accept") ?? "Aceptar" }}',
             timer: 3000,
             timerProgressBar: true
@@ -361,7 +361,7 @@ document.addEventListener('DOMContentLoaded', function() {
         Swal.fire({
             icon: 'error',
             title: 'Error',
-            text: {!! json_encode($errorMessage) !!},
+            text: {!! json_encode($errorMessage, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonText: '{{ __("accept") ?? "Aceptar" }}'
         });
     }

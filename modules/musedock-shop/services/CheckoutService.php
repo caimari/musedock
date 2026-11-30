@@ -25,7 +25,7 @@ class CheckoutService
     public static function addToCart(int $productId, int $quantity = 1, array $metadata = []): array
     {
         $product = Product::find($productId);
-        if (!$product || !$product->is_active) {
+        if (!$product || !$product->is_active || !self::productBelongsToCurrentSite($product)) {
             return ['success' => false, 'message' => 'Product not found or inactive'];
         }
 
@@ -57,6 +57,19 @@ class CheckoutService
 
         $_SESSION['shop_cart'] = $cart;
         return ['success' => true, 'cart' => $cart];
+    }
+
+    /**
+     * El producto es del sitio actual (auditoría 2026-11-30): en un tenant, solo sus productos;
+     * en el dominio principal, solo los globales (tenant_id NULL/0). Antes se podía añadir al
+     * carrito un producto de otro tenant por su id.
+     */
+    public static function productBelongsToCurrentSite(Product $product): bool
+    {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        $productTenant = (int) ($product->tenant_id ?? 0);
+
+        return $tenantId === null ? $productTenant === 0 : $productTenant === (int) $tenantId;
     }
 
     public static function updateCartItem(int $productId, int $quantity): array

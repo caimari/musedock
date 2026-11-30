@@ -782,7 +782,7 @@ body:has(.header-layout-tema1) main {
   gap: 16px;
   min-height: 44px;
 }
-.header-logo-above-nav .main-navigation ul {
+.header-logo-above-nav .main-navigation > ul {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -792,7 +792,7 @@ body:has(.header-layout-tema1) main {
   list-style: none;
   flex-wrap: wrap;
 }
-.header-logo-above-nav .main-navigation ul li a {
+.header-logo-above-nav .main-navigation > ul > li > a {
   padding: 10px 14px;
   font-size: 14px;
   text-transform: uppercase;
@@ -803,7 +803,7 @@ body:has(.header-layout-tema1) main {
   display: block;
   white-space: nowrap;
 }
-.header-logo-above-nav .main-navigation ul li a:hover {
+.header-logo-above-nav .main-navigation > ul > li > a:hover {
   color: var(--header-link-hover-color, #007bff);
 }
 .header-logo-above-nav .header-actions {
@@ -1261,4 +1261,38 @@ body.has-sticky-header {
 .page-body > .swiper:first-child,
 .page-body > link:first-child + .swiper {
     margin-top: 8px;
+}
+
+/* Dropdowns are independent from the horizontal root menu. */
+.header-logo-above-nav .main-navigation ul.submenu {display:none;flex-direction:column;gap:0;align-items:stretch;background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.1);}
+.header-logo-above-nav .main-navigation li:hover > ul.submenu,
+.header-logo-above-nav .main-navigation li:focus-within > ul.submenu {display:block;}
+.header-logo-above-nav .main-navigation ul.submenu a {padding:11px 15px;text-transform:none;font-size:13px;letter-spacing:0;color:var(--header-link-color,#172033);}
+.header-logo-above-nav .main-navigation ul.submenu a:hover {background:#f5f7f9;color:var(--header-link-hover-color,#334155);}
+@media(min-width:992px) and (max-width:1199px){.header-logo-above-nav .main-navigation > ul{gap:2px;}.header-logo-above-nav .main-navigation > ul > li > a{padding-left:8px;padding-right:8px;font-size:13px;}}
+
+/* Título de la cabecera de imagen cuando es el h1 de la página (mismo aspecto que el h2 de siempre) */
+.hero-cap h1,
+.slider-area .hero-cap h1 {
+  color: var(--hero-title-color, #ffffff) !important;
+  font-family: var(--hero-title-font, inherit) !important;
+  font-size: 50px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: capitalize;
+  margin-bottom: 15px;
+  text-shadow: 0 2px 4px rgba(0,0,0,.5);
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  max-width: 100%;
+  padding: 0 15px;
+}
+@media (max-width: 767px) {
+  .hero-cap h1,
+  .slider-area .hero-cap h1 { font-size: 28px !important; line-height: 1.2; }
+}
+@media (min-width: 768px) and (max-width: 991px) {
+  .hero-cap h1,
+  .slider-area .hero-cap h1 { font-size: 36px !important; line-height: 1.3; }
 }

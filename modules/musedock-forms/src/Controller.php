@@ -24,7 +24,7 @@ final class Controller
     }
     public function admin(): string {
         Forms::admin();$tid=Forms::tenant();$forms=Forms::query('SELECT f.*, (SELECT COUNT(*) FROM md_form_submissions s WHERE s.form_id=f.id AND s.tenant_id=f.tenant_id) AS total FROM md_forms f WHERE tenant_id=? ORDER BY id',[$tid])->fetchAll(PDO::FETCH_ASSOC);
-        $body='<p><a href="/'.Forms::e(admin_path()).'/dashboard">Panel</a> · <a href="/md-members/manage">Socios</a></p>';
+        $body='<p><a href="/'.Forms::e(admin_path()).'/dashboard">Panel</a> · <a href="/members/manage">Socios</a></p>';
         foreach($forms as $f)$body.='<section><h2>'.Forms::e($f['title']).'</h2><p>'.(int)$f['total'].' envíos · <a href="/md-forms/manage/'.$f['id'].'">Ver envíos y editar</a> · <a href="/md-forms/form/'.Forms::e($f['slug']).'">Abrir formulario</a></p><code>[musedock-form slug="'.Forms::e($f['slug']).'"]</code></section>';
         $body.='<h2>Crear formulario</h2>'.$this->editor();return Forms::page('MuseDock Forms',$body.'<script src="/assets/modules/musedock-forms/builder.js" defer></script>');
     }

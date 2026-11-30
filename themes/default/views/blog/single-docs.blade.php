@@ -35,7 +35,7 @@
         LEFT JOIN blog_categories pc2 ON pc2.id = c.parent_id
         LEFT JOIN slugs s ON s.reference_id = p.id AND s.module = 'blog' AND $__sf
         WHERE p.post_type = 'docs'
-        AND p.status = 'published'
+        AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
         AND $__tf
         ORDER BY pc2.\"order\" ASC, c.\"order\" ASC, p.title ASC
     ");

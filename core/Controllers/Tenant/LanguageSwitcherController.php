@@ -29,9 +29,8 @@ class LanguageSwitcherController
         TranslationService::setLocale($locale);
 
         // Redirigir de vuelta (evitar open redirect: solo paths internos)
-        if (!is_string($redirect) || !preg_match('#^/(?![/\\\\])#', (string) $redirect)) { // Auditoría 2026-10-05: también rechaza //otro-dominio
-            $redirect = admin_url('dashboard');
-        }
+        // Auditoría 2026-11-30: helper único (rechaza también "/%09/evil.com", barra invertida y host/esquema)
+        $redirect = safe_internal_path($redirect, admin_url('dashboard'));
         header('Location: ' . $redirect);
         exit;
     }

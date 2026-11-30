@@ -16,6 +16,9 @@
         }
     },
     "changelog": {
+        "pendiente (auditoría 2026-11-30)": [
+            "Seguridad: los avisos de éxito/error del panel (entradas, categorías, etiquetas, papelera, revisiones, traducciones) se escriben en el <script> con json_encode y banderas HEX, así un «</script>» en el mensaje ya no rompe la página."
+        ],
         "pendiente (2026-11-15)": [
             "«No indexar» (Ajustes → Lectura, blog_public=0) cierra también el rastreo: robots.txt pasa a «Disallow: /» sin sitemap, /sitemap.xml responde 404 y el feed lleva X-Robots-Tag noindex. Antes solo se ponía la etiqueta noindex en el HTML."
         ],

@@ -22,9 +22,10 @@ class AIImageService
      */
     public static function generate(int $providerId, string $prompt, array $options = [], array $metadata = []): array
     {
+        $tenantId = !empty($metadata['tenant_id']) ? (int) $metadata['tenant_id'] : null;
         // Get provider config
         $provider = self::getProvider($providerId);
-        if (!$provider) {
+        if (!$provider || !self::providerAvailableTo($provider, $tenantId)) {
             throw new \Exception("Proveedor de imagen no encontrado (ID: {$providerId})");
         }
         if (!$provider['active']) {
@@ -32,7 +33,6 @@ class AIImageService
         }
 
         // Check tenant limits
-        $tenantId = $metadata['tenant_id'] ?? null;
         if ($tenantId) {
             $quota = Usage::hasTenantExceededDailyLimit($tenantId);
             if ($quota['exceeded']) {
@@ -373,6 +373,15 @@ class AIImageService
         }
     }
 
+    private static function providerAvailableTo(array $provider, ?int $tenantId): bool
+    {
+        $owner = !empty($provider['tenant_id']) ? (int) $provider['tenant_id'] : null;
+        // Only a global provider may be shared. A tenant cannot mark its own
+        // endpoint system-wide and receive another tenant's credentials.
+        if ($owner !== null) return $tenantId !== null && $owner === $tenantId;
+        return $tenantId === null || !empty($provider['system_wide']);
+    }
+
     /**
      * Get default image provider
      */
@@ -383,10 +392,10 @@ class AIImageService
 
             // First check for tenant-specific default
             if ($tenantId) {
-                $stmt = $pdo->prepare("SELECT * FROM ai_image_providers WHERE active = 1 AND (tenant_id = ? OR system_wide = 1) ORDER BY tenant_id DESC, id ASC LIMIT 1");
+                $stmt = $pdo->prepare("SELECT * FROM ai_image_providers WHERE active = 1 AND (tenant_id = ? OR (tenant_id IS NULL AND system_wide = 1)) ORDER BY tenant_id DESC, id ASC LIMIT 1");
                 $stmt->execute([$tenantId]);
             } else {
-                $stmt = $pdo->prepare("SELECT * FROM ai_image_providers WHERE active = 1 AND (system_wide = 1 OR tenant_id IS NULL) ORDER BY id ASC LIMIT 1");
+                $stmt = $pdo->prepare("SELECT * FROM ai_image_providers WHERE active = 1 AND tenant_id IS NULL ORDER BY id ASC LIMIT 1");
                 $stmt->execute();
             }
 
@@ -406,10 +415,10 @@ class AIImageService
             $pdo = Database::connect();
 
             if ($tenantId) {
-                $stmt = $pdo->prepare("SELECT id, name, provider_type, model, active FROM ai_image_providers WHERE active = 1 AND (tenant_id = ? OR system_wide = 1) ORDER BY name ASC");
+                $stmt = $pdo->prepare("SELECT id, name, provider_type, model, active FROM ai_image_providers WHERE active = 1 AND (tenant_id = ? OR (tenant_id IS NULL AND system_wide = 1)) ORDER BY name ASC");
                 $stmt->execute([$tenantId]);
             } else {
-                $stmt = $pdo->prepare("SELECT id, name, provider_type, model, active FROM ai_image_providers WHERE active = 1 AND (system_wide = 1 OR tenant_id IS NULL) ORDER BY name ASC");
+                $stmt = $pdo->prepare("SELECT id, name, provider_type, model, active FROM ai_image_providers WHERE active = 1 AND tenant_id IS NULL ORDER BY name ASC");
                 $stmt->execute();
             }
 
@@ -424,15 +433,22 @@ class AIImageService
      */
     private static function resolveApiKey(array $provider, ?int $tenantId): ?string
     {
+        if (!self::providerAvailableTo($provider, $tenantId)) {
+            throw new \RuntimeException('Proveedor de imagen no disponible para este sitio.');
+        }
         // Check for tenant-specific key first
         if ($tenantId) {
             try {
                 $pdo = Database::connect();
-                $stmt = $pdo->prepare("SELECT api_key FROM ai_tenant_providers WHERE tenant_id = ? AND provider_type = ? AND active = 1 LIMIT 1");
+                $stmt = $pdo->prepare("SELECT api_key FROM ai_tenant_providers WHERE tenant_id = ? AND provider_type = ? AND active = true LIMIT 1");
                 $stmt->execute([$tenantId, $provider['provider_type']]);
                 $row = $stmt->fetch(\PDO::FETCH_ASSOC);
                 if ($row && !empty($row['api_key'])) {
-                    return $row['api_key'];
+                    // Auditoría 2026-11-30: la clave se guarda cifrada (las antiguas en claro se leen igual)
+                    $plain = \Screenart\Musedock\Services\AI\Models\TenantProvider::decodeKey((int) $tenantId, $row['api_key']);
+                    if ($plain !== '') {
+                        return $plain;
+                    }
                 }
             } catch (\Exception $e) {
                 // Fall through to system key
@@ -447,9 +463,20 @@ class AIImageService
      */
     private static function httpPost(string $url, array $data, array $headers = []): array
     {
+        $parts = parse_url($url);
+        $ip = \Screenart\Musedock\Security\UrlGuard::resolvePublicIp($url);
+        if ($ip === null || strtolower($parts['scheme'] ?? '') !== 'https') {
+            throw new \InvalidArgumentException('El proveedor de imagen requiere una URL HTTPS con dirección IP pública.');
+        }
+        $host = trim($parts['host'], '[]');
+        $port = $parts['port'] ?? 443;
         $networkStarted=microtime(true);
         $ch = curl_init($url);
         curl_setopt_array($ch, [
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_PROXY => '',
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_RESOLVE => [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($data),
             CURLOPT_HTTPHEADER => $headers,
@@ -457,6 +484,7 @@ class AIImageService
             CURLOPT_TIMEOUT => 120,
             CURLOPT_CONNECTTIMEOUT => 30,
             CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
         ]);
 
         $response = curl_exec($ch);
@@ -474,7 +502,7 @@ class AIImageService
             throw new \Exception("Respuesta inválida del proveedor de imagen (HTTP {$httpCode})");
         }
 
-        if ($httpCode >= 400) {
+        if ($httpCode < 200 || $httpCode >= 300) {
             $errorMsg = $decoded['error']['message'] ?? $decoded['message'] ?? $decoded['error'] ?? 'Error desconocido';
             throw new \Exception("Error del proveedor de imagen (HTTP {$httpCode}): {$errorMsg}");
         }

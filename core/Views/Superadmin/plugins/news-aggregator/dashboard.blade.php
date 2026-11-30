@@ -3,7 +3,7 @@
 @section('title', 'News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'dashboard', 'tenantId' => $tenantId ?? 0, 'tenants' => $tenants ?? []])
@@ -13,29 +13,37 @@
         @if($isGlobal ?? true)
             {{-- Vista global: listado de tenants --}}
             @php $en = detectLanguage() === 'en'; @endphp
-            <form method="POST" action="/musedock/news-aggregator/activate" class="card card-body mb-4">
+            <form method="POST" action="/musedock/news-aggregator/activate" class="card na-activation mb-4">
                 @csrf
                 <h5>{{ $en ? 'Activate for a publication' : 'Activar en un medio' }}</h5>
+                <div class="na-activation-fields">
+                <div>
                 <label for="activation-tenant">{{ $en ? 'Publication' : 'Medio' }}</label>
                 <select id="activation-tenant" name="tenant_id" class="form-select mb-2" required>
                     @foreach($activationTenants as $tenant)
                     <option value="{{ $tenant->id }}">{{ $tenant->domain }}</option>
                     @endforeach
                 </select>
+                </div>
+                <div>
                 <label for="activation-category">{{ $en ? 'Default category' : 'Categoría predeterminada' }}</label>
                 <select id="activation-category" name="category_id" class="form-select mb-2" required>
                     @foreach($categories as $category)
                     <option data-tenant="{{ $category->tenant_id }}" value="{{ $category->id }}">{{ $category->name }}</option>
                     @endforeach
                 </select>
+                </div>
+                <div>
                 <label for="activation-provider">{{ $en ? 'AI provider' : 'Proveedor IA' }}</label>
                 <select id="activation-provider" name="ai_provider_id" class="form-select mb-2" required>
                     @foreach($providers as $provider)
                     <option data-tenant="{{ $provider->tenant_id ?? '' }}" data-global="{{ $provider->system_wide }}" value="{{ $provider->id }}">{{ $provider->name }}</option>
                     @endforeach
                 </select>
-                <p class="text-muted">{{ $en ? 'New installations capture drafts. Rewriting, approval and publishing remain manual. Existing settings are preserved.' : 'Las instalaciones nuevas capturan borradores. Reescritura, aprobación y publicación quedan en manual. Se conservan los ajustes existentes.' }}</p>
+                </div>
                 <button class="btn btn-primary">{{ $en ? 'Activate' : 'Activar' }}</button>
+                </div>
+                <p class="text-muted">{{ $en ? 'New installations capture drafts. Rewriting, approval and publishing remain manual. Existing settings are preserved.' : 'Las instalaciones nuevas capturan borradores. Reescritura, aprobación y publicación quedan en manual. Se conservan los ajustes existentes.' }}</p>
             </form>
             <script>
             (() => {
@@ -99,6 +107,7 @@
                                         </td>
                                         <td><span class="badge bg-success">{{ $ts->published_count }}</span></td>
                                         <td>
+                                            <div class="na-table-actions">
                                             <a href="/musedock/news-aggregator?tenant={{ $ts->id }}" class="btn btn-sm btn-outline-primary">
                                                 <i class="bi bi-box-arrow-in-right"></i> Gestionar
                                             </a>
@@ -107,6 +116,7 @@
                                                 <input type="hidden" name="tenant_id" value="{{ $ts->id }}">
                                                 <button class="btn btn-sm btn-outline-danger">{{ $en ? 'Deactivate' : 'Desactivar' }}</button>
                                             </form>
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -158,8 +168,8 @@
                         <div class="card-body">
                             <div class="d-flex align-items-center">
                                 <div class="flex-shrink-0 me-3">
-                                    <div class="bg-primary bg-opacity-10 rounded-3 p-3">
-                                        <i class="bi bi-rss fs-4 text-primary"></i>
+                                    <div class="bg-primary rounded-3 p-3">
+                                        <i class="bi bi-rss fs-4 text-white"></i>
                                     </div>
                                 </div>
                                 <div>
@@ -175,8 +185,8 @@
                         <div class="card-body">
                             <div class="d-flex align-items-center">
                                 <div class="flex-shrink-0 me-3">
-                                    <div class="bg-success bg-opacity-10 rounded-3 p-3">
-                                        <i class="bi bi-newspaper fs-4 text-success"></i>
+                                    <div class="bg-success rounded-3 p-3">
+                                        <i class="bi bi-newspaper fs-4 text-white"></i>
                                     </div>
                                 </div>
                                 <div>
@@ -195,8 +205,8 @@
                         <div class="card-body">
                             <div class="d-flex align-items-center">
                                 <div class="flex-shrink-0 me-3">
-                                    <div class="bg-warning bg-opacity-10 rounded-3 p-3">
-                                        <i class="bi bi-hourglass-split fs-4 text-warning"></i>
+                                    <div class="bg-warning rounded-3 p-3">
+                                        <i class="bi bi-hourglass-split fs-4 text-white"></i>
                                     </div>
                                 </div>
                                 <div>
@@ -223,8 +233,8 @@
                         <div class="card-body">
                             <div class="d-flex align-items-center">
                                 <div class="flex-shrink-0 me-3">
-                                    <div class="rounded-3 p-3" style="background-color:#d0e8ff;">
-                                        <i class="bi bi-cpu fs-4 text-primary"></i>
+                                    <div class="bg-info rounded-3 p-3">
+                                        <i class="bi bi-cpu fs-4 text-white"></i>
                                     </div>
                                 </div>
                                 <div>

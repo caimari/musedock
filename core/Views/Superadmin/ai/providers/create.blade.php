@@ -24,7 +24,7 @@
                             <option value="gemini" {{ old('provider_type') == 'gemini' ? 'selected' : '' }}>Gemini (Google)</option>
                             <option value="ollama" {{ old('provider_type') == 'ollama' ? 'selected' : '' }}>Ollama (Local)</option>
                             <option value="minimax" {{ old('provider_type') == 'minimax' ? 'selected' : '' }}>MiniMax</option>
-                            <option value="other" {{ old('provider_type') == 'other' ? 'selected' : '' }}>Otro</option>
+                            <option value="openai_compatible" {{ old('provider_type') == 'openai_compatible' ? 'selected' : '' }}>{{ detectLanguage() === 'en' ? 'OpenAI-compatible (LM Studio, OpenRouter, Groq, vLLM…)' : 'Compatible con OpenAI (LM Studio, OpenRouter, Groq, vLLM…)' }}</option>
                         </select>
                     </div>
                 </div>
@@ -86,6 +86,10 @@
                 <div class="mt-4">
                     <button type="submit" class="btn btn-primary">Guardar Proveedor</button>
                     <a href="/musedock/ai/providers" class="btn btn-secondary">Cancelar</a>
+                </div>
+                <div id="ai-private-endpoint-warning" class="alert alert-warning small mt-3" hidden>
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    {{ detectLanguage() === 'en' ? 'Superadmin endpoints can access local and private networks, including LM Studio or Ollama on your LAN. Only configure trusted servers.' : 'Los endpoints del superadmin pueden acceder a redes locales y privadas, incluidos LM Studio u Ollama en tu LAN. Configura solo servidores de confianza.' }}
                 </div>
             </form>
         </div>
@@ -173,5 +177,6 @@ document.addEventListener('DOMContentLoaded', function() {
     updateSuggestions();
 });
 </script>
+@include('ai.providers._compatible_fields')
 @endpush
 @endsection

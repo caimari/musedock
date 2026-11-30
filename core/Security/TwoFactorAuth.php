@@ -151,6 +151,7 @@ class TwoFactorAuth
 
         // Normalizar código
         $code = strtoupper(str_replace('-', '', $code));
+        if (!preg_match('/^[0-9]{8}$/D', $code)) return false;
 
         // Obtener códigos de recuperación
         $stmt = $db->prepare("SELECT two_factor_recovery_codes FROM {$table} WHERE id = ?");
@@ -175,8 +176,9 @@ class TwoFactorAuth
                 $storedCodes = array_values($storedCodes);
 
                 // Actualizar en BD
-                $stmt = $db->prepare("UPDATE {$table} SET two_factor_recovery_codes = ? WHERE id = ?");
-                $stmt->execute([json_encode($storedCodes), $userId]);
+                $stmt = $db->prepare("UPDATE {$table} SET two_factor_recovery_codes = ? WHERE id = ? AND two_factor_recovery_codes = ?");
+                $stmt->execute([json_encode($storedCodes), $userId, $result['two_factor_recovery_codes']]);
+                if ($stmt->rowCount() !== 1) return false;
 
                 Logger::log("2FA recovery code used for {$userType} ID: {$userId}", 'INFO');
 
@@ -201,6 +203,11 @@ class TwoFactorAuth
         }, $recoveryCodes);
 
         try {
+            // Revoke earlier remember tokens before changing factors. A failed
+            // revocation aborts the change rather than leaving an old bypass valid.
+            $tokenTable = ['super_admin' => 'super_admin_session_tokens', 'admin' => 'admin_session_tokens', 'user' => 'user_session_tokens'][$userType];
+            $ownerColumn = $userType . '_id';
+            $db->prepare('DELETE FROM ' . $tokenTable . ' WHERE ' . $ownerColumn . '=?')->execute([$userId]);
             $stmt = $db->prepare("
                 UPDATE {$table} SET
                     two_factor_enabled = 1,
@@ -237,6 +244,11 @@ class TwoFactorAuth
         $table = self::getTableForUserType($userType);
 
         try {
+            // Revoke earlier remember tokens before changing factors. A failed
+            // revocation aborts the change rather than leaving an old bypass valid.
+            $tokenTable = ['super_admin' => 'super_admin_session_tokens', 'admin' => 'admin_session_tokens', 'user' => 'user_session_tokens'][$userType];
+            $ownerColumn = $userType . '_id';
+            $db->prepare('DELETE FROM ' . $tokenTable . ' WHERE ' . $ownerColumn . '=?')->execute([$userId]);
             $stmt = $db->prepare("
                 UPDATE {$table} SET
                     two_factor_enabled = 0,
@@ -322,7 +334,8 @@ class TwoFactorAuth
             'user' => 'users'
         ];
 
-        return $tables[$userType] ?? 'users';
+        if (!isset($tables[$userType])) throw new \InvalidArgumentException('Invalid second-factor identity type');
+        return $tables[$userType];
     }
 
     /**

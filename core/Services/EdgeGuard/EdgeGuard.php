@@ -30,7 +30,7 @@ class EdgeGuard
     public const MODES = ['off', 'simulate', 'auto'];
     private const PROBE_STALE = 300;      // s sin informes para dar una sonda por muda
     private const FAIL_WINDOW = 600;      // s: ventana para buscar fallos seguidos
-    private const FAILS_TO_BLOCK = 2;     // informes seguidos fallando para dar una IP por bloqueada
+    private const FAILS_TO_BLOCK = 5;     // informes seguidos fallando para dar una IP por bloqueada (con 2, una línea inestable quitaba y ponía proxys sin parar)
     private const ORIGIN_FRESH = 420;     // s: antigüedad máxima de la prueba directa al origen
     private const INVENTORY_EVERY = 1800; // s entre lecturas de Cloudflare
     private const INVENTORY_MIN_GAP = 60; // s mínimos entre dos lecturas, aunque haya nombres nuevos
@@ -809,10 +809,10 @@ class EdgeGuard
     // ------------------------------------------------------------------ estado
 
     /** Caminos de sonda vivos (control OK reciente). @return array<string, array{probe:string, path:string, public_ip:?string, last:string}> */
-    public function livePaths(): array
+    public function livePaths(int $secs = self::PROBE_STALE): array
     {
         $stmt = $this->pdo->prepare("SELECT probe, path, MAX(created_at) AS last FROM edge_guard_observations WHERE target = 'control' AND ok = 1 AND created_at >= ? GROUP BY probe, path ORDER BY probe, path");
-        $stmt->execute([self::now(-self::PROBE_STALE)]);
+        $stmt->execute([self::now(-$secs)]);
         $ipStmt = $this->pdo->prepare("SELECT public_ip FROM edge_guard_observations WHERE probe = ? AND path = ? AND target = 'control' ORDER BY id DESC LIMIT 1");
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -876,39 +876,60 @@ class EdgeGuard
             }
         }
         $restoreSecs = $this->restoreMinutes() * 60;
+        // Una línea que ha informado dentro del plazo de estabilidad sigue contando aunque ahora calle
+        $seenPaths = $this->livePaths($restoreSecs);
         $out = [];
         foreach (array_keys($ips) as $ip) {
             $recent = $this->observations('cf:' . $ip, self::now(-self::FAIL_WINDOW));
             $long = $this->observations('cf:' . $ip, self::now(-$restoreSecs));
-            $paths = [];
-            $blocked = false;
-            $allClear = (bool) $live;
-            foreach ($live as $key => $_) {
-                $obs = $recent[$key] ?? [];
-                $paths[$key] = $obs ? (int) $obs[0]['ok'] === 1 : null;
-                $lastN = array_slice($obs, 0, self::FAILS_TO_BLOCK);
-                if (count($lastN) >= self::FAILS_TO_BLOCK && !array_filter($lastN, fn ($o) => (int) $o['ok'] === 1)) {
-                    $blocked = true;
-                }
-                $window = $long[$key] ?? [];
-                $oldest = $window ? end($window)['created_at'] : null;
-                $covered = $oldest !== null && strtotime($oldest . ' UTC') <= time() - $restoreSecs + 180;
-                if (!$window || array_filter($window, fn ($o) => (int) $o['ok'] === 0) || !$covered) {
-                    $allClear = false;
-                }
-            }
-            $hadFail = false;
-            foreach ($long as $obsList) {
-                if (array_filter($obsList, fn ($o) => (int) $o['ok'] === 0)) {
-                    $hadFail = true;
-                }
-            }
-            $state = !$live ? 'unknown' : ($blocked ? 'blocked' : ($allClear ? 'clear' : 'recovering'));
-            $out[$ip] = ['state' => $state, 'paths' => $paths, 'had_fail' => $hadFail];
+            $out[$ip] = self::classifyIp(array_keys($live), array_keys($seenPaths), $recent, $long, time(), $restoreSecs);
         }
         ksort($out);
 
         return $out;
+    }
+
+    /**
+     * Estado de una IP a partir de sus mediciones. Pura.
+     *  - blocked: en un camino vivo, las últimas FAILS_TO_BLOCK mediciones son fallos.
+     *  - clear (permite volver a poner el proxy): TODOS los caminos vistos en el plazo de estabilidad están vivos ahora
+     *    y llevan el plazo entero sin un fallo. Si uno calló hace poco no se sabe cómo está: no se da por limpia
+     *    (antes se le olvidaba a los 5 min, con sus fallos, y se reponía el proxy mirando solo los demás).
+     *    Un camino que lleva callado más que el plazo deja de contar.
+     * @param string[] $live caminos vivos ahora
+     * @param string[] $seen caminos vivos en algún momento del plazo de estabilidad
+     * @param array<string, array<int, array{ok:mixed, created_at:string}>> $recent mediciones de la ventana de fallo, por camino, la más nueva primero
+     * @param array<string, array<int, array{ok:mixed, created_at:string}>> $long mediciones del plazo de estabilidad, igual
+     * @return array{state:string, paths:array<string, ?bool>, had_fail:bool}
+     */
+    public static function classifyIp(array $live, array $seen, array $recent, array $long, int $now, int $restoreSecs): array
+    {
+        $paths = [];
+        $blocked = false;
+        $allClear = (bool) $live && !array_diff($seen, $live);
+        $hadFail = false;
+        foreach ($long as $obsList) {
+            if (array_filter($obsList, fn ($o) => (int) $o['ok'] === 0)) {
+                $hadFail = true;
+            }
+        }
+        foreach ($live as $key) {
+            $obs = $recent[$key] ?? [];
+            $paths[$key] = $obs ? (int) $obs[0]['ok'] === 1 : null;
+            $lastN = array_slice($obs, 0, self::FAILS_TO_BLOCK);
+            if (count($lastN) >= self::FAILS_TO_BLOCK && !array_filter($lastN, fn ($o) => (int) $o['ok'] === 1)) {
+                $blocked = true;
+            }
+            $window = $long[$key] ?? [];
+            $oldest = $window ? end($window)['created_at'] : null;
+            $covered = $oldest !== null && strtotime($oldest . ' UTC') <= $now - $restoreSecs + 180;
+            if (!$window || array_filter($window, fn ($o) => (int) $o['ok'] === 0) || !$covered) {
+                $allClear = false;
+            }
+        }
+        $state = !$live ? 'unknown' : ($blocked ? 'blocked' : ($allClear ? 'clear' : 'recovering'));
+
+        return ['state' => $state, 'paths' => $paths, 'had_fail' => $hadFail];
     }
 
     /** ¿Responde el origen directo (con certificado válido) según la sonda? null = aún sin prueba. */

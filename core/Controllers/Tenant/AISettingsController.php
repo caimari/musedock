@@ -3,6 +3,7 @@
 namespace Screenart\Musedock\Controllers\Tenant;
 
 use Screenart\Musedock\Database;
+use Screenart\Musedock\Services\AI\ProviderEndpoint;
 use Screenart\Musedock\View;
 use Screenart\Musedock\Security\SessionSecurity;
 use Screenart\Musedock\Traits\RequiresPermission;
@@ -29,8 +30,9 @@ class AISettingsController
             exit;
         }
 
-        // Obtener proveedor propio del tenant (si tiene)
-        $tenantProvider = TenantProvider::getForTenant($tenantId);
+        // Obtener proveedor propio del tenant (si tiene). Auditoría 2026-11-30: a la vista solo
+        // llega una máscara de la clave, nunca la clave (la página solo exige settings.view)
+        $tenantProvider = TenantProvider::getForTenantSafe($tenantId);
 
         // Obtener cuota del sistema para este tenant
         $quota = Usage::hasTenantExceededDailyLimit($tenantId);
@@ -79,29 +81,36 @@ class AISettingsController
         $providerType = $_POST['provider_type'] ?? 'openai';
         $apiKey = trim($_POST['api_key'] ?? '');
 
-        // Ollama no requiere API key obligatoria
-        if (empty($apiKey) && $providerType !== 'ollama') {
-            $_SESSION['flash_error'] = 'La API Key no puede estar vacía.';
-            header('Location: /' . admin_path() . '/ai/settings');
-            exit;
-        }
-        if (empty($apiKey) && $providerType === 'ollama') {
-            $apiKey = 'none';
-        }
-
-        // Auditoría 2026-10-05: el endpoint de un tenant debe ser https y público (no la red interna ni la API de Caddy)
         $endpoint = trim($_POST['endpoint'] ?? '');
-        if ($endpoint !== '' && (!preg_match('#^https://#i', $endpoint) || \Screenart\Musedock\Security\UrlGuard::resolvePublicIp($endpoint) === null)) {
-            $_SESSION['flash_error'] = 'El endpoint debe ser una URL https pública.';
+        $model = trim($_POST['model'] ?? '');
+        try {
+            if (!in_array($providerType, ['openai', 'openai_compatible', 'claude', 'gemini', 'ollama', 'minimax'], true)) throw new \InvalidArgumentException(detectLanguage() === 'en' ? 'Invalid provider type.' : 'Tipo de proveedor no válido.');
+            if ($providerType === 'openai_compatible') {
+                $endpoint = ProviderEndpoint::chatCompletions($endpoint);
+                $model = ProviderEndpoint::requireModel($model);
+            }
+            if ($endpoint !== '') $endpoint = ProviderEndpoint::validate($endpoint);
+            // Campo vacío = conservar la clave guardada si el proveedor no cambia (la vista ya no la muestra)
+            if ($apiKey === '') {
+                $current = TenantProvider::getForTenant($tenantId);
+                $currentKey = (string) ($current['api_key'] ?? '');
+                if ($current && ($current['provider_type'] ?? '') === $providerType && $currentKey !== '' && $currentKey !== 'none') {
+                    $apiKey = $currentKey;
+                }
+            }
+            if ($apiKey === '' && !in_array($providerType, ['ollama', 'openai_compatible'], true)) throw new \InvalidArgumentException(detectLanguage() === 'en' ? 'An API key is required.' : 'La API Key no puede estar vacía.');
+            if ($apiKey === '') $apiKey = 'none';
+        } catch (\InvalidArgumentException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
             header('Location: /' . admin_path() . '/ai/settings');
             exit;
         }
 
         try {
             TenantProvider::save($tenantId, [
-                'provider_type' => $_POST['provider_type'] ?? 'openai',
+                'provider_type' => $providerType,
                 'api_key' => $apiKey,
-                'model' => $_POST['model'] ?? 'gpt-4',
+                'model' => $model !== '' ? $model : 'gpt-4',
                 'max_tokens' => (int) ($_POST['max_tokens'] ?? 1500),
                 'temperature' => (float) ($_POST['temperature'] ?? 0.7),
                 'endpoint' => $endpoint,

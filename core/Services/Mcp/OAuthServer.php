@@ -880,9 +880,10 @@ class OAuthServer
             return true; // conexiones antiguas sin propietario registrado
         }
         $table = $userId > 0 ? 'admins' : 'users';
-        $stmt = Database::connect()->prepare("SELECT 1 FROM {$table} WHERE id = ? AND tenant_id = ? LIMIT 1");
+        $stmt = Database::connect()->prepare("SELECT * FROM {$table} WHERE id = ? AND tenant_id = ? LIMIT 1");
         $stmt->execute([abs($userId), $tenantId]);
-        return (bool) $stmt->fetchColumn();
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        return $row && ($userId < 0 || \Screenart\Musedock\Services\Panel\PanelAccounts::active($row));
     }
 
     /**
@@ -959,7 +960,11 @@ class OAuthServer
     public static function resourceMatches(string $resource): bool
     {
         $parts = parse_url(rtrim($resource, '/'));
-        if (($parts['scheme'] ?? '') !== 'https' || ($parts['path'] ?? '') !== '/mcp' || isset($parts['query'])) {
+        if ($parts === false || preg_match('/[\\\\\s\x00-\x1f\x7f]/', $resource)
+            || ($parts['scheme'] ?? '') !== 'https' || ($parts['path'] ?? '') !== '/mcp'
+            || isset($parts['query']) || isset($parts['fragment'])
+            || isset($parts['user']) || isset($parts['pass'])
+            || (isset($parts['port']) && $parts['port'] !== 443)) {
             return false;
         }
 

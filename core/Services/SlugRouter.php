@@ -141,7 +141,7 @@ class SlugRouter
         // Slug de una traducción pedido sin su prefijo de idioma (p. ej. /guide-en en la URL limpia): 301 a la URL de ese idioma
         if (!$entry) {
             try {
-                $trSql = "SELECT s.prefix, s.locale FROM slugs s
+                $trSql = "SELECT s.prefix, s.locale, s.reference_id FROM slugs s
                           JOIN blog_post_translations t ON t.post_id = s.reference_id AND t.locale = s.locale
                           WHERE s.module = 'blog' AND s.slug = :slug AND s.locale IS NOT NULL AND s.locale <> ''";
                 $trParams = [':slug' => $slug];
@@ -152,6 +152,26 @@ class SlugRouter
                     }
                 }
                 $trEntry = \Screenart\Musedock\Database::query($trSql . ' LIMIT 1', $trParams)->fetch(\PDO::FETCH_OBJ);
+                // 2026-11-30: en un sitio con el idioma fijado (force_lang) no hay versión /en/: LanguageUrl
+                // quita el prefijo y aquí se volvía a poner → bucle de 301 (culturapost). Se lleva al
+                // artículo en su URL pública (slug base); si no la tiene, se sigue y acaba en 404.
+                $forcedLang = function_exists('site_setting') ? (string) site_setting('force_lang', '') : '';
+                if ($trEntry && preg_match('/^[a-z]{2}$/', $forcedLang)) {
+                    $baseSql = "SELECT prefix, slug FROM slugs WHERE module = 'blog' AND reference_id = :rid AND (locale IS NULL OR locale = '' OR locale = :forced)";
+                    $baseParams = [':rid' => $trEntry->reference_id, ':forced' => $forcedLang];
+                    if ($multiTenant) {
+                        $baseSql .= $tenantId !== null ? ' AND tenant_id = :tid' : ' AND tenant_id IS NULL';
+                        if ($tenantId !== null) {
+                            $baseParams[':tid'] = $tenantId;
+                        }
+                    }
+                    $baseEntry = \Screenart\Musedock\Database::query($baseSql . ' LIMIT 1', $baseParams)->fetch(\PDO::FETCH_OBJ);
+                    if ($baseEntry && $baseEntry->slug !== $slug) {
+                        header('Location: ' . (($baseEntry->prefix ?? '') !== '' ? '/' . trim((string) $baseEntry->prefix, '/') : '') . '/' . $baseEntry->slug, true, 301);
+                        exit;
+                    }
+                    $trEntry = null;
+                }
                 if ($trEntry && $trEntry->locale !== $currentLang && class_exists(\Screenart\Musedock\Services\LanguageUrl::class)) {
                     $isDefault = function_exists('site_default_language') && $trEntry->locale === site_default_language();
                     $target = ($isDefault ? '' : '/' . $trEntry->locale)
@@ -537,13 +557,8 @@ HTML;
             header('Content-Type: text/html; charset=UTF-8');
         }
         try {
-            $blade = new \Screenart\Musedock\BladeExtended(
-                __DIR__ . '/../Views/errors',
-                __DIR__ . '/../../storage/cache/errors',
-                \Screenart\Musedock\BladeExtended::MODE_AUTO
-            );
-            echo $blade->run('404');
-        } catch (\Exception $e) {
+            echo \Screenart\Musedock\View::renderTheme('404');
+        } catch (\Throwable $e) {
             echo self::getGeneric404Html();
         }
         exit;

@@ -52,6 +52,9 @@
             @endphp
             @if($__hasSocials)
             <div class="header-banner-social">
+                @if(themeOption('header.banner_search_enabled', false))
+                    @include('partials._header-search', ['headerSearchEnabled'=>true])
+                @endif
                 @if(site_setting('social_facebook', ''))
                     <a href="{{ site_setting('social_facebook') }}" target="_blank"><i class="fab fa-facebook-f"></i></a>
                 @endif
@@ -94,7 +97,9 @@
                         <a href="{{ $ctaUrl }}" class="header-btn">{{ $ctaText }}</a>
                     @endif
 
-                    @include('partials._header-search')
+                    @if(!themeOption('header.banner_search_enabled', false))
+                        @include('partials._header-search')
+                    @endif
 
                     @if($langSelectorEnabled && $showLangSelector)
                         <div class="lang-select">

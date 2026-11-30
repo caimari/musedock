@@ -138,6 +138,8 @@ class TenantCreationService
             // 3. Crear permisos y roles por defecto
             $adminRoleId = $this->createDefaultPermissionsAndRoles($tenantId);
 
+            (new \Screenart\Musedock\Services\Panel\EditorialRoles($this->pdo))->seed($tenantId);
+
             // 4. Asignar rol admin al creador
             if ($this->getSetting('assign_admin_role_to_creator', true)) {
                 $this->assignRoleToUser($adminId, $adminRoleId, $tenantId);
@@ -156,6 +158,9 @@ class TenantCreationService
 
             // 8. Crear ajustes de lectura por defecto (sin prefijo de página)
             $this->createDefaultReadingSettings($tenantId);
+
+            // 9. Opciones de tema por defecto: cabecera y pie alineados con el contenido (boxed)
+            $this->createDefaultThemeOptions($tenantId);
 
             // Optional additional non-root account; legacy tenant creation is unchanged.
             $editorId = $editorData === null ? null : (new RestrictedEditorProvisioner($this->pdo))->create($tenantId, $editorData);
@@ -303,20 +308,10 @@ class TenantCreationService
         $permissions = $this->getSetting('default_permissions', []);
         $roles = $this->getSetting('default_roles', []);
 
-        // Crear permisos
+        // Definitions are shared; only the role and its assignments belong to this tenant.
         $permissionIds = [];
-        $stmtPerm = $this->pdo->prepare(
-            "INSERT INTO permissions (name, slug, tenant_id, created_at) VALUES (:name, :slug, :tenant_id, NOW())"
-        );
-
-        foreach ($permissions as $permSlug) {
-            $permName = ucwords(str_replace('_', ' ', $permSlug));
-            $stmtPerm->execute([
-                'name' => $permName,
-                'slug' => $permSlug,
-                'tenant_id' => $tenantId
-            ]);
-            $permissionIds[$permSlug] = (int) $this->pdo->lastInsertId();
+        foreach ($permissions as $slug) if (\Screenart\Musedock\Services\Panel\PermissionCatalog::scope($slug)==='tenant') {
+            $permissionIds[$slug]=\Screenart\Musedock\Services\Panel\PermissionCatalog::ensure($this->pdo,$slug);
         }
 
         // Crear roles
@@ -566,7 +561,7 @@ class TenantCreationService
             $stmt = $pdo->query("
                 SELECT slug, name
                 FROM permissions
-                WHERE tenant_id IS NULL
+                WHERE tenant_id IS NULL AND scope='tenant'
                 ORDER BY slug
             ");
 
@@ -586,8 +581,7 @@ class TenantCreationService
     /**
      * Regenerar permisos para un tenant
      *
-     * Elimina los permisos y role_permissions actuales del rol Admin
-     * y los recrea según la configuración de tenant_default_settings.
+     * Completa las referencias globales del rol Admin sin borrar definiciones ni asignaciones.
      * NO afecta a los usuarios ni a sus contraseñas.
      *
      * @param int $tenantId ID del tenant
@@ -609,44 +603,12 @@ class TenantCreationService
 
             $adminRoleId = $adminRole['id'];
 
-            // 2. Eliminar role_permissions existentes para el rol Admin
-            $stmt = $this->pdo->prepare("DELETE FROM role_permissions WHERE role_id = :role_id AND tenant_id = :tenant_id");
-            $stmt->execute(['role_id' => $adminRoleId, 'tenant_id' => $tenantId]);
-
-            // 3. Eliminar permisos existentes del tenant
-            $stmt = $this->pdo->prepare("DELETE FROM permissions WHERE tenant_id = :tenant_id");
-            $stmt->execute(['tenant_id' => $tenantId]);
-
-            // 4. Obtener permisos por defecto de la configuración
-            $permissions = $this->getSetting('default_permissions', []);
-
-            // 5. Crear nuevos permisos
-            $permissionIds = [];
-            $stmtPerm = $this->pdo->prepare(
-                "INSERT INTO permissions (name, slug, tenant_id, created_at) VALUES (:name, :slug, :tenant_id, NOW())"
-            );
-
-            foreach ($permissions as $permSlug) {
-                $permName = ucwords(str_replace('_', ' ', $permSlug));
-                $stmtPerm->execute([
-                    'name' => $permName,
-                    'slug' => $permSlug,
-                    'tenant_id' => $tenantId
-                ]);
-                $permissionIds[] = (int) $this->pdo->lastInsertId();
-            }
-
-            // 6. Asignar permisos al rol Admin
-            $stmtRolePerm = $this->pdo->prepare(
-                "INSERT INTO role_permissions (role_id, permission_id, tenant_id, created_at) VALUES (:role_id, :permission_id, :tenant_id, NOW())"
-            );
-
-            foreach ($permissionIds as $permId) {
-                $stmtRolePerm->execute([
-                    'role_id' => $adminRoleId,
-                    'permission_id' => $permId,
-                    'tenant_id' => $tenantId
-                ]);
+            // Administrator access is implicit. Never delete catalog definitions used by other roles.
+            $permissionIds=[];
+            foreach($this->getSetting('default_permissions',[]) as $slug) if(\Screenart\Musedock\Services\Panel\PermissionCatalog::scope($slug)==='tenant') {
+                $pid=\Screenart\Musedock\Services\Panel\PermissionCatalog::ensure($this->pdo,$slug);$permissionIds[]=$pid;
+                $q=$this->pdo->prepare('SELECT 1 FROM role_permissions WHERE role_id=? AND permission_id=?');$q->execute([$adminRoleId,$pid]);
+                if(!$q->fetchColumn())$this->pdo->prepare('INSERT INTO role_permissions(role_id,permission_id,tenant_id,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)')->execute([$adminRoleId,$pid,$tenantId]);
             }
 
             $this->pdo->commit();
@@ -872,6 +834,32 @@ class TenantCreationService
             }
             $stmt->execute(['tenant_id' => $tenantId, 'key' => $key, 'value' => $value]);
         }
+    }
+
+    /**
+     * Opciones de tema por defecto para un tenant nuevo con el tema «default»:
+     * cabecera y pie en modo boxed (alineados con el ancho del contenido).
+     * No toca tenants que ya tengan opciones guardadas.
+     */
+    private function createDefaultThemeOptions(int $tenantId): void
+    {
+        $stmt = $this->pdo->prepare("SELECT theme FROM tenants WHERE id = ?");
+        $stmt->execute([$tenantId]);
+        $theme = (string) ($stmt->fetchColumn() ?: 'default');
+        if ($theme !== 'default') {
+            return;
+        }
+        $exists = $this->pdo->prepare("SELECT 1 FROM theme_options WHERE tenant_id = ? AND theme_slug = ?");
+        $exists->execute([$tenantId, $theme]);
+        if ($exists->fetchColumn()) {
+            return;
+        }
+        $value = json_encode([
+            'header' => ['header_content_width' => 'boxed'],
+            'footer' => ['footer_content_width' => 'boxed'],
+        ]);
+        $this->pdo->prepare("INSERT INTO theme_options (tenant_id, theme_slug, value, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())")
+            ->execute([$tenantId, $theme, $value]);
     }
 
     /**

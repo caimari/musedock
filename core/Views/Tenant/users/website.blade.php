@@ -1,0 +1,4 @@
+@extends('layouts.app')
+@section('content')
+<div class="container-fluid py-3"><div class="d-flex align-items-center gap-3 mb-4"><span class="d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#eaf1fd,#dce8fb);color:#2f6fd1;font-size:1.55rem;box-shadow:inset 0 0 0 1px #d3e1f7"><i class="bi bi-person-badge"></i></span><h1 class="h3 mb-0">{{ __('panel.users.website') }}</h1></div><p class="text-muted">{{ __('panel.users.website_help') }}</p><a class="btn btn-outline-primary mb-3" href="{{ admin_url('users') }}">{{ __('panel.users.title') }}</a><div class="card table-responsive"><table class="table mb-0"><thead><tr><th>{{ __('panel.field.name') }}</th><th>{{ __('panel.field.email') }}</th></tr></thead><tbody>@foreach($users as $user)<tr><td>{{ $user['name'] }}</td><td>{{ $user['email'] }}</td></tr>@endforeach</tbody></table></div></div>
+@endsection

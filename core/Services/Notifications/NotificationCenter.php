@@ -27,6 +27,11 @@ class NotificationCenter
 
     /** Tipos del núcleo; los módulos y plugins añaden los suyos con register(). */
     private static array $types = [
+        'blog_review' => [
+            'es' => 'Artículos pendientes de revisión', 'en' => 'Articles awaiting review', 'group' => 'Blog',
+            'desc_es' => 'Aviso interno y correo a administradores y editores del propio sitio cuando un artículo se envía a revisión.',
+            'desc_en' => 'Internal notification and email to the site administrators and editors when an article is submitted for review.',
+        ],
         'edge_guard' => [
             'es' => 'Bloqueos de Cloudflare', 'en' => 'Cloudflare blocks', 'group' => 'Dominios',
             'desc_es' => 'Proxy quitado o restaurado por bloqueos de IPs de Cloudflare, y principio y fin de cada bloqueo.',
@@ -246,6 +251,43 @@ class NotificationCenter
         } catch (\Throwable $e) {
         }
 
+        return $sent;
+    }
+
+    /** Explicit tenant recipients; never falls back to platform/global recipients. */
+    public static function sendTenant(string $type, int $tenant, array $recipients, array $messages, array $data = []): int
+    {
+        if (!self::typeSettings($type)['enabled']) {
+            return 0;
+        }
+        $sent = 0;
+        $db = self::db();
+        $q = $db->prepare('SELECT domain, admin_path FROM tenants WHERE id=?');
+        $q->execute([$tenant]);
+        $site = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$site) {
+            return 0;
+        }
+        $url = 'https://' . $site['domain'] . '/' . trim($site['admin_path'] ?: 'admin', '/') . '/blog/posts?status=pending';
+        foreach ($recipients as $recipient) {
+            // Recheck tenant and status independently of the caller's supplied list.
+            $q = $db->prepare("SELECT id,email FROM admins WHERE id=? AND tenant_id=? AND panel_status='active'");
+            $q->execute([(int)$recipient['id'], $tenant]);
+            $admin = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$admin) continue;
+            $locale = in_array($recipient['locale'] ?? '', ['es', 'en'], true) ? $recipient['locale'] : 'es';
+            $m = $messages[$locale] ?? $messages['es'];
+            \Screenart\Musedock\Services\NotificationService::send([
+                'user_id'=>(int)$admin['id'], 'user_type'=>'admin', 'type'=>$type,
+                'title'=>$m['subject'], 'message'=>$m['text'] ?? '', 'data'=>$data + ['url'=>$url,'tenant_id'=>$tenant], 'is_read'=>0,
+            ]);
+            $html = $m['html'] . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($m['subject'], ENT_QUOTES, 'UTF-8') . '</a></p>';
+            ob_start();
+            try { $ok = Mailer::send($admin['email'], $m['subject'], $html, ($m['text'] ?? '') . "\n" . $url, null, null, $tenant); }
+            catch (\Throwable $e) { $ok = false; }
+            finally { ob_end_clean(); }
+            $sent += $ok ? 1 : 0;
+        }
         return $sent;
     }
 

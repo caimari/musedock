@@ -6,6 +6,8 @@ use Screenart\Musedock\Middlewares\ApiKeyAuth;
 use Screenart\Musedock\Database;
 use Screenart\Musedock\Models\Tenant;
 use Blog\Models\BlogPost;
+use Screenart\Musedock\Security\Content\ApiPostAccess;
+use Screenart\Musedock\Services\Panel\PostReview;
 
 class PostController
 {
@@ -31,7 +33,9 @@ class PostController
         // Count
         $countSql = "SELECT COUNT(*) FROM blog_posts WHERE tenant_id = ? AND deleted_at IS NULL";
         $countParams = [$tenantId];
-        if ($status && in_array($status, ['draft', 'published', 'trash'])) {
+        $ownId = ApiPostAccess::ownId();
+        if ($ownId !== null) { $countSql .= " AND user_id=? AND user_type='admin'"; $countParams[] = $ownId; }
+        if ($status && in_array($status, ['draft', 'pending', 'published', 'trash'])) {
             $countSql .= " AND status = ?";
             $countParams[] = $status;
         }
@@ -44,7 +48,8 @@ class PostController
                 FROM blog_posts
                 WHERE tenant_id = ? AND deleted_at IS NULL";
         $params = [$tenantId];
-        if ($status && in_array($status, ['draft', 'published', 'trash'])) {
+        if ($ownId !== null) { $sql .= " AND user_id=? AND user_type='admin'"; $params[] = $ownId; }
+        if ($status && in_array($status, ['draft', 'pending', 'published', 'trash'])) {
             $sql .= " AND status = ?";
             $params[] = $status;
         }
@@ -90,6 +95,8 @@ class PostController
         if (!$key->canAccessTenant((int)($post['tenant_id'] ?? 0))) {
             ApiKeyAuth::respond(404, 'NOT_FOUND', 'Post not found.');
         }
+
+        ApiPostAccess::assertPost($post);
 
         // Load categories
         $catStmt = $pdo->prepare("
@@ -150,6 +157,8 @@ class PostController
             ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'tenant_id is required.');
         }
 
+        ApiPostAccess::terms($input,(int)$tenantId);
+
         // Validate required fields
         if (empty($input['title'])) {
             ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'title is required.');
@@ -166,7 +175,7 @@ class PostController
 
         // Status logic
         $status = $input['status'] ?? 'draft';
-        if (!in_array($status, ['draft', 'published', 'scheduled'])) {
+        if (!in_array($status, ['draft', 'pending', 'published', 'scheduled'])) {
             $status = 'draft';
         }
 
@@ -178,7 +187,7 @@ class PostController
             $publishedAt = date('Y-m-d H:i:s');
         }
         [$status, $publishNotice] = ContentPolicy::resolveStatus('posts', $status);
-        if ($status === 'draft') {
+        if (in_array($status,['draft','pending'],true) && !ContentPolicy::canPublish('posts')) {
             $publishedAt = null;
         }
 
@@ -188,7 +197,7 @@ class PostController
         // Build post data
         $postData = [
             'tenant_id'            => $tenantId,
-            'user_id'              => 0, // API-created
+            'user_id'              => (int)(ApiPostAccess::principal()['id'] ?? 0), // Typed panel principal, or legacy system key
             'user_type'            => 'admin',
             'title'                => ContentPolicy::plain($input['title']),
             'slug'                 => $slug,
@@ -209,6 +218,7 @@ class PostController
         ];
 
         $post = BlogPost::create($postData);
+        PostReview::afterSaved((int)$tenantId,(int)$post->id,null,$postData['status']);
 
         // Register slug
         try {
@@ -295,8 +305,11 @@ class PostController
             ApiKeyAuth::respond(404, 'NOT_FOUND', 'Post not found.');
         }
 
+        ApiPostAccess::assertPost($postRow);
         $post = new BlogPost($postRow);
         $tenantId = (int) $postRow['tenant_id'];
+
+        ApiPostAccess::terms($input,$tenantId);
 
         // Build update data (only provided fields)
         $updateData = [];
@@ -311,7 +324,7 @@ class PostController
 
         $publishNotice = null;
         if (isset($updateData['status'])) {
-            if (!in_array($updateData['status'], ['draft', 'published'])) {
+            if (!in_array($updateData['status'], ['draft', 'pending', 'published'])) {
                 $updateData['status'] = 'draft';
             }
             [$updateData['status'], $publishNotice] = ContentPolicy::resolveStatus('posts', $updateData['status']);
@@ -319,6 +332,8 @@ class PostController
                 $updateData['published_at'] = date('Y-m-d H:i:s');
             }
         }
+
+        if (!ContentPolicy::canPublish('posts')) $updateData['published_at'] = null;
 
         foreach (['title', 'excerpt', 'seo_title', 'seo_description'] as $plainField) {
             if (array_key_exists($plainField, $updateData)) {
@@ -346,6 +361,8 @@ class PostController
         if (!empty($updateData)) {
             $post->update($updateData);
         }
+
+        PostReview::afterSaved($tenantId,$id,$postRow['status'],$post->status);
 
         // Sync categories if provided
         if (isset($input['categories'])) {
@@ -389,7 +406,7 @@ class PostController
         ApiKeyAuth::requirePermission('posts.delete');
 
         $pdo = Database::connect();
-        $stmt = $pdo->prepare("SELECT id, tenant_id, title, slug FROM blog_posts WHERE id = ? AND deleted_at IS NULL LIMIT 1");
+        $stmt = $pdo->prepare("SELECT id, tenant_id, user_id, user_type, status, title, slug FROM blog_posts WHERE id = ? AND deleted_at IS NULL LIMIT 1");
         $stmt->execute([$id]);
         $post = $stmt->fetch(\PDO::FETCH_ASSOC);
 
@@ -403,8 +420,12 @@ class PostController
             ApiKeyAuth::respond(404, 'NOT_FOUND', 'Post not found.');
         }
 
+        ApiPostAccess::assertPost($post);
+        ContentPolicy::assertCanModifyLive('posts', $post['status']);
+
         // Soft delete
         $pdo->prepare("UPDATE blog_posts SET deleted_at = NOW(), status = 'trash' WHERE id = ?")->execute([$id]);
+        \Screenart\Musedock\Services\BlogPreview::statusChanged($id, 'trash');
 
         echo json_encode([
             'success' => true,
@@ -441,6 +462,8 @@ class PostController
             ApiKeyAuth::respond(404, 'NOT_FOUND', 'Source post not found.');
         }
 
+        if ($sourcePost['status'] === 'pending') ApiKeyAuth::respond(403,'REVIEW_REQUIRED','Pending articles cannot be cross-published.');
+        ApiPostAccess::assertPost($sourcePost);
         $key = ApiKeyAuth::key();
         if (!$key->canAccessTenant((int)($sourcePost['tenant_id'] ?? 0))) {
             ApiKeyAuth::respond(404, 'NOT_FOUND', 'Source post not found.');
@@ -575,6 +598,7 @@ class PostController
                 continue;
             }
 
+            ApiPostAccess::permission('categories.create');
             // Create new category
             $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
             if ($driver === 'mysql') {
@@ -632,6 +656,7 @@ class PostController
                 continue;
             }
 
+            ApiPostAccess::permission('tags.create');
             // Create new tag
             $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
             if ($driver === 'mysql') {

@@ -55,6 +55,15 @@ class BladeExtended extends BladeOne
      */
     public function getTemplateFile($templateName = ''): string
     {
+        // 🔒 Un nombre de plantilla nunca puede salir de las carpetas de vistas: BladeOne trata
+        // cualquier nombre con "/" como ruta literal, así que "../../.env" leería (y compilaría
+        // como PHP) ficheros arbitrarios. Se rechazan segmentos ".." y bytes nulos.
+        if (is_string($templateName) && $templateName !== ''
+            && (str_contains($templateName, "\0") || preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', $templateName))) {
+            $this->notFoundPath = '';
+            return '';
+        }
+
         // Si hay un path resolver personalizado, usarlo
         if ($this->pathResolver) {
             $resolved = call_user_func($this->pathResolver, $templateName);

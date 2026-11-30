@@ -11,22 +11,18 @@
 
 @section('content')
 
-<div class="container py-5">
-    {{-- Cabecera --}}
-    <div class="mb-4 pb-3 border-bottom">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-2" style="background: transparent; padding-left: 0;">
-                <li class="breadcrumb-item"><a href="/" style="color: #333;">{{ __('common.home') }}</a></li>
-                @if(blog_prefix() !== '')
-                <li class="breadcrumb-item"><a href="{{ blog_url() }}" style="color: #333;">{{ blog_section_title() }}</a></li>
-                @endif
-                <li class="breadcrumb-item active" aria-current="page" style="color: #666;">{{ __('blog.tags') }}</li>
-            </ol>
-        </nav>
-    </div>
-
+@php
+$editorialBreadcrumb=[
+    'breadcrumbEnglish'=>detectLanguage()==='en', 'breadcrumbTitle'=>null,
+    'breadcrumbSectionLabel'=>__('blog.tags'), 'breadcrumbSectionUrl'=>blog_url('', 'tag'),
+    'breadcrumbParents'=>blog_prefix() !== '' ? [['url'=>blog_url(), 'label'=>blog_section_title()]] : []
+];
+@endphp
+<div class="container md-editorial-section py-5">
+@include('partials.editorial-breadcrumb-slot', ['breadcrumbSlot'=>'top','breadcrumbData'=>$editorialBreadcrumb])
     @if(!empty($tags) && count($tags) > 0)
-        <div class="d-flex flex-wrap gap-2 py-4">
+        @include('partials.taxonomy-sort')
+        <div class="d-flex flex-wrap gap-2 py-4" data-tx-sort-list>
         @foreach($tags as $tag)
             @php
                 $__color = !empty($tag->color) ? trim($tag->color) : null;
@@ -41,7 +37,7 @@
                     $__chipStyle = 'background:#eaf0fb;color:#1a4fa0;border-color:rgba(154,184,232,0.8);';
                 }
             @endphp
-            <a href="{{ blog_url($tag->slug, 'tag') }}" class="tx-chip-tag-page" style="{{ $__chipStyle }}">
+            <a href="{{ blog_url($tag->slug, 'tag') }}" class="tx-chip-tag-page" style="{{ $__chipStyle }}" data-name="{{ $tag->name }}" data-count="{{ (int) ($tag->post_count ?? 0) }}">
                 {{ $tag->name }}
                 @if(($tag->post_count ?? 0) > 0)
                 <span class="tx-chip-count">{{ $tag->post_count }}</span>
@@ -87,6 +83,7 @@
             <a href="{{ blog_url() }}" class="btn btn-outline-primary mt-2">{{ __('blog.view_all') }}</a>
         </div>
     @endif
+@include('partials.editorial-breadcrumb-slot', ['breadcrumbSlot'=>'bottom','breadcrumbData'=>$editorialBreadcrumb])
 </div>
 
 @endsection

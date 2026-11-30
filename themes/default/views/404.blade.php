@@ -16,19 +16,15 @@
 @endsection
 
 @section('content')
-<section class="py-5">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-lg-8 text-center py-5">
-                <h1 class="display-1 fw-bold text-primary mb-3">404</h1>
-                <h2 class="mb-3">{{ $__t['h'] }}</h2>
-                <p class="text-muted mb-4">{{ $__t['p'] }}</p>
-                <div class="d-flex justify-content-center gap-3">
-                    <a href="{{ url('/') }}" class="btn btn-primary">{{ $__t['home'] }}</a>
-                    <a href="javascript:history.back()" class="btn btn-outline-secondary">{{ $__t['back'] }}</a>
-                </div>
-            </div>
-        </div>
-    </div>
+<style>
+.md-not-found{padding:56px 20px 64px}.md-not-found-card{max-width:650px;margin:auto;padding:38px;border:1px solid #e1e3e7;border-radius:14px;background:#fff;color:#26313e;box-shadow:0 12px 35px #17223808}.md-not-found-code{display:inline-block;padding:6px 12px;border-radius:6px;background:#f1f2f4;color:#626874;font-size:13px;font-weight:600;letter-spacing:.08em}.md-not-found-card h1{font-size:clamp(25px,4vw,34px)!important;line-height:1.2!important;color:#26313e!important;margin:20px 0 14px!important}.md-not-found-card p{font-size:16px;line-height:1.7;color:#626874}.md-not-found-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}.md-not-found-actions a{display:inline-flex;align-items:center;gap:12px;padding:11px 18px;border:1px solid #dadddf;border-radius:7px;font-size:14px;font-weight:600;text-decoration:none!important;color:#26313e!important;background:#f4f5f6}.md-not-found-actions a:hover{background:#e7eaed}.md-not-found-actions a:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:575px){.md-not-found{padding:30px 15px 40px}.md-not-found-card{padding:25px}}
+</style>
+<section class="md-not-found">
+ <div class="md-not-found-card">
+  <span class="md-not-found-code">404</span>
+  <h1>{{ $__t['h'] }}</h1>
+  <p>{{ $__t['p'] }}</p>
+  <div class="md-not-found-actions"><a href="{{ url('/') }}">{{ $__t['home'] }} <span aria-hidden="true">→</span></a></div>
+ </div>
 </section>
 @endsection

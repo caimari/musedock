@@ -22,7 +22,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: '{{ __element("element.error") }}',
-                    html: '{!! addslashes(session("error")) !!}',
+                    html: {!! json_encode((string) session("error"), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
                     toast: true,
                     position: 'top-end',
                     showConfirmButton: false,

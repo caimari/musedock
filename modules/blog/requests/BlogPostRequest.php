@@ -47,7 +47,7 @@ class BlogPostRequest
         }
 
         // Validar status
-        if (isset($data['status']) && !in_array($data['status'], ['draft', 'published'])) {
+        if (isset($data['status']) && !in_array($data['status'], ['draft', 'pending', 'published'])) {
             $errors[] = 'El estado debe ser "draft" o "published".';
         }
 

@@ -17,26 +17,11 @@ class PermissionMiddleware
         // Iniciar sesión (esto ya actualiza la actividad automáticamente)
         SessionSecurity::startSession();
         
-        // SUPERADMIN → acceso completo
-        if (isset($_SESSION['super_admin']) && ($_SESSION['super_admin']['role'] ?? '') === 'superadmin') {
-            return true;
-        }
-        
-        // Detectar tipo y datos de sesión
-        $userId = null;
-        $tenantId = null;
-        $userType = null;
-        
-        if (isset($_SESSION['admin'])) {
-            $userId = (int)$_SESSION['admin']['id'];
-            $tenantId = $_SESSION['admin']['tenant_id'] ?? null;
-            $userType = 'admin';
-        } elseif (isset($_SESSION['user'])) {
-            $userId = (int)$_SESSION['user']['id'];
-            $tenantId = $_SESSION['user']['tenant_id'] ?? null;
-            $userType = 'user';
-        }
-        
+        $actor = SessionSecurity::getAuthenticatedUser();
+        $userId = $actor['id'] ?? null;
+        $tenantId = $actor['tenant_id'] ?? null;
+        $userType = $actor['type'] ?? null;
+
         // Verificar que tenemos una sesión válida
         if (!$userId || !$userType) {
             flash('error', 'Sesión no válida.');
@@ -50,7 +35,7 @@ class PermissionMiddleware
 
         // Validación del permiso dinámico con tipo
         if (!PermissionManager::userHasPermissionWithType($userId, $userType, $this->permission, $tenantId)) {
-            flash('error', 'No tienes permiso para acceder a esta sección.');
+            \Screenart\Musedock\Security\Content\Access::deny();
             // Redirigir a dashboard dinámico según contexto (tenant o superadmin)
             // Usar $GLOBALS['tenant'] en lugar de $tenantId (sesión) para determinar el contexto
             $musedockBase = '/' . trim((string) \Screenart\Musedock\Env::get('ADMIN_PATH_MUSEDOCK', 'musedock'), '/');

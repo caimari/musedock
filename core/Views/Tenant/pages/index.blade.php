@@ -75,6 +75,8 @@
 @endphp
 
 @section('content')
+@if(!empty($homepageIssue))<div class="container-fluid pt-3"><div class="alert alert-danger mb-0" role="alert"><strong>Tu portada no se está viendo.</strong> {{ $homepageIssue }} Arréglalo editando la página (o restaurándola de la papelera) y márcala como inicio; deja vacía la fecha de publicación para publicarla ya.</div></div>@endif
+@if(userCan('blog.view'))<div class="container-fluid pt-3"><a class="btn btn-sm btn-outline-secondary" href="{{ admin_url('collections') }}">Colecciones editoriales</a></div>@endif
 <div class="app-content">
   <div class="container-fluid">
 
@@ -167,9 +169,21 @@
                     {{ __('pages.publish_date') }} {!! $sortIcon('published_at') !!}
                   </a>
                 </th>
+                <th class="text-nowrap" title="Visitantes únicos · cargas de página (personas, sin robots)">{{ __('blog.views') }} {!! \Screenart\Musedock\Helpers\VisitsHelp::button() !!}</th>
               </tr>
             </thead>
             <tbody>
+            @php
+              // Visitas de cada página (analítica propia, sin robots), igual que en la lista del superadmin:
+              // la URL real puede llevar o no el prefijo de páginas, y la portada es «/»
+              $pvPrefix = function_exists('page_prefix') ? page_prefix() : 'p';
+              $pvPaths = fn ($pg) => (isset($homepageId) && $pg->id === $homepageId) ? ['/'] : array_values(array_unique(array_filter(['/' . $pg->slug, $pvPrefix !== '' ? '/' . $pvPrefix . '/' . $pg->slug : null, '/p/' . $pg->slug])));
+              $pvGroups = [];
+              foreach ((is_array($pages) ? $pages : iterator_to_array($pages)) as $pg) {
+                $pvGroups['p' . $pg->id] = ['tenant_id' => $pg->tenant_id ? (int) $pg->tenant_id : null, 'paths' => $pvPaths($pg)];
+              }
+              $pvStats = \Screenart\Musedock\Services\PageViewStats::stats($pvGroups);
+            @endphp
             {{-- Bucle para mostrar las páginas --}}
             @foreach ($pages as $Page)
               @php
@@ -237,6 +251,11 @@
                 <td><small class="text-muted">{{ $templateLabel }}</small></td>
                 <td data-date="{{ $Page->published_at ? $Page->published_at->format('Y-m-d H:i:s') : ($Page->created_at ? $Page->created_at->format('Y-m-d H:i:s') : '') }}">
                   {{ $Page->published_at ? $Page->published_at->format($dateTimeFormat) : ($Page->created_at ? $Page->created_at->format($dateTimeFormat) : '—') }}
+                </td>
+                @php $pvS = $pvStats['p' . $Page->id] ?? ['unique' => 0, 'loads' => 0]; @endphp
+                <td data-views="{{ $pvS['unique'] }}" class="text-nowrap">
+                  <span class="badge bg-light text-dark" title="Visitantes únicos"><i class="bi bi-person"></i> {{ number_format($pvS['unique']) }}</span>
+                  <span class="badge bg-light text-muted" title="Cargas de página (incluye recargas)"><i class="bi bi-arrow-repeat"></i> {{ number_format($pvS['loads']) }}</span>
                 </td>
               </tr>
             @endforeach

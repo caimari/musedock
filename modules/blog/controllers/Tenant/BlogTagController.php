@@ -184,9 +184,14 @@ class BlogTagController
         }
 
         // Crear la etiqueta
+        $pdo = Database::connect();
+        $pdo->beginTransaction();
         try {
             $tag = BlogTag::create($data);
+            if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('tags', (int)$tag->id, $tenantId, $_POST['translations']);
+            $pdo->commit();
         } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ($this->isUniqueViolation($e)) {
                 $this->flashDuplicateSlug();
                 header("Location: /" . admin_path() . "/blog/tags/create");
@@ -324,6 +329,7 @@ class BlogTagController
 
             // Actualizar datos principales
             $tag->update($data);
+            if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('tags', (int)$tag->id, $tag->tenant_id ? (int)$tag->tenant_id : null, $_POST['translations']);
 
             $pdo->commit();
 

@@ -24,6 +24,36 @@ class TenantPluginManager
     }
 
     /**
+     * Slug seguro de plugin: solo minúsculas, dígitos y guiones. Nunca contiene "/" ni "..",
+     * así que no puede salir del directorio de plugins.
+     */
+    public static function isValidSlug(string $slug): bool
+    {
+        return (bool) preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/D', $slug);
+    }
+
+    /**
+     * La subida de plugins por ZIP desde el panel del tenant ejecuta código PHP arbitrario en el
+     * servidor compartido, así que está desactivada salvo que se active expresamente en .env
+     * (TENANT_PLUGIN_UPLOAD_ENABLED=true). Los plugins ya instalados siguen funcionando.
+     */
+    public static function uploadsEnabled(): bool
+    {
+        return filter_var(Env::get('TENANT_PLUGIN_UPLOAD_ENABLED', false), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** ¿Existe un plugin compartido con ese slug? Un tenant no puede suplantarlo con el suyo. */
+    public static function isSharedSlug(string $slug): bool
+    {
+        foreach (self::getAllSharedPluginsPaths() as $directory) {
+            if (is_dir($directory . '/' . $slug)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Sincronizar plugins del tenant desde disco a base de datos
      *
      * @param int $tenantId ID del tenant
@@ -96,7 +126,7 @@ class TenantPluginManager
                         'description' => $metadata['description'] ?? '',
                         'version' => $metadata['version'] ?? '1.0.0',
                         'author' => $metadata['author'] ?? 'Unknown',
-                        'active' => (int)($metadata['active'] ?? 0), // Desactivado por defecto
+                        'active' => 0, // Siempre desactivado: el manifiesto no decide su propia activación
                         'settings' => json_encode($metadata['settings'] ?? []),
                         'permissions' => json_encode($metadata['permissions'] ?? [])
                     ]);
@@ -177,7 +207,25 @@ class TenantPluginManager
             'parse_ini_file', 'show_source'
         ];
 
-        $phpFiles = glob($pluginPath . '/**/*.php');
+        // Recorrido recursivo real (glob('/**/') solo baja un nivel y omitía los de la raíz).
+        // Es una comprobación orientativa: la protección real es que la subida esté desactivada.
+        $phpFiles = [];
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($pluginPath, \FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($iterator as $entry) {
+            if ($entry->isLink()) {
+                $errors[] = "Enlace simbólico no permitido: " . $entry->getFilename();
+                continue;
+            }
+            $ext = strtolower($entry->getExtension());
+            if ($entry->getFilename() === '.htaccess' || $entry->getFilename() === '.user.ini') {
+                $errors[] = "Archivo no permitido: " . $entry->getFilename();
+            }
+            if (in_array($ext, ['php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8', 'phps', 'inc'], true)) {
+                $phpFiles[] = $entry->getPathname();
+            }
+        }
         foreach ($phpFiles as $file) {
             $content = file_get_contents($file);
 
@@ -220,6 +268,11 @@ class TenantPluginManager
     {
         $pluginsDir = self::getPluginsPath($tenantId);
 
+        if (!self::uploadsEnabled()) {
+            Logger::warning("TenantPluginManager: subida de plugin rechazada para tenant {$tenantId} (TENANT_PLUGIN_UPLOAD_ENABLED desactivado)");
+            return ['success' => false, 'error' => 'La instalación de plugins desde ZIP está desactivada en este servidor. Contacta con el administrador.'];
+        }
+
         try {
             // Extraer ZIP a directorio temporal
             $tempDir = sys_get_temp_dir() . '/musedock_plugin_' . uniqid();
@@ -241,15 +294,30 @@ class TenantPluginManager
 
             // Leer metadata
             $metadata = json_decode(file_get_contents($tempDir . '/plugin.json'), true);
-            $slug = $metadata['slug'] ?? basename($tempDir);
+            $slug = is_string($metadata['slug'] ?? null) ? $metadata['slug'] : '';
+            if (!self::isValidSlug($slug)) {
+                throw new \Exception("Slug de plugin inválido: usa solo minúsculas, números y guiones.");
+            }
+            if (self::isSharedSlug($slug)) {
+                throw new \Exception("Ya existe un plugin del sistema con ese slug.");
+            }
 
-            // Mover a directorio final
-            $finalDir = $pluginsDir . '/' . $slug;
-            if (is_dir($finalDir)) {
+            // Mover a directorio final, comprobando que queda dentro del directorio de plugins
+            if (!is_dir($pluginsDir)) {
+                mkdir($pluginsDir, 0755, true);
+            }
+            $baseReal = realpath($pluginsDir);
+            if ($baseReal === false) {
+                throw new \Exception("No se pudo preparar el directorio de plugins.");
+            }
+            $finalDir = $baseReal . '/' . $slug;
+            if (file_exists($finalDir) || is_link($finalDir)) {
                 throw new \Exception("El plugin ya existe. Desinstálalo primero.");
             }
 
-            rename($tempDir, $finalDir);
+            if (!rename($tempDir, $finalDir)) {
+                throw new \Exception("No se pudo mover el plugin a su directorio.");
+            }
 
             // Sincronizar con base de datos
             self::syncTenantPlugins($tenantId);
@@ -279,6 +347,10 @@ class TenantPluginManager
      */
     public static function uninstall(int $tenantId, string $slug): bool
     {
+        if (!self::isValidSlug($slug)) {
+            Logger::warning("TenantPluginManager: slug inválido al desinstalar en tenant {$tenantId}");
+            return false;
+        }
         $db = Database::connect();
         $pluginPath = self::getPluginsPath($tenantId) . '/' . $slug;
 
@@ -406,6 +478,9 @@ class TenantPluginManager
      */
     public static function resolvePluginPath(int $tenantId, string $slug): ?string
     {
+        if (!self::isValidSlug($slug)) {
+            return null;
+        }
         // 1. Buscar en tenant-specific (prioridad)
         $tenantPath = self::getPluginsPath($tenantId) . '/' . $slug;
         if (is_dir($tenantPath)) {

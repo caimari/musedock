@@ -1,0 +1,55 @@
+/* Default frontend actions: compact, neutral, and configurable per tenant. */
+.btn.btn-primary,
+.btn:not([class*="btn-"]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 10px 18px;
+    border: 1px solid var(--md-button-border, #d1d5db);
+    border-radius: 6px;
+    background: var(--md-button-bg, #f1f3f5);
+    color: var(--md-button-text, #111111) !important;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: none;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+.btn.btn-primary:visited,
+.btn:not([class*="btn-"]):visited { color: var(--md-button-text, #111111) !important; }
+.btn.btn-primary:hover,
+.btn:not([class*="btn-"]):hover {
+    background: var(--md-button-hover, #e5e7eb);
+    border-color: var(--md-button-border, #d1d5db);
+    color: var(--md-button-text, #111111) !important;
+    box-shadow: none;
+}
+.btn.btn-primary::before, .btn.btn-primary::after,
+.btn:not([class*="btn-"])::before, .btn:not([class*="btn-"])::after {
+    content: none !important;
+    display: none !important;
+}
+.btn.btn-primary:focus-visible,
+.btn:not([class*="btn-"]):focus-visible {
+    outline: 2px solid var(--md-button-focus, #64748b);
+    outline-offset: 3px;
+}
+.btn.btn-primary:disabled, .btn:not([class*="btn-"]):disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+@media(prefers-reduced-motion: reduce) {
+    .btn.btn-primary, .btn:not([class*="btn-"]) { transition: none; }
+}
+
+.page-body .btn.btn-primary:visited,
+.page-body .btn:not([class*="btn-"]):visited {
+    color: var(--md-button-text, #111111) !important;
+}

@@ -47,7 +47,7 @@
           Swal.fire({
             icon: 'success',
             title: 'Correcto',
-            text: {!! json_encode(session('success')) !!},
+            text: {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonColor: '#3085d6'
           });
         });
@@ -59,7 +59,7 @@
           Swal.fire({
             icon: 'error',
             title: 'Error',
-            text: {!! json_encode(session('error')) !!},
+            text: {!! json_encode(session('error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             confirmButtonColor: '#d33'
           });
         });

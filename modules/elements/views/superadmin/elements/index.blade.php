@@ -40,7 +40,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: '{{ __element("element.error") }}',
-                    html: '{!! addslashes(session("error")) !!}',
+                    html: {!! json_encode((string) session("error"), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
                     toast: true,
                     position: 'top-end',
                     showConfirmButton: false,
@@ -84,7 +84,7 @@
                                     </span>
                                 </div>
                                 @if($element->description)
-                                    <p class="text-muted small mb-0">{{ \Str::limit($element->description, 80) }}</p>
+                                    <p class="text-muted small mb-0">{{ mb_strimwidth((string) ($element->description), 0, 83, '...') }}</p>
                                 @endif
                             </div>
                             <div class="card-footer bg-transparent border-top-0">

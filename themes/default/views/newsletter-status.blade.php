@@ -9,6 +9,15 @@
 @endsection
 
 @section('content')
+@php
+  $__nlL = in_array($nl_lang ?? 'es', ['es', 'en', 'de', 'ca'], true) ? $nl_lang : 'es';
+  $__t = [
+    'es' => ['unsub_yes' => 'Sí, darme de baja', 'unsub_no' => 'No, seguir suscrito', 'confirm' => 'Sí, confirmar mi email', 'home' => 'Volver al inicio', 'again' => 'Volver a suscribirme', 'prefs' => 'Elegir medios'],
+    'en' => ['unsub_yes' => 'Yes, unsubscribe me', 'unsub_no' => 'No, keep me subscribed', 'confirm' => 'Yes, confirm my email', 'home' => 'Back to home', 'again' => 'Subscribe again', 'prefs' => 'Choose outlets'],
+    'de' => ['unsub_yes' => 'Ja, abmelden', 'unsub_no' => 'Nein, angemeldet bleiben', 'confirm' => 'Ja, meine E-Mail bestätigen', 'home' => 'Zur Startseite', 'again' => 'Erneut anmelden', 'prefs' => 'Medien wählen'],
+    'ca' => ['unsub_yes' => 'Sí, donar-me de baixa', 'unsub_no' => 'No, continuar subscrit', 'confirm' => 'Sí, confirmar el meu email', 'home' => 'Tornar a l\'inici', 'again' => 'Tornar a subscriure\'m', 'prefs' => 'Triar mitjans'],
+  ][$__nlL];
+@endphp
 {{-- Página genérica de estado de la newsletter (confirmación / baja / error): respaldo para los temas que no traen la suya --}}
 @php $state = $nl_state ?? 'error'; @endphp
 <div style="min-height:55vh;display:flex;align-items:center;justify-content:center;padding:48px 16px">
@@ -18,11 +27,24 @@
     @if($state === 'confirm_unsubscribe')
     <form method="POST" action="{{ $nl_action ?? '' }}" style="display:flex;gap:.7rem;justify-content:center;flex-wrap:wrap">
       {!! csrf_field() !!}
-      <button type="submit" style="padding:.65rem 1.2rem;border:0;border-radius:8px;background:#c0392b;color:#fff;cursor:pointer;font:inherit">{{ ($nl_lang ?? 'es') === 'en' ? 'Yes, unsubscribe me' : 'Sí, darme de baja' }}</button>
-      <a href="{{ url('/') }}" style="padding:.65rem 1.2rem;border:1px solid rgba(128,128,128,.5);border-radius:8px;text-decoration:none;color:inherit">{{ ($nl_lang ?? 'es') === 'en' ? 'No, keep me subscribed' : 'No, seguir suscrito' }}</a>
+      <input type="hidden" name="lang" value="{{ $__nlL }}">
+      <button type="submit" style="padding:.65rem 1.2rem;border:0;border-radius:8px;background:#c0392b;color:#fff;cursor:pointer;font:inherit">{{ $__t['unsub_yes'] }}</button>
+      <a href="{{ url('/') }}" style="padding:.65rem 1.2rem;border:1px solid rgba(128,128,128,.5);border-radius:8px;text-decoration:none;color:inherit">{{ $__t['unsub_no'] }}</a>
+    </form>
+    @elseif($state === 'confirm_subscribe')
+    {{-- Paso de confirmación del alta: solo se confirma al pulsar (los antivirus del correo abren los enlaces solos) --}}
+    <form method="POST" action="{{ $nl_action ?? '' }}" style="display:flex;gap:.7rem;justify-content:center;flex-wrap:wrap">
+      {!! csrf_field() !!}
+      <input type="hidden" name="lang" value="{{ $__nlL }}">
+      <button type="submit" style="padding:.65rem 1.2rem;border:0;border-radius:8px;background:#1e8449;color:#fff;cursor:pointer;font:inherit">{{ $__t['confirm'] }}</button>
     </form>
     @else
-    <a href="{{ url('/') }}" style="display:inline-block;padding:.65rem 1.2rem;border-radius:8px;background:#222;color:#fff;text-decoration:none">{{ ($nl_lang ?? 'es') === 'en' ? 'Back to home' : 'Volver al inicio' }}</a>
+    <div style="display:flex;gap:.7rem;justify-content:center;flex-wrap:wrap">
+      @if(!empty($nl_prefs_url))
+      <a href="{{ $nl_prefs_url }}" style="display:inline-block;padding:.65rem 1.2rem;border-radius:8px;background:#1e8449;color:#fff;text-decoration:none">{{ $nl_prefs_label ?? $__t['prefs'] }}</a>
+      @endif
+      <a href="{{ url('/') }}" style="display:inline-block;padding:.65rem 1.2rem;border-radius:8px;background:#222;color:#fff;text-decoration:none">{{ $__t['home'] }}</a>
+    </div>
     @endif
   </div>
 </div>

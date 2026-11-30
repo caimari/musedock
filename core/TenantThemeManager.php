@@ -199,15 +199,27 @@ class TenantThemeManager
 
             // Leer metadata
             $metadata = json_decode(file_get_contents($tempDir . '/theme.json'), true);
-            $slug = $metadata['slug'] ?? basename($tempDir);
+            $slug = is_string($metadata['slug'] ?? null) ? $metadata['slug'] : '';
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D', $slug)) {
+                throw new \Exception("Slug de tema inválido: usa solo minúsculas, números, guiones y guiones bajos.");
+            }
 
-            // Mover a directorio final
-            $finalDir = $themesDir . '/' . $slug;
-            if (is_dir($finalDir)) {
+            // Mover a directorio final, comprobando que queda dentro del directorio de temas
+            if (!is_dir($themesDir)) {
+                mkdir($themesDir, 0755, true);
+            }
+            $baseReal = realpath($themesDir);
+            if ($baseReal === false) {
+                throw new \Exception("No se pudo preparar el directorio de temas.");
+            }
+            $finalDir = $baseReal . '/' . $slug;
+            if (file_exists($finalDir) || is_link($finalDir)) {
                 throw new \Exception("El tema ya existe. Desinstálalo primero.");
             }
 
-            rename($tempDir, $finalDir);
+            if (!rename($tempDir, $finalDir)) {
+                throw new \Exception("No se pudo mover el tema a su directorio.");
+            }
 
             // Sincronizar con BD
             self::syncTenantThemes($tenantId);
@@ -314,6 +326,10 @@ class TenantThemeManager
      * Desinstalar tema
      */
     public static function uninstall(int $tenantId, string $slug): bool {
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/Di', $slug)) {
+            Logger::warning("TenantThemeManager: slug inválido al desinstalar en tenant {$tenantId}");
+            return false;
+        }
         $db = Database::connect();
         $themePath = self::getThemesPath($tenantId) . '/' . $slug;
 

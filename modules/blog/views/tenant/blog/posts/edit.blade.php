@@ -26,7 +26,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'success',
-            title: {!! json_encode(session('success')) !!},
+            title: {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -45,7 +45,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'error',
-            title: {!! json_encode(session('error')) !!},
+            title: {!! json_encode(session('error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -60,6 +60,7 @@
       </script>
     @endif
 
+    @if(!empty($post->review_note))<div class="alert alert-warning"><strong>{{ __('panel.review.note') }}</strong><p class="mb-0">{{ $post->review_note }}</p></div>@endif
     <form method="POST" action="{{ admin_url('blog/posts/' . $post->id) }}" id="postForm" enctype="multipart/form-data">
       @method('PUT')
       @csrf
@@ -171,6 +172,30 @@
           {{-- Card SEO --}}
           @include('partials._seo_fields', ['Page' => $post])
 
+          {{-- Fuente original (artículo derivado de una entrevista o noticia de otro sitio) --}}
+          <div class="card mb-4">
+            <div class="card-header"><strong>Fuente original - Opcional</strong></div>
+            <div class="card-body">
+              <label for="source_url" class="form-label">URL de la pieza original</label>
+              <input type="url" class="form-control" id="source_url" name="source_url" maxlength="500" value="{{ old('source_url', $post->source_url ?? '') }}" placeholder="https://festival.com/interviews/entrevista">
+              <small class="text-muted">Si este artículo está basado en otra pieza (p. ej. la entrevista completa en la web del festival), pon aquí su URL: se declara a Google como fuente. A diferencia de la URL canónica, este artículo sigue indexándose como propio.</small>
+            </div>
+          </div>
+
+          {{-- Redirección 301 de la dirección de este post (sustituido, duplicado o retirado) --}}
+          @if(!\Screenart\Musedock\Security\Content\BlogAccess::ownOnly())
+          @php $__redir = old('redirect_url', \Screenart\Musedock\Services\UrlRedirects::editorTarget((int) tenant_id(), 'post:' . (int) $post->id)); @endphp
+          <div class="card mb-4{{ $__redir !== '' ? ' border-warning' : '' }}">
+            <div class="card-header d-flex align-items-center justify-content-between"><strong>Redirigir este post (301) - Opcional</strong>@if($__redir !== '')<span class="badge bg-warning text-dark">Redirección activa</span>@endif</div>
+            <div class="card-body">
+              <label for="redirect_url" class="form-label">Llevar a los visitantes y a Google a</label>
+              <input type="text" class="form-control" id="redirect_url" name="redirect_url" maxlength="1000" value="{{ $__redir }}" placeholder="https://otro-medio.com/articulo-original  o  /ruta-de-este-sitio" autocomplete="off">
+              <small class="text-muted d-block mt-1">Quien entre en la dirección de este post irá a la URL indicada con una redirección permanente (301), y Google traspasa el posicionamiento a esa página. Úsalo cuando el artículo sea un duplicado, se haya sustituido por otro o se retire.</small>
+              <small class="text-muted d-block mt-1">Para que deje de salir en la portada y los listados, pásalo además a <strong>Borrador</strong>: un borrador sin redirección da «página no encontrada», con redirección lleva al destino. Deja el campo vacío para quitar la redirección.</small>
+            </div>
+          </div>
+          @endif
+
         </div> {{-- Fin .col-md-9 --}}
 
         {{-- Sidebar derecha --}}
@@ -179,12 +204,18 @@
           <div class="card mb-4">
             <div class="card-header"><strong>{{ __('blog.post.publish') }}</strong></div>
             <div class="card-body">
+              @if(userCan('blog.edit.all'))
+              <div class="mb-3"><label class="form-label" for="post-author">{{ __('blog.post.author') }}</label><select class="form-select" name="author_id" id="post-author"><option value="">{{ __('panel.author.keep') }}</option>@foreach($panelAuthors as $author)<option value="{{ $author['id'] }}" @selected($post->user_type === 'admin' && (int)$post->user_id === (int)$author['id'])>{{ $author['name'] }}</option>@endforeach</select></div>
+              @endif
               {{-- Estado --}}
               <div class="mb-3">
                 <label class="form-label">{{ __('blog.post.status') }}</label>
                 <select class="form-select @error('status') is-invalid @enderror" name="status" id="status-select">
                   <option value="draft" @selected(old('status', $post->status) === 'draft')>{{ __('blog.post.draft') }}</option>
+                  <option value="pending" @selected(old('status', $post->status) === 'pending')>{{ __('panel.review.pending') }}</option>
+                  @if(\Screenart\Musedock\Services\Panel\PostReview::canPublish())
                   <option value="published" @selected(old('status', $post->status) === 'published')>{{ __('blog.post.published') }}</option>
+                  @endif
                 </select>
                 @error('status')
                   <div class="invalid-feedback">{{ $message }}</div>
@@ -216,7 +247,7 @@
               {{-- Fecha Pub --}}
               <div class="mb-3">
                 <label class="form-label">{{ __('blog.post.published_at') }}</label>
-                <input type="datetime-local" class="form-control @error('published_at') is-invalid @enderror" name="published_at" id="published_at"
+                <input type="datetime-local" class="form-control @error('published_at') is-invalid @enderror" name="published_at" id="published_at" @disabled(!\Screenart\Musedock\Services\Panel\PostReview::canPublish())
                        value="{{ old('published_at', $post->published_at ? ($post->published_at instanceof \DateTimeInterface ? $post->published_at->format('Y-m-d\TH:i') : '') : '') }}">
                 @error('published_at')
                   <div class="invalid-feedback">{{ $message }}</div>
@@ -238,9 +269,10 @@
                 @enderror
               </div>
 
+              @if(!\Screenart\Musedock\Services\Panel\PostReview::canPublish())<button type="submit" class="btn btn-outline-secondary mb-2" name="status" value="draft">{{ __('panel.review.save_draft') }}</button>@endif
               <div class="d-grid">
-                <button type="submit" class="btn btn-primary" id="blog-submit-btn">
-                  <span class="btn-text">{{ __('common.update') }}</span>
+                <button type="submit" class="btn btn-primary" id="blog-submit-btn" @if(!\Screenart\Musedock\Services\Panel\PostReview::canPublish()) name="status" value="pending" @endif>
+                  <span class="btn-text">{{ \Screenart\Musedock\Services\Panel\PostReview::canPublish() ? __('common.update') : __('panel.review.submit') }}</span>
                   <span class="btn-spinner d-none">
                     <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
                     {{ __('common.saving') ?? 'Guardando...' }}
@@ -249,6 +281,12 @@
               </div>
             </div>
           </div>
+
+          {{-- Card Enlace de vista previa --}}
+          @include('Blog::partials._preview_link', ['post' => $post, 'previewAction' => admin_url('blog/posts/' . (int) $post->id . '/preview-link')])
+          @if(($post->status ?? '') === 'published' && function_exists('instagram_has_publishable_connection') && instagram_has_publishable_connection((int) ($post->tenant_id ?? 0) ?: null) && userCan('instagram.edit'))
+          <div class="card mb-3"><div class="card-body d-grid"><a class="btn btn-outline-danger" href="{{ admin_url('social-publisher/compose') }}?post_id={{ (int) $post->id }}" target="_blank" rel="noopener"><i class="bi bi-megaphone"></i> Publicar en redes</a></div></div>
+          @endif
 
           {{-- Card Imagen Destacada --}}
           <div class="card mb-4">
@@ -314,6 +352,12 @@
                 <label class="form-check-label" for="featured">
                   {{ __('blog.post.featured_this_post') }}
                 </label>
+              </div>
+              <div class="form-check form-switch mb-3">
+                <input type="hidden" name="hero_primary_control" value="1">
+                <input class="form-check-input" type="checkbox" value="1" id="hero_primary" name="hero_primary" @checked(old('hero_primary', \Screenart\Musedock\Services\BlogHeroService::selectedId($post->tenant_id ? (int)$post->tenant_id : null) === (int)$post->id))>
+                <label class="form-check-label" for="hero_primary">{{ __('blog.post.hero_primary') }}</label>
+                <small class="text-muted d-block">{{ __('blog.post.hero_primary_help') }}</small>
               </div>
               @endif
 
@@ -398,7 +442,9 @@
                 @enderror
                 <small class="text-muted">{{ __('blog.post.select_multiple') }}</small>
               </div>
+              @if(userCan('blog.categories.create'))
               <a href="{{ admin_url('blog/categories/create') }}" class="btn btn-sm btn-outline-primary mb-3" target="_blank">+ {{ __('blog.category.new_category') }}</a>
+              @endif
 
               <hr>
 
@@ -419,7 +465,9 @@
                 @enderror
                 <small class="text-muted">{{ __('blog.post.select_multiple') }}</small>
               </div>
+              @if(userCan('blog.tags.create'))
               <a href="{{ admin_url('blog/tags/create') }}" class="btn btn-sm btn-outline-primary" target="_blank">+ {{ __('blog.tag.new_tag') }}</a>
+              @endif
 
               {{-- AI results area --}}
               <div id="ai-taxonomy-results" class="mt-3" style="display:none;"></div>
@@ -583,6 +631,15 @@
         if (blogForm && blogSubmitBtn) {
           blogForm.addEventListener('submit', function(e) {
             console.log('Blog form submit triggered');
+            // Disabled submitters are omitted by the browser. Preserve the clicked action.
+            if (e.submitter?.name === 'status') {
+              const statusField = blogForm.querySelector('select[name="status"]');
+              if (statusField) statusField.value = e.submitter.value;
+              const action = document.createElement('input');
+              action.type = 'hidden'; action.name = 'status'; action.value = e.submitter.value;
+              blogForm.appendChild(action);
+              e.submitter.removeAttribute('name');
+            }
             // Mostrar spinner y deshabilitar botón
             const btnText = blogSubmitBtn.querySelector('.btn-text');
             const btnSpinner = blogSubmitBtn.querySelector('.btn-spinner');

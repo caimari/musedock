@@ -667,6 +667,9 @@ public function update($id)
 
         // === NUEVO: Guardar plantilla seleccionada ===
         $selectedTemplate = $rawData['page_template'] ?? 'page.blade.php';
+        if (!is_string($selectedTemplate) || !is_safe_template_name($selectedTemplate)) {
+            $selectedTemplate = 'page.blade.php';
+        }
         PageMeta::updateOrInsertMeta($id, 'page_template', $selectedTemplate);
         // ==============================================
 
@@ -799,8 +802,13 @@ private function processSliderImageUpload($file, $currentImage = null)
         }
     }
     
-    // Generar nombre único para el archivo
-    $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    // Generar nombre único para el archivo. La extensión sale del tipo REAL de la imagen,
+    // nunca del nombre del cliente (un políglota GIF+PHP acababa como .php bajo public/).
+    $realTypes = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
+    if (!isset($realTypes[$fileInfo[2] ?? null])) {
+        return ['error' => __('pages.error_image_invalid_file')];
+    }
+    $extension = $realTypes[$fileInfo[2]];
     $filename = uniqid('header_') . '.' . $extension;
     $fullPath = $uploadDir . $filename;
     

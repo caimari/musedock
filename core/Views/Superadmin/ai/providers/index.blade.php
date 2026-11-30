@@ -11,6 +11,11 @@
         </a>
     </div>
 
+    <div class="card mb-4"><div class="card-body">
+        <h2 class="h6">{{ detectLanguage() === 'en' ? 'OpenAI-compatible providers' : 'Proveedores compatibles con OpenAI' }}</h2>
+        <p class="small text-muted mb-0">{{ detectLanguage() === 'en' ? 'Choose OpenAI-compatible for LM Studio, OpenRouter, Groq, DeepSeek, vLLM and other servers with a compatible chat API. Enter the endpoint and exact model ID; an API key is optional if the server does not require one. OpenAI continues to use the official OpenAI API. Superadmin endpoints may access the LAN; tenant endpoints must be public.' : 'Elige Compatible con OpenAI para LM Studio, OpenRouter, Groq, DeepSeek, vLLM y otros servidores con una API de chat compatible. Introduce el endpoint y el ID exacto del modelo; la clave es opcional si el servidor no la exige. OpenAI sigue usando la API oficial de OpenAI. Los endpoints del superadmin pueden acceder a la LAN; los de un tenant deben ser públicos.' }}</p>
+    </div></div>
+
     {{-- Flash messages handled by layout SweetAlert2 --}}
 
     <div class="card shadow mb-4">

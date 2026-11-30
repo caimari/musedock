@@ -14,10 +14,11 @@ final class BlogAccess
         if ($write) Access::csrf();
         if ($id === null) return;
         if (!is_scalar($id) || !ctype_digit((string)$id) || (int)$id < 1) Access::deny(404);
-        $q = Database::connect()->prepare('SELECT user_id,user_type FROM blog_posts WHERE id=? AND tenant_id=?');
+        $q = Database::connect()->prepare('SELECT user_id,user_type,status FROM blog_posts WHERE id=? AND tenant_id=?');
         $q->execute([(int)$id, $tenant]);
         $row = $q->fetch(\PDO::FETCH_ASSOC);
         if (!$row || (self::ownOnly() && ((int)$row['user_id'] !== (int)$actor['id'] || $row['user_type'] !== 'admin'))) Access::deny(404);
+        if ($write) \Screenart\Musedock\Services\Panel\PostReview::assertWritable($row);
     }
 
     public static function scope($query): void
@@ -36,6 +37,9 @@ final class BlogAccess
     public static function sanitize(array $data): array
     {
         if (!self::ownOnly()) return $data;
+        foreach (['title','slug','base_locale','seo_title','seo_description','seo_keywords','hero_title','twitter_title','twitter_description','password'] as $key) {
+            if (isset($data[$key]) && !is_string($data[$key])) Access::deny(422);
+        }
         foreach (['content','excerpt','hero_content'] as $key) {
             if (isset($data[$key])) {
                 if(!is_string($data[$key]))Access::deny(422);
@@ -66,11 +70,13 @@ final class BlogAccess
     public static function bulk(): void
     {
         $action = $_POST['action'] ?? '';
-        if (!is_string($action) || !in_array($action, ['delete','draft','published','public','private','password'], true)) Access::deny();
+        if (!is_string($action) || !in_array($action, ['delete','draft','pending','published','public','private','password','change_author'], true)) Access::deny();
+        if ($action === 'published' && !\Screenart\Musedock\Services\Panel\PostReview::canPublish()) Access::deny();
+        if ($action === 'change_author' && !userCan('blog.edit.all')) Access::deny();
         $permission = $action === 'delete' ? 'blog.delete' : 'blog.edit';
         self::authorize($permission, null, true);
         $ids = $_POST['selected'] ?? [];
         if (!is_array($ids) || !$ids || count($ids) > 100) Access::deny();
-        foreach ($ids as $id) self::authorize($permission, $id);
+        foreach ($ids as $id) self::authorize($permission, $id, true);
     }
 }

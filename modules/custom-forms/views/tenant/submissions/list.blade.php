@@ -95,6 +95,11 @@
                                             $count = 0;
                                             foreach ($data as $key => $value) {
                                                 if ($count >= 3) break;
+                                                // getFormattedData() da [label, value, …] por campo: se muestra el valor
+                                                if (is_array($value)) { $value = $value['value'] ?? ''; }
+                                                if (is_array($value)) { $value = implode(', ', array_map('strval', $value)); }
+                                                $value = (string) $value;
+                                                if ($value === '') continue;
                                                 if (is_string($value) && strlen($value) > 50) $value = substr($value, 0, 50) . '...';
                                                 $preview[] = $value;
                                                 $count++;
@@ -104,7 +109,7 @@
                                     </a>
                                 </td>
                                 <td>
-                                    <small class="text-muted">{{ date('d/m/Y H:i', strtotime($submission->created_at)) }}</small>
+                                    <small class="text-muted">{{ user_datetime($submission->created_at, 'd/m/Y H:i') }}</small>
                                 </td>
                                 <td>
                                     @if($submission->is_read)
@@ -114,7 +119,7 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <div class="btn-group">
+                                    <div class="d-flex flex-wrap gap-2 align-items-center">
                                         <a href="{{ route('tenant.custom-forms.submissions.view', $submission->id) }}" class="btn btn-sm btn-outline-primary">
                                             <i class="bi bi-eye"></i>
                                         </a>

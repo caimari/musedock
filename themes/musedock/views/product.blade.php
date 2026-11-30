@@ -772,5 +772,3 @@
 }
 </style>
 @endpush
-</task_progress>
-</write_to_file>

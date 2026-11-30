@@ -72,7 +72,7 @@ $_contactAddress = site_setting('contact_address', '');
   $__selfPath = $_isTenant ? '/' : \Screenart\Musedock\Services\LanguageUrl::originalPath();
   $__selfUrl = $_isTenant ? '' : ($__selfPath === '/' ? url('/') : rtrim(url($__selfPath), '/')) . ((int) ($_GET['page'] ?? 1) > 1 ? '?page=' . (int) $_GET['page'] : '');
   @endphp
-  <meta property="og:url" content="{{ $_isTenant ? url($_SERVER['REQUEST_URI']) : ($canonicalUrl ?: (seo_language_canonical() ?: $__selfUrl)) }}">
+  <meta property="og:url" content="{{ $_isTenant ? ($canonicalUrl ?: seo_self_url()) : ($canonicalUrl ?: (seo_language_canonical() ?: $__selfUrl)) }}">
   @if($_siteName)
   <meta property="og:site_name" content="{{ $_siteName }}">
   @endif
@@ -85,7 +85,7 @@ $_contactAddress = site_setting('contact_address', '');
   @if($canonicalUrl)
   <link rel="canonical" href="{{ $canonicalUrl }}">
   @else
-  <link rel="canonical" href="{{ seo_language_canonical() ?: ($_isTenant ? url($_SERVER['REQUEST_URI']) : $__selfUrl) }}">
+  <link rel="canonical" href="{{ seo_language_canonical() ?: ($_isTenant ? seo_self_url() : $__selfUrl) }}">
   @endif
   {!! seo_language_tags() !!}
   @if(!$_isTenant)
@@ -153,6 +153,7 @@ $_contactAddress = site_setting('contact_address', '');
   {{-- El tema trae Font Awesome 4 (clases «fa fa-x»), pero algunas vistas (blog, panel de clientes,
        posts relacionados) usan la sintaxis de Font Awesome 5 («far/fas/fab fa-x») y salían cuadrados
        vacíos. Con esto usan la misma fuente; vale para todo icono que exista en la versión 4. --}}
+  <style>html body a:not(#__md),html body a:not(#__md):hover,html body a:not(#__md):focus,html body a:not(#__md):visited{text-decoration:none!important}</style>
   <style>.far,.fas,.fab{display:inline-block;font:normal normal normal 14px/1 FontAwesome;font-size:inherit;text-rendering:auto;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}</style>
   <link rel="stylesheet" href="{{ $themeAsset('css/plugins.css') }}">
   <link rel="stylesheet" href="{{ $themeAsset('css/animated.css') }}">
@@ -295,11 +296,21 @@ $_contactAddress = site_setting('contact_address', '');
   {{-- Refresco de token CSRF: las páginas servidas desde html-cache llevan un token de otra sesión --}}
   <script>
   document.addEventListener('DOMContentLoaded', function() {
+    if (window.MuseDockCachedCsrf) return;
     var inputs = document.querySelectorAll('input[name="_csrf"], input[name="_token"]');
     if (!inputs.length) return;
     fetch('/csrf-token', { credentials: 'same-origin', cache: 'no-store' })
       .then(function(r) { return r.json(); })
-      .then(function(d) { if (d && d.token) inputs.forEach(function(i) { i.value = d.token; }); })
+      .then(function(d) {
+        if (d && d.token) inputs.forEach(function(i) { i.value = d.token; });
+        if (d && d.ft) {
+          // Formularios de newsletter pegados en widgets o páginas sin el campo antispam: se les añade
+          document.querySelectorAll('form[action$="/newsletter/subscribe"]').forEach(function(f) {
+            if (!f.querySelector('input[name="_ft"]')) { var h = document.createElement('input'); h.type = 'hidden'; h.name = '_ft'; f.appendChild(h); }
+          });
+          document.querySelectorAll('input[name="_ft"]').forEach(function(i) { i.value = d.ft; });
+        }
+      })
       .catch(function() {});
   });
   </script>

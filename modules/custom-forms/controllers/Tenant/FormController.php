@@ -34,7 +34,9 @@ class FormController
             exit;
         }
 
-        $forms = Form::getByTenant($tenantId, true);
+        // Solo los formularios del propio sitio: los globales (p. ej. el del pie de musedock.com, con sus
+        // envíos y su email de aviso) no pintan nada en el panel de una web cliente
+        $forms = Form::getByTenant($tenantId, false);
 
         return View::renderModule('custom-forms', 'tenant/forms/index', [
             'title' => __forms('form.my_forms'),

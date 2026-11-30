@@ -742,9 +742,10 @@ $adminMenus = \Screenart\Musedock\Services\SettingsNavigation::synchronize($admi
     }
     
     // Convertir a formato JSON para usar en JavaScript
-    $flashSuccessJson = json_encode($flashSuccess);
-    $flashErrorJson = json_encode($flashError);
-    $flashWarningJson = json_encode($flashWarning);
+    // Auditoría 2026-11-30: banderas HEX para que un "</script>" en el mensaje no rompa el bloque <script>
+    $flashSuccessJson = json_encode($flashSuccess, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $flashErrorJson = json_encode($flashError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $flashWarningJson = json_encode($flashWarning, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 @endphp
 
 {{-- No mostramos alertas Bootstrap, sólo preparamos los datos para SweetAlert --}}
@@ -766,7 +767,7 @@ $adminMenus = \Screenart\Musedock\Services\SettingsNavigation::synchronize($admi
 							{{ cms_copyright() }}
 						</p>
 					</div>
-                    <div class="col-6 text-end"><ul class="list-inline"><li class="list-inline-item"></li></ul></div>
+                    <div class="col-6 text-end"><ul class="list-inline"><li class="list-inline-item"><a class="text-muted" href="/musedock/docs">{{ __('panel.docs.title') }}</a></li></ul></div>
 				</div>
 			</div>
 		</footer>

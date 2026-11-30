@@ -3,11 +3,20 @@
 use Screenart\Musedock\Route;
 use Screenart\Musedock\Env;
 
+Route::get('/api/blog/urban-briefs', 'Blog\Controllers\Frontend\UrbanBriefController@index');
+
+// Vista previa privada de un borrador (antes de las rutas comodín de slugs)
+Route::get('/preview/{token}', 'Blog\Controllers\Frontend\BlogController@preview');
+Route::get('/preview/{token}/{locale}', 'Blog\Controllers\Frontend\BlogController@preview');
+
 Route::post('/blog/unlock/{id}', fn($id) => \Screenart\Musedock\Services\BlogAccess::unlock((int)$id));
 
 // ========== SUPERADMIN BLOG ROUTES ==========
 
 // --- Blog Posts Routes (Superadmin) ---
+Route::post('/musedock/blog/posts/{id}/preview-link', 'Blog\Controllers\Superadmin\BlogPostController@previewLink')
+    ->middleware('superadmin');
+
 Route::get('/musedock/blog/posts', 'Blog\Controllers\Superadmin\BlogPostController@index')
     ->name('blog.posts.index')
     ->middleware('superadmin');
@@ -131,6 +140,8 @@ Route::post('/musedock/blog/tags/bulk', 'Blog\Controllers\Superadmin\BlogTagCont
 $adminPath = Env::get('ADMIN_PATH_TENANT', 'admin');
 
 // --- Blog Posts Routes (Tenant) ---
+Route::post("/{$adminPath}/blog/posts/{id}/review", 'Blog\Controllers\Tenant\BlogPostController@review')->middleware('auth');
+Route::post("/{$adminPath}/blog/posts/{id}/preview-link", 'Blog\Controllers\Tenant\BlogPostController@previewLink')->middleware('auth');
 Route::get("/{$adminPath}/blog/posts", 'Blog\Controllers\Tenant\BlogPostController@index')
     ->name('tenant.blog.posts.index')
     ->middleware('auth');
@@ -815,6 +826,13 @@ if ($blogPrefix !== '') {
     // Siempre registrar /blog como entrada al listado de posts (SEO + navegación)
     Route::get('/blog', 'Blog\Controllers\Frontend\BlogController@index')
         ->name('blog.index');
+    // Nombre propio del listado (ajuste del sitio blog_list_path, p. ej. «articulos»): los posts siguen en la raíz
+    // y /blog redirige con 301 a este listado (BlogController::index)
+    $blogListPath = function_exists('blog_list_path') ? blog_list_path() : '';
+    if ($blogListPath !== '') {
+        Route::get('/' . $blogListPath, 'Blog\Controllers\Frontend\BlogController@index')
+            ->name('blog.list');
+    }
 
     Route::get('/category/{slug}', 'Blog\Controllers\Frontend\BlogController@category')
         ->name('blog.category');

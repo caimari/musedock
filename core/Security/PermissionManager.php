@@ -5,150 +5,27 @@ use Screenart\Musedock\Database;
 
 class PermissionManager
 {
-    public static function userHasRole(int $userId, string $roleName, ?int $tenantId): bool
+    public static function userHasRole(int $userId, string $roleName, ?int $tenantId, string $userType = 'admin'): bool
     {
-        $db = Database::connect();
-        $stmt = $db->prepare("
-            SELECT COUNT(*) FROM user_roles ur
-            JOIN roles r ON ur.role_id = r.id
-            WHERE ur.user_id = :user_id 
-            AND r.name = :role_name
-            AND (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
-        ");
-
-        $stmt->execute([
-            'user_id' => $userId,
-            'role_name' => $roleName,
-            'tenant_id' => $tenantId
-        ]);
-
-        return (int)$stmt->fetchColumn() > 0;
-    }
-
-public static function userHasPermission(?int $userId, string $permissionSlug, ?int $tenantId, ?string $userType = null): bool
-{
-    if (is_null($userId)) {
-        error_log("userHasPermission() llamado con userId = null");
+        foreach (self::getUserRolesWithType($userId, $userType, $tenantId) as $role) {
+            if ($role['name'] === $roleName) return true;
+        }
         return false;
     }
 
-    // Con tipo conocido, la comprobación correcta (los IDs se repiten entre
-    // super_admins, admins y users)
-    if ($userType !== null) {
-        return self::userHasPermissionWithType($userId, $userType, $permissionSlug, $tenantId);
-    }
-
-    $db = Database::connect();
-
-    // 1. Verificar permisos directos del usuario (user_permissions)
-    if ($tenantId === null) {
-        $stmt = $db->prepare("
-            SELECT COUNT(*) FROM user_permissions
-            WHERE user_id = :user_id
-            AND permission_slug = :permission_slug
-            AND tenant_id IS NULL
-        ");
-        $stmt->execute([
-            'user_id' => $userId,
-            'permission_slug' => $permissionSlug
-        ]);
-    } else {
-        $stmt = $db->prepare("
-            SELECT COUNT(*) FROM user_permissions
-            WHERE user_id = :user_id
-            AND permission_slug = :permission_slug
-            AND (tenant_id = :tenant_id OR tenant_id IS NULL)
-        ");
-        $stmt->execute([
-            'user_id' => $userId,
-            'permission_slug' => $permissionSlug,
-            'tenant_id' => $tenantId
-        ]);
-    }
-
-    if ((int)$stmt->fetchColumn() > 0) {
-        return true;
-    }
-
-    // 2. Verificar permisos heredados de roles (buscar por SLUG)
-    $stmt = $db->prepare("
-        SELECT COUNT(*) FROM user_roles ur
-        JOIN roles r ON ur.role_id = r.id
-        JOIN role_permissions rp ON rp.role_id = r.id
-        JOIN permissions p ON rp.permission_id = p.id
-        WHERE ur.user_id = :user_id
-        AND p.slug = :permission_slug
-        AND (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
-    ");
-
-    $stmt->execute([
-        'user_id' => $userId,
-        'permission_slug' => $permissionSlug,
-        'tenant_id' => $tenantId
-    ]);
-
-    return (int)$stmt->fetchColumn() > 0;
+public static function userHasPermission(?int $userId,string $permissionSlug,?int $tenantId,?string $userType=null): bool
+{
+    return $userId!==null && self::userHasPermissionWithType($userId,$userType??'admin',$permissionSlug,$tenantId);
 }
 
-
-
-    public static function getUserPermissions(int $userId, ?int $tenantId): array
+    public static function getUserPermissions(int $userId,?int $tenantId): array
     {
-        $db = Database::connect();
-        $permissions = [];
-
-        // 1. Permisos directos del usuario
-        if ($tenantId === null) {
-            $stmt = $db->prepare("
-                SELECT DISTINCT permission_slug FROM user_permissions
-                WHERE user_id = :user_id AND tenant_id IS NULL
-            ");
-            $stmt->execute(['user_id' => $userId]);
-        } else {
-            $stmt = $db->prepare("
-                SELECT DISTINCT permission_slug FROM user_permissions
-                WHERE user_id = :user_id AND (tenant_id = :tenant_id OR tenant_id IS NULL)
-            ");
-            $stmt->execute(['user_id' => $userId, 'tenant_id' => $tenantId]);
-        }
-        $permissions = $stmt->fetchAll(\PDO::FETCH_COLUMN);
-
-        // 2. Permisos heredados de roles (devolver SLUG)
-        $stmt = $db->prepare("
-            SELECT DISTINCT p.slug FROM permissions p
-            JOIN role_permissions rp ON p.id = rp.permission_id
-            JOIN roles r ON rp.role_id = r.id
-            JOIN user_roles ur ON r.id = ur.role_id
-            WHERE ur.user_id = :user_id
-            AND (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
-        ");
-
-        $stmt->execute([
-            'user_id' => $userId,
-            'tenant_id' => $tenantId
-        ]);
-
-        $rolePermissions = $stmt->fetchAll(\PDO::FETCH_COLUMN);
-
-        return array_unique(array_merge($permissions, $rolePermissions));
+        return \Screenart\Musedock\Helpers\PermissionHelper::getUserPermissions($userId,$tenantId,'admin');
     }
 
     public static function getUserRoles(int $userId, ?int $tenantId): array
     {
-        $db = Database::connect();
-        $stmt = $db->prepare("
-            SELECT r.id, r.name, r.description FROM roles r
-            JOIN user_roles ur ON r.id = ur.role_id
-            WHERE ur.user_id = :user_id
-            AND (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
-        ");
-
-        $stmt->execute([
-            'user_id' => $userId,
-            'tenant_id' => $tenantId
-        ]);
-
-        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        return self::getUserRolesWithType($userId, 'admin', $tenantId);
     }
 
     // Los siguientes métodos no necesitan modificaciones
@@ -225,40 +102,19 @@ public static function userHasPermission(?int $userId, string $permissionSlug, ?
         return (int)$db->lastInsertId();
     }
 
-    public static function assignPermissionsToRole(int $roleId, array $permissionIds): bool
+    public static function assignPermissionsToRole(int $roleId,array $permissionIds): bool
     {
-        if (empty($permissionIds)) {
-            return true;
-        }
-
+        $db=Database::connect();$db->beginTransaction();
         try {
-            $db = Database::connect();
-            $db->beginTransaction();
-
-            $stmt = $db->prepare("DELETE FROM role_permissions WHERE role_id = :role_id");
-            $stmt->execute(['role_id' => $roleId]);
-
-            $stmt = $db->prepare("
-                INSERT INTO role_permissions (role_id, permission_id)
-                VALUES (:role_id, :permission_id)
-            ");
-
-            foreach ($permissionIds as $permissionId) {
-                $stmt->execute([
-                    'role_id' => $roleId,
-                    'permission_id' => $permissionId
-                ]);
-            }
-
-            $db->commit();
-            return true;
-        } catch (\Exception $e) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
-            error_log("Error al asignar permisos al rol: " . $e->getMessage());
-            return false;
-        }
+            $q=$db->prepare('SELECT * FROM roles WHERE id=? FOR UPDATE');$q->execute([$roleId]);$role=$q->fetch(\PDO::FETCH_ASSOC);
+            if(!$role || ($role['tenant_id']!==null && $role['slug']==='admin'))throw new \InvalidArgumentException('Protected role');
+            $ids=[];foreach($permissionIds as$id){if(!is_scalar($id)||!ctype_digit((string)$id)||(int)$id<1)throw new \InvalidArgumentException('Invalid permission');$ids[]=(int)$id;}$ids=array_unique($ids);
+            foreach($ids as$id){$q=$db->prepare('SELECT scope FROM permissions WHERE id=? AND tenant_id IS NULL');$q->execute([$id]);$scope=$q->fetchColumn();if(!$scope||($role['tenant_id']!==null&&$scope!=='tenant'))throw new \InvalidArgumentException('Invalid scope');}
+            if($role['tenant_id']!==null){$q=$db->prepare("SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.scope='superadmin'");$q->execute([$roleId]);$ids=array_unique(array_merge($ids,$q->fetchAll(\PDO::FETCH_COLUMN)));}
+            $db->prepare('DELETE FROM role_permissions WHERE role_id=?')->execute([$roleId]);
+            foreach($ids as$id)$db->prepare('INSERT INTO role_permissions(role_id,permission_id,tenant_id) VALUES(?,?,?)')->execute([$roleId,$id,$role['tenant_id']]);
+            $db->commit();\Screenart\Musedock\Helpers\PermissionHelper::clearCache();return true;
+        }catch(\Throwable$e){if($db->inTransaction())$db->rollBack();error_log('Role permissions rejected: '.get_class($e));return false;}
     }
 
     public static function getAllPermissions(): array
@@ -286,69 +142,38 @@ public static function userHasPermission(?int $userId, string $permissionSlug, ?
         $stmt->execute(['role_id' => $roleId]);
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
-	public static function getUserRolesWithType(int $userId, string $userType, ?int $tenantId): array
-{
-    $db = Database::connect();
+    public static function getUserRolesWithType(int $userId, string $userType, ?int $tenantId): array
+    {
+        if ($userType === 'superadmin') $userType = 'super_admin';
+        $tables = ['admin' => 'admins', 'user' => 'users', 'super_admin' => 'super_admins'];
+        if (!isset($tables[$userType])) return [];
+        if ($userType === 'super_admin' && $tenantId !== null) return [];
+        $db = Database::connect();
+        $identitySql = 'SELECT 1 FROM ' . $tables[$userType] . ' WHERE id=?';
+        $params = [$userId];
+        if ($userType !== 'super_admin') {
+            $identitySql .= $tenantId === null ? ' AND tenant_id IS NULL' : ' AND tenant_id=?';
+            if ($tenantId !== null) $params[] = $tenantId;
+        }
+        $q = $db->prepare($identitySql);
+        $q->execute($params);
+        if (!$q->fetchColumn()) return [];
 
-    $stmt = $db->prepare("
-        SELECT r.id, r.name, r.description 
-        FROM roles r
-        JOIN user_roles ur ON r.id = ur.role_id
-        WHERE ur.user_id = :user_id
-        AND ur.user_type = :user_type
-        AND (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
-    ");
-
-    $stmt->execute([
-        'user_id' => $userId,
-        'user_type' => $userType,
-        'tenant_id' => $tenantId
-    ]);
-
-    return $stmt->fetchAll(\PDO::FETCH_ASSOC);
-}
-public static function getUserPermissionsWithType(int $userId, string $userType, ?int $tenantId): array
-{
-    $db = Database::connect();
-    $permissions = [];
-
-    // 1. Permisos directos del usuario
-    if ($tenantId === null) {
-        $stmt = $db->prepare("
-            SELECT DISTINCT permission_slug FROM user_permissions
-            WHERE user_id = :user_id AND tenant_id IS NULL
-        ");
-        $stmt->execute(['user_id' => $userId]);
-    } else {
-        $stmt = $db->prepare("
-            SELECT DISTINCT permission_slug FROM user_permissions
-            WHERE user_id = :user_id AND (tenant_id = :tenant_id OR tenant_id IS NULL)
-        ");
-        $stmt->execute(['user_id' => $userId, 'tenant_id' => $tenantId]);
+        // Numeric IDs overlap between admins, users and super_admins. Legacy untyped
+        // role assignments belong only to admins, never to every matching identity.
+        $typeSql = $userType === 'admin'
+            ? "(ur.user_type='admin' OR ur.user_type IS NULL)"
+            : ($userType === 'super_admin' ? "ur.user_type IN ('super_admin','superadmin')" : "ur.user_type='user'");
+        $scopeSql = $tenantId === null
+            ? 'ur.tenant_id IS NULL AND r.tenant_id IS NULL'
+            : '(ur.tenant_id=? OR ur.tenant_id IS NULL) AND (r.tenant_id=? OR r.tenant_id IS NULL)';
+        $stmt = $db->prepare('SELECT r.id,r.name,r.description FROM roles r JOIN user_roles ur ON r.id=ur.role_id WHERE ur.user_id=? AND ' . $typeSql . ' AND ' . $scopeSql);
+        $stmt->execute($tenantId === null ? [$userId] : [$userId, $tenantId, $tenantId]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
-    $permissions = $stmt->fetchAll(\PDO::FETCH_COLUMN);
-
-    // 2. Permisos heredados de roles (devolver SLUG)
-    $stmt = $db->prepare("
-        SELECT DISTINCT p.slug
-        FROM permissions p
-        JOIN role_permissions rp ON p.id = rp.permission_id
-        JOIN roles r ON rp.role_id = r.id
-        JOIN user_roles ur ON r.id = ur.role_id
-        WHERE ur.user_id = :user_id
-        AND ur.user_type = :user_type
-        AND (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
-    ");
-
-    $stmt->execute([
-        'user_id' => $userId,
-        'user_type' => $userType,
-        'tenant_id' => $tenantId
-    ]);
-
-    $rolePermissions = $stmt->fetchAll(\PDO::FETCH_COLUMN);
-
-    return array_unique(array_merge($permissions, $rolePermissions));
+public static function getUserPermissionsWithType(int $id,string $type,?int $tenant): array
+{
+    return \Screenart\Musedock\Helpers\PermissionHelper::getUserPermissions($id,$tenant,$type==='superadmin'?'super_admin':$type);
 }
 public static function userHasPermissionWithType(int $userId, string $userType, string $permissionSlug, ?int $tenantId): bool
 {
@@ -362,50 +187,8 @@ public static function userHasPermissionWithType(int $userId, string $userType, 
         return false;
     }
 
-    // Admin root del tenant: acceso total a su tenant (igual que userCan())
-    if ($userType === 'admin' && $tenantId !== null
-        && \Screenart\Musedock\Helpers\PermissionHelper::isTenantRootAdmin($userId, (int) $tenantId)) {
-        return true;
-    }
-
-    // Los permisos directos (user_permissions) solo existen para admins
-    if ($userType === 'user') {
-        return self::roleGrants($userId, $userType, $permissionSlug, $tenantId);
-    }
-
-    $db = Database::connect();
-
-    // 1. Verificar permisos directos del usuario (user_permissions)
-    if ($tenantId === null) {
-        $stmt = $db->prepare("
-            SELECT COUNT(*) FROM user_permissions
-            WHERE user_id = :user_id
-            AND permission_slug = :permission_slug
-            AND tenant_id IS NULL
-        ");
-        $stmt->execute([
-            'user_id' => $userId,
-            'permission_slug' => $permissionSlug
-        ]);
-    } else {
-        $stmt = $db->prepare("
-            SELECT COUNT(*) FROM user_permissions
-            WHERE user_id = :user_id
-            AND permission_slug = :permission_slug
-            AND (tenant_id = :tenant_id OR tenant_id IS NULL)
-        ");
-        $stmt->execute([
-            'user_id' => $userId,
-            'permission_slug' => $permissionSlug,
-            'tenant_id' => $tenantId
-        ]);
-    }
-
-    if ((int)$stmt->fetchColumn() > 0) {
-        return true;
-    }
-
-    return self::roleGrants($userId, $userType, $permissionSlug, $tenantId);
+    if($userType==='admin'&&$tenantId!==null&&\Screenart\Musedock\Helpers\PermissionHelper::isTenantRootAdmin($userId,$tenantId))return true;
+    return \Screenart\Musedock\Helpers\PermissionHelper::userCan($userId,$permissionSlug,$tenantId,$userType);
 }
 
 /**
@@ -469,36 +252,8 @@ public static function emailExistsInAnyUserTable(string $email, ?string $exclude
 }
 public static function has($userId, $permissionSlug, $tenantId = null, $userType = null): bool
 {
-    if (!$userId || !$permissionSlug) return false;
-
-    // Cast necesario para evitar errores
-    $tenantId = is_null($tenantId) ? null : (int)$tenantId;
-
-    // Obtener roles según tipo de usuario
-    $roles = $userType
-        ? self::getUserRolesWithType($userId, $userType, $tenantId)
-        : self::getUserRoles($userId, $tenantId);
-
-    if (empty($roles)) return false;
-
-    $roleIds = array_column($roles, 'id');
-
-    // Buscar el ID del permiso de forma segura
-    $db = \Screenart\Musedock\Database::connect();
-    $stmt = $db->prepare("SELECT id FROM permissions WHERE name = ?");
-    $stmt->execute([$permissionSlug]);
-    $permissionId = $stmt->fetchColumn();
-
-    if (!$permissionId) return false;
-
-    // Query con whereIn simulada (manual si no está en tu builder)
-    $in = implode(',', array_fill(0, count($roleIds), '?'));
-    $query = "SELECT COUNT(*) FROM role_permissions WHERE role_id IN ($in) AND permission_id = ?";
-    $stmt = $db->prepare($query);
-    $stmt->execute(array_merge($roleIds, [$permissionId]));
-
-    return $stmt->fetchColumn() > 0;
+    if (!$userId || !is_string($permissionSlug) || $permissionSlug === '') return false;
+    return self::userHasPermissionWithType((int)$userId, $userType ?? 'admin', $permissionSlug, $tenantId === null ? null : (int)$tenantId);
 }
 
 }
-

@@ -13,13 +13,9 @@
 <div class="container py-4 fd-scope">
 
   {{-- Breadcrumbs --}}
-  <nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb small">
-      <li class="breadcrumb-item"><a href="{{ fd_path('/') }}">{{ fd_t('Inicio') }}</a></li>
-      <li class="breadcrumb-item"><a href="{{ fd_path('/festivals') }}">{{ fd_t('Festivales') }}</a></li>
-      <li class="breadcrumb-item active">{{ $festival->name }}</li>
-    </ol>
-  </nav>
+  @if(site_setting('festival_breadcrumb_position', 'top') !== 'bottom')
+    @include('festivals.partials._profile-breadcrumb')
+  @endif
 
   {{-- Cover Image --}}
   @if($festival->cover_image)
@@ -317,6 +313,12 @@
 
     </div>
   </div>
+  @if(site_setting('festival_breadcrumb_position', 'top') === 'bottom')
+    <div class="fd-profile-breadcrumb-bottom mt-4 pt-2">
+      @include('festivals.partials._profile-breadcrumb')
+    </div>
+  @endif
+
 </div>
 
 {{-- JSON-LD --}}
@@ -373,20 +375,29 @@ document.addEventListener('DOMContentLoaded', function() {
             return false;
           }
 
-          return fetch('{{ festival_url($festival->slug) }}/claim', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: new URLSearchParams({
-              user_name: name,
-              user_email: email,
-              user_role: role,
-              verification_details: details,
-              is_authorized: '1',
-              _token: '{{ csrf_token() }}'
-            })
+          // Cached pages deliberately omit session tokens. Obtain this visitor's token at submission.
+          return fetch('/csrf-token', { credentials: 'same-origin', cache: 'no-store' })
+          .then(function(response) {
+            if (!response.ok) throw new Error('csrf');
+            return response.json();
+          })
+          .then(function(csrf) {
+            if (!csrf || typeof csrf.token !== 'string' || !csrf.token) throw new Error('csrf');
+            return fetch('{{ festival_url($festival->slug) }}/claim', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+              },
+              body: new URLSearchParams({
+                user_name: name,
+                user_email: email,
+                user_role: role,
+                verification_details: details,
+                is_authorized: '1',
+                _token: csrf.token
+              })
+            });
           })
           .then(res => res.json())
           .then(data => {

@@ -2,6 +2,8 @@
 
 namespace Screenart\Musedock\Controllers\Frontend;
 
+use Screenart\Musedock\Services\TenantManager;
+
 
 use Screenart\Musedock\View;
 use Screenart\Musedock\Models\Page;
@@ -85,7 +87,7 @@ class HomeController
             $homepage = null;
         }
 
-        if ($homepage instanceof Page) {
+        if ($homepage instanceof Page && (int)($homepage->tenant_id??0)===(int)(TenantManager::currentTenantId()??0) && ($homepage->visibility??'public')==='public' && self::isPublicationDue($homepage->published_at)) {
             $currentLocale = detectLanguage();
             $translation = $homepage->translation($currentLocale);
 
@@ -115,6 +117,7 @@ class HomeController
             // ================================================
 
             try {
+                \Screenart\Musedock\Services\Editorial\PagePresenter::apply($homepage,$displayData);
                 return View::renderTheme($templateName, [
                     'page' => $homepage,
                     'translation' => $displayData,
@@ -229,6 +232,15 @@ class HomeController
         // Obtener página actual
         $currentPage = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
         $offset = ($currentPage - 1) * $postsPerPage;
+        // Ajuste «home_lead_extra»: los diseños que sacan el primer artículo como portada (forum, frame…)
+        // piden uno más en la página 1, para que se vean portada + posts_per_page y las demás páginas
+        // sigan sin saltarse ni repetir artículos.
+        $leadExtra = (string) tenant_setting('home_lead_extra', '0') === '1' ? 1 : 0;
+        $pageLimit = $postsPerPage;
+        if ($leadExtra) {
+            $pageLimit = $currentPage === 1 ? $postsPerPage + 1 : $postsPerPage;
+            $offset = $currentPage === 1 ? 0 : ($currentPage - 1) * $postsPerPage + 1;
+        }
 
         // Obtener tenant actual
         $tenantId = \Screenart\Musedock\Services\TenantManager::currentTenantId();
@@ -238,35 +250,63 @@ class HomeController
 
             // Contar total de posts (excluir briefs)
             if ($tenantId !== null) {
-                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'");
+                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'");
                 $countStmt->execute([$tenantId]);
             } else {
-                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'");
+                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'");
                 $countStmt->execute([]);
             }
             $totalPosts = $countStmt->fetchColumn();
-            $totalPages = ceil($totalPosts / $postsPerPage);
+            $totalPages = $leadExtra ? max(1, (int) ceil(max(0, $totalPosts - 1) / $postsPerPage)) : ceil($totalPosts / $postsPerPage);
 
             // Query para obtener posts publicados con paginación (excluir briefs)
             if ($tenantId !== null) {
                 $stmt = $pdo->prepare("
                     SELECT * FROM blog_posts
-                    WHERE status = 'published' AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'
+                    WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'
                     ORDER BY published_at DESC
-                    LIMIT {$postsPerPage} OFFSET {$offset}
+                    LIMIT {$pageLimit} OFFSET {$offset}
                 ");
                 $stmt->execute([$tenantId]);
             } else {
                 $stmt = $pdo->prepare("
                     SELECT * FROM blog_posts
-                    WHERE status = 'published' AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'
+                    WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'
                     ORDER BY published_at DESC
-                    LIMIT {$postsPerPage} OFFSET {$offset}
+                    LIMIT {$pageLimit} OFFSET {$offset}
                 ");
                 $stmt->execute([]);
             }
 
             $posts = $stmt->fetchAll(\PDO::FETCH_OBJ);
+
+            // Portada en otro idioma (/en/, /es/): cada artículo con su traducción a ese idioma si la tiene
+            // (título, extracto y enlace a esa versión); si no, en su idioma original
+            try {
+                $homeLang = function_exists('detectLanguage') ? detectLanguage() : null;
+                if ($homeLang && $posts && count(\Screenart\Musedock\Services\LanguageUrl::activeLanguages()) > 1) {
+                    $trStmt = $pdo->prepare('SELECT title, excerpt, content FROM blog_post_translations WHERE post_id = ? AND locale = ? LIMIT 1');
+                    foreach ($posts as $p) {
+                        $base = (string) ($p->base_locale ?: site_default_language());
+                        if ($base !== $homeLang) {
+                            $trStmt->execute([(int) $p->id, $homeLang]);
+                            if ($tr = $trStmt->fetch(\PDO::FETCH_OBJ)) {
+                                foreach (['title', 'excerpt', 'content'] as $f) {
+                                    if (!empty($tr->$f)) $p->$f = $tr->$f;
+                                }
+                            }
+                        }
+                        $paths = \Screenart\Musedock\Services\LanguageUrl::postPaths($p);
+                        if (isset($paths[$homeLang])) {
+                            $p->public_url = $paths[$homeLang];
+                        } elseif (isset($paths[$base])) {
+                            $p->public_url = $paths[$base];
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('Home language posts: ' . $e->getMessage());
+            }
 
             // Obtener categorías para el sidebar
             $categoriesStmt = $pdo->query("SELECT * FROM blog_categories ORDER BY name ASC");
@@ -286,10 +326,10 @@ class HomeController
             if ($showBriefs && $showBriefs !== '0') {
                 $briefsCount = (int) themeOption('blog.blog_briefs_count', 10);
                 if ($tenantId !== null) {
-                    $bStmt = $pdo->prepare("SELECT * FROM blog_posts WHERE status = 'published' AND post_type = 'brief' AND tenant_id = ? ORDER BY published_at DESC LIMIT " . (int)$briefsCount);
+                    $bStmt = $pdo->prepare("SELECT * FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND post_type = 'brief' AND tenant_id = ? ORDER BY published_at DESC LIMIT " . (int)$briefsCount);
                     $bStmt->execute([$tenantId]);
                 } else {
-                    $bStmt = $pdo->prepare("SELECT * FROM blog_posts WHERE status = 'published' AND post_type = 'brief' AND tenant_id IS NULL ORDER BY published_at DESC LIMIT " . (int)$briefsCount);
+                    $bStmt = $pdo->prepare("SELECT * FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND post_type = 'brief' AND tenant_id IS NULL ORDER BY published_at DESC LIMIT " . (int)$briefsCount);
                     $bStmt->execute([]);
                 }
                 $briefs = $bStmt->fetchAll(\PDO::FETCH_OBJ);
@@ -311,17 +351,99 @@ class HomeController
     }
 
     /**
-     * Muestra una página estática específica como página de inicio
+     * Acepta las fechas ya convertidas por el modelo y las fechas de texto.
      */
+    private static function isPublicationDue($publishedAt): bool
+    {
+        if (empty($publishedAt)) return true;
+        if ($publishedAt instanceof \DateTimeInterface) {
+            $timestamp = $publishedAt->getTimestamp();
+        } elseif (is_string($publishedAt)) {
+            $timestamp = strtotime($publishedAt);
+        } else {
+            return false;
+        }
+        return $timestamp !== false && $timestamp <= time();
+    }
+
+    /**
+     * La portada configurada no se puede mostrar (papelera, borrador, privada, programada o inexistente).
+     * El visitante ve el 404 normal del sitio (sin datos internos). Un administrador de ESTE sitio con la
+     * sesión abierta ve además un aviso con el motivo y dónde corregirlo.
+     */
+    private static function homepageUnavailable($page): string
+    {
+        http_response_code(404);
+        header('X-Robots-Tag: noindex');
+
+        $html = '';
+        try {
+            $html = (string) View::renderTheme('404');
+        } catch (\Throwable $e) {
+            $html = '';
+        }
+        if ($html === '') {
+            $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+                  . '<title>404</title></head><body style="font-family:sans-serif;text-align:center;padding:4rem 1rem">'
+                  . '<h1>404</h1><p>Página no encontrada</p><p><a href="/">Ir al inicio</a></p></body></html>';
+        }
+
+        try {
+            $admin = $_SESSION['admin'] ?? null;
+            $tenantId = (int) (TenantManager::currentTenantId() ?? 0);
+            if (!is_array($admin) || empty($admin['id']) || $tenantId === 0 || (int) ($admin['tenant_id'] ?? 0) !== $tenantId) {
+                return $html;
+            }
+
+            $en = function_exists('detectLanguage') && detectLanguage() === 'en';
+            $fix = admin_url('pages');
+            if (!$page || (int) ($page->tenant_id ?? 0) !== $tenantId) {
+                $why = $en ? 'the page set as homepage no longer exists' : 'la página configurada como portada ya no existe';
+            } elseif (($page->status ?? '') === 'trash') {
+                $why = $en ? 'it is in the trash' : 'está en la papelera';
+                $fix = admin_url('pages/trash');
+            } elseif (($page->status ?? '') !== 'published') {
+                $why = $en ? 'it is not published (draft)' : 'no está publicada (borrador)';
+            } elseif (($page->visibility ?? 'public') !== 'public') {
+                $why = $en ? 'it is not public' : 'no es pública';
+            } elseif (!self::isPublicationDue($page->published_at)) {
+                $ts = $page->published_at instanceof \DateTimeInterface ? $page->published_at->getTimestamp() : strtotime((string) $page->published_at);
+                $when = $ts ? gmdate('d/m/Y H:i', $ts) . ' UTC' : '';
+                $why = $en ? "it is scheduled for {$when} (site time is UTC)" : "está programada para el {$when} (la hora del sitio es UTC)";
+            } else {
+                $why = $en ? 'unknown reason' : 'motivo desconocido';
+            }
+
+            $title = $en ? 'Only you can see this notice: your homepage is not being displayed.' : 'Solo tú ves este aviso: tu portada no se está mostrando.';
+            $reasonLbl = $en ? 'Reason' : 'Motivo';
+            $hint = $en ? 'Fix it in Pages: restore or publish it (leave the publish date empty to publish now) and set it as the homepage.'
+                        : 'Corrígelo en Páginas: restáurala o publícala (deja vacía la fecha de publicación para publicar ya) y márcala como portada.';
+            $btn = $en ? 'Go to Pages' : 'Ir a Páginas';
+            $fixUrl = htmlspecialchars($fix, ENT_QUOTES, 'UTF-8');
+            $banner = '<div style="position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#fff3cd;color:#664d03;'
+                    . 'border-bottom:2px solid #ffda6a;padding:12px 16px;font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;text-align:center">'
+                    . '<strong>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</strong> '
+                    . htmlspecialchars($reasonLbl, ENT_QUOTES, 'UTF-8') . ': ' . htmlspecialchars($why, ENT_QUOTES, 'UTF-8') . '. '
+                    . htmlspecialchars($hint, ENT_QUOTES, 'UTF-8')
+                    . ' <a href="' . $fixUrl . '" style="color:#664d03;font-weight:700;text-decoration:underline">' . htmlspecialchars($btn, ENT_QUOTES, 'UTF-8') . '</a></div>';
+
+            header('Cache-Control: no-store, private');
+            $out = preg_replace('/<body[^>]*>/i', '$0' . $banner, $html, 1, $n);
+            return ($n && is_string($out)) ? $out : $banner . $html;
+        } catch (\Throwable $e) {
+            return $html;
+        }
+    }
+
+    /** Muestra una página estática específica como página de inicio. */
     private function showStaticPage($pageId, bool $isFrontPage = false)
     {
         try {
             $page = Page::find($pageId);
 
-            if (!$page || $page->status !== 'published') {
+            if (!$page || $page->status !== 'published' || (int)($page->tenant_id??0)!==(int)(TenantManager::currentTenantId()??0) || ($page->visibility??'public')!=='public' || !self::isPublicationDue($page->published_at)) {
                 error_log("HomeController: Página ID {$pageId} no encontrada o no publicada");
-                http_response_code(404);
-                return "Página no encontrada";
+                return self::homepageUnavailable($page ?: null);
             }
 
             $currentLocale = detectLanguage();
@@ -356,6 +478,7 @@ class HomeController
             // Cargar personalizaciones de página
             $pageCustomizations = $this->loadPageCustomizations($page->id);
 
+            \Screenart\Musedock\Services\Editorial\PagePresenter::apply($page,$displayData);
             return View::renderTheme($templateName, [
                 'page' => $page,
                 'translation' => $displayData,
@@ -379,14 +502,21 @@ class HomeController
             $tenantId = \Screenart\Musedock\Services\TenantManager::currentTenantId();
 
             // Obtener el post
-            $stmt = $pdo->prepare("SELECT * FROM blog_posts WHERE id = ? AND status = 'published'");
-            $stmt->execute([$postId]);
+            $stmt = $pdo->prepare("SELECT * FROM blog_posts WHERE id = ? AND status = 'published' AND deleted_at IS NULL AND COALESCE(tenant_id, 0) = ?");
+            $stmt->bindValue(1, (int) $postId, \PDO::PARAM_INT);
+            $stmt->bindValue(2, (int) ($tenantId ?? 0), \PDO::PARAM_INT);
+            $stmt->execute();
             $post = $stmt->fetch(\PDO::FETCH_OBJ);
 
             if (!$post) {
                 error_log("HomeController: Post ID {$postId} no encontrado o no publicado");
                 http_response_code(404);
                 return "Post no encontrado";
+            }
+
+            // Privado o con contraseña: la misma protección que en su propia página
+            if (!\Screenart\Musedock\Services\BlogAccess::guard(['id' => (int) $post->id, 'tenant_id' => $post->tenant_id, 'visibility' => $post->visibility, 'password' => $post->password, 'user_id' => $post->user_id, 'user_type' => $post->user_type])) {
+                return;
             }
 
             // Detectar idioma y cargar traducción si existe
@@ -422,6 +552,9 @@ class HomeController
 
             // Obtener la plantilla seleccionada o usar la predeterminada (page = ancho completo)
             $template = $post->template ?? 'page';
+            if (!is_string($template) || !is_safe_template_name($template)) {
+                $template = 'page';
+            }
 
             // Determinar la ruta de la plantilla (igual lógica que BlogController)
             if (strpos($template, 'template-sidebar-') === 0 || $template === 'page') {

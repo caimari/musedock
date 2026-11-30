@@ -83,10 +83,11 @@ class PageViewStats
                 }
                 if ($mysql) {
                     $values = 'SELECT ? AS k, ? AS p' . str_repeat(' UNION ALL SELECT ?, ?', count($pairs) - 1);
-                    $join = "JOIN ({$values}) AS v ON SUBSTRING_INDEX(w.page_url, '?', 1) = v.p";
+                    // /contacto y /contacto/ son la misma página: se compara sin la barra final
+                    $join = "JOIN ({$values}) AS v ON TRIM(TRAILING '/' FROM SUBSTRING_INDEX(w.page_url, '?', 1)) = TRIM(TRAILING '/' FROM v.p)";
                 } else {
                     $values = implode(',', array_fill(0, count($pairs), '(?::text, ?::text)'));
-                    $join = "JOIN (VALUES {$values}) AS v(k, p) ON split_part(w.page_url, '?', 1) = v.p";
+                    $join = "JOIN (VALUES {$values}) AS v(k, p) ON rtrim(split_part(w.page_url, '?', 1), '/') = rtrim(v.p, '/')";
                 }
                 $stmt = $pdo->prepare("SELECT v.k, COUNT(DISTINCT w.ip_hash) AS u, COUNT(*) AS l
                     FROM web_analytics w {$join}

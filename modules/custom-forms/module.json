@@ -110,6 +110,33 @@
         "divider"
     ],
     "changelog": {
+        "pendiente (auditoría 2026-11-30)": [
+            "Seguridad: los adjuntos de formularios públicos ya no van a public/uploads/forms (se descargaban sin sesión). Se guardan en almacenamiento privado (storage/tenants/{tenant}/forms/{form}/, o storage/app/private/forms/{form}/ los globales) y el envío solo guarda la referencia «cf-file:…».",
+            "Nueva descarga por el panel: /admin/custom-forms/submissions/{id}/file/{campo} (sesión, permiso custom_forms.submissions.view y envío de un formulario de este sitio) y /musedock/custom-forms/submissions/{id}/file/{campo} (superadmin). Siempre como descarga (attachment, nosniff, sin caché). Las URL antiguas de public/uploads/forms se siguen leyendo.",
+            "El aviso por email y el CSV enlazan esa descarga del panel en el dominio del sitio (antes APP_URL); al visitante nunca se le envía la referencia del adjunto.",
+            "Si el formulario no guarda envíos, los adjuntos se descartan (no habría forma autenticada de descargarlos). Límite duro: 5 envíos con adjunto por IP y formulario a la hora.",
+            "La ficha de un envío en el superadmin recibe ya los campos del formulario (salía vacía)."
+        ],
+        "pendiente (2026-11-29)": [
+            "El aviso de cada envío dice de qué web viene: el asunto termina en « · dominio» (todas las webs avisan a hello@musedock.com) y el cuerpo lleva «Web: dominio/página».",
+            "Antispam sin captcha (SpamGuard): hora de carga firmada (_ft, menos de 3 s = bot; la página cacheada la renueva por /csrf-token), campo trampa _hp_web también en /contact y /soporte (antes no tenían ninguno), «Test/Test», enlaces o «* * *» en el nombre, HTML o 3+ enlaces en el mensaje, correos temporales, cirílico, límites por IP (3 en 10 min, 8 en 24 h) y por correo (3 en 24 h), y campañas (mismo texto 2 veces en 30 días). Señales débiles (sin sello, sello caducado, 1-2 enlaces, nombre pegado tipo «RobertBloms») solo cuentan si se juntan dos.",
+            "El spam se guarda marcado (is_spam, con el motivo en notas), no manda aviso ni suma al contador, y el visitante ve el mismo «recibido». Simulado sobre los 811 envíos históricos: 763 marcados (650 si el bot ejecutara JS y esperara); lo que pasa son cartas comerciales escritas a mano.",
+            "Prueba: tests/custom_forms_spamguard_test.php (30 comprobaciones, sin base de datos).",
+            "El aviso de cada web va a su dueño: los 35 formularios que avisaban a hello@musedock.com pasan al contact_email de su web (medios → editorial@screeneditorial.com). Y se corrige solo: si el aviso de una web cliente apunta a una dirección global del CMS (MAIL_FROM_ADDRESS o contact_email/site_email del sitio principal) y la web ya tiene contacto propio, se envía a ese contacto y se guarda en el formulario."
+        ],
+        "pendiente (2026-11-28)": [
+            "Arreglado el error 500 de la lista de formularios del panel (/admin/custom-forms) cuando un formulario tiene descripción: usaba Str::limit(), que el CMS no tiene; ahora mb_strimwidth().",
+            "El icono de la bandeja de entrada daba 404: el enlace salía sin el número del formulario (/admin/custom-forms//submissions). Arreglado en route() para todas las rutas con un único parámetro.",
+            "Nueva ruta /admin/custom-forms/submissions («Envíos» del menú, que no existía): con un solo formulario lleva a sus envíos y con varios a la lista de formularios.",
+            "Privacidad: el panel de cada sitio ya no lista ni abre los formularios globales del CMS principal (se veían el del pie de musedock.com, su número de envíos y su email de aviso).",
+            "La lista de envíos de un formulario daba error 500 (filtros con request('campo'), que devolvía un objeto). Arreglado en el helper request().",
+            "Los iconos de acciones (editar, envíos, borrar) van separados en vez de pegados, en las listas de formularios y de envíos (tenant y superadmin).",
+            "La vista previa de cada envío en la lista mostraba «Array | Array | Array» (getFormattedData() da etiqueta y valor por campo): ahora muestra los valores, en el panel de cada sitio y en el superadmin.",
+            "La ficha de un envío en el panel de cada sitio salía sin datos: el controlador no le pasaba los campos del formulario.",
+            "La fecha de los envíos salía como 1970: el modelo descartaba created_at/updated_at al cargar (no están en $fillable) y las vistas pasaban a strtotime() lo que llegara. FormSubmission conserva ahora sus fechas al cargar y las vistas aceptan fecha como texto u objeto.",
+            "El aviso de un envío lleva Reply-To con el email de quien rellenó el formulario: al pulsar «Responder» se le contesta a esa persona (antes iba a la dirección de respuesta general del sitio).",
+            "Pendiente: la ruta /admin/custom-forms/fields/{id} apunta a un método getField que no existe en el controlador del tenant."
+        ],
         "pendiente (2026-11-15)": [
             "El shortcode [custom-form slug=\"…\"] encuentra los formularios del tenant actual; antes solo buscaba formularios globales y en las webs de cliente salía vacío."
         ],

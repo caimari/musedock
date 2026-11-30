@@ -413,3 +413,17 @@
             padding: 8px 10px;
          }
     }
+
+/* Mobile viewport safety: all controls stay reachable, including landscape and safe areas. */
+@media (max-width: 768px) {
+    #cookie-consent-popup {box-sizing:border-box;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;}
+    #cookie-consent-popup.cookie-layout-card {width:calc(100% - 24px);max-width:none;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:20px;}
+    #cookie-consent-popup.cookie-layout-bar {max-height:85vh;max-height:85dvh;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));}
+    #cookie-consent-popup.cookie-layout-modal {height:100vh;height:100dvh;max-height:none;overflow-y:auto;padding:12px;}
+    #cookie-consent-popup.cookie-layout-modal .cookie-popup-content {max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;}
+    #cookie-consent-popup .cookie-popup-content p {min-width:0;}
+    #cookie-consent-popup .cookie-popup-actions {flex-wrap:wrap;}
+    #cookie-consent-popup .cookie-btn {white-space:normal;min-height:44px;}
+    #cookie-preferences-modal {height:100vh;height:100dvh;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));}
+    #cookie-preferences-modal .modal-content {max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);}
+}

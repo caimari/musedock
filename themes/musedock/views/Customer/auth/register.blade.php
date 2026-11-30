@@ -28,6 +28,9 @@
             <form action="{{ url('/newsletter/subscribe') }}" method="POST">
               {!! csrf_field() !!}
               <input type="hidden" name="_page_url" value="/register#lista-espera">
+              {{-- Antispam sin captcha (hora de carga firmada + campo trampa) --}}
+              <input type="hidden" name="_ft" value="{{ form_time_token() }}">
+              <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>
               <label for="wl-name" style="font-size:0.85rem; font-weight:600; color:#243141;">{{ __('Nombre') }} <span style="color:#8a94a6; font-weight:400;">({{ __('opcional') }})</span></label>
               <input id="wl-name" type="text" name="name" class="form-control" style="margin:4px 0 12px;">
               <label for="wl-email" style="font-size:0.85rem; font-weight:600; color:#243141;">{{ __('Email') }}</label>

@@ -68,6 +68,12 @@ class PluginsController
             exit;
         }
 
+        if (!TenantPluginManager::uploadsEnabled()) {
+            flash('error', 'La instalación de plugins desde ZIP está desactivada en este servidor. Contacta con el administrador.');
+            header('Location: ' . admin_url('/plugins'));
+            exit;
+        }
+
         if (!isset($_FILES['plugin_zip'])) {
             flash('error', 'No se seleccionó ningún archivo.');
             header('Location: ' . admin_url('/plugins'));
@@ -274,8 +280,11 @@ class PluginsController
             exit;
         }
 
-        $pluginDir = TenantPluginManager::resolvePluginPath($tenantId, $slug);
-        if (!$pluginDir || !is_dir($pluginDir)) {
+        // Solo se descargan los plugins propios del tenant, nunca el código de los compartidos.
+        $pluginDir = TenantPluginManager::isValidSlug((string) $slug)
+            ? TenantPluginManager::getPluginsPath($tenantId) . '/' . $slug
+            : null;
+        if (!$pluginDir || !is_dir($pluginDir) || is_link($pluginDir)) {
             flash('error', 'Plugin no encontrado en disco.');
             header('Location: ' . admin_url('/plugins'));
             exit;

@@ -24,6 +24,16 @@
               <label class="form-label">Programar (opcional)</label>
               <input class="form-control" type="datetime-local" name="scheduled_at">
             </div>
+            @if(!empty($networkAudiences))
+            <div class="col-12">
+              <label class="form-label">¿A quién va? <small class="text-muted">(lista única de la red: solo reciben quienes eligieron ese medio)</small></label>
+              <select class="form-select" name="audience">
+                @foreach($networkAudiences as $__k => $__l)
+                  <option value="{{ $__k }}" @selected(($_GET['audience'] ?? '') === $__k)>{{ $__l }}</option>
+                @endforeach
+              </select>
+            </div>
+            @endif
             <div class="col-12">
               <label class="form-label">Asunto</label>
               <input class="form-control" name="subject" required>

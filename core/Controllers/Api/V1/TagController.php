@@ -29,6 +29,9 @@ class TagController
         $stmt->execute([$tenantId]);
         $tags = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
+        $translations=\Screenart\Musedock\Services\TaxonomyTranslations::readMany('tags',array_column($tags,'id'),(int)$tenantId);
+        foreach($tags as &$row) $row['translations']=$translations[(int)$row['id']]??new \stdClass();
+        unset($row);
         echo json_encode([
             'success'   => true,
             'tenant_id' => $tenantId,
@@ -53,6 +56,7 @@ class TagController
         }
         $this->enforceTenantAccess($tag);
 
+        $tag['translations']=\Screenart\Musedock\Services\TaxonomyTranslations::readMany('tags',[$id],$tag['tenant_id']?(int)$tag['tenant_id']:null)[$id]??new \stdClass();
         echo json_encode(['success' => true, 'tag' => $tag], JSON_UNESCAPED_UNICODE);
     }
 
@@ -73,6 +77,7 @@ class TagController
             ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'name is required.');
         }
 
+        $translations=$this->translations($input,(int)$tenantId);
         $name = ContentPolicy::plain($input['name']);
         $slug = $this->slugify(!empty($input['slug']) ? $input['slug'] : $name);
 
@@ -85,6 +90,7 @@ class TagController
             ApiKeyAuth::respond(409, 'DUPLICATE', "A tag with slug '{$slug}' already exists.");
         }
 
+        $pdo->beginTransaction();
         $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
         if ($driver === 'mysql') {
             $ins = $pdo->prepare("INSERT INTO blog_tags (tenant_id, name, slug, post_count, created_at, updated_at) VALUES (?, ?, ?, 0, NOW(), NOW())");
@@ -96,10 +102,15 @@ class TagController
             $newId = (int) $ins->fetchColumn();
         }
 
+        \Screenart\Musedock\Services\TaxonomyTranslations::save('tags',$newId,(int)$tenantId,$translations);
+        if(isset($input['description'])) $pdo->prepare('UPDATE blog_tags SET description=? WHERE id=?')->execute([ContentPolicy::plain($input['description']),$newId]);
+        $pdo->commit();
+        \Screenart\Musedock\Services\TaxonomyTranslations::readMany('tags',[$newId],(int)$tenantId);
+        \Screenart\Musedock\Cache\HtmlCache::onTaxonomySaved((int)$tenantId);
         http_response_code(201);
         echo json_encode([
             'success' => true,
-            'tag'     => ['id' => $newId, 'name' => $name, 'slug' => $slug, 'tenant_id' => $tenantId],
+            'tag'     => ['id' => $newId, 'name' => $name, 'slug' => $slug, 'tenant_id' => $tenantId, 'translations' => $translations],
         ], JSON_UNESCAPED_UNICODE);
     }
 
@@ -122,6 +133,7 @@ class TagController
         }
         $this->enforceTenantAccess($tag);
 
+        $translations=$this->translations($input,$tag['tenant_id']?(int)$tag['tenant_id']:null);
         $sets = [];
         $params = [];
 
@@ -134,16 +146,21 @@ class TagController
             $params[] = $this->slugify($input['slug']);
         }
 
-        if (empty($sets)) {
+        if(isset($input['description'])) { $sets[]='description = ?'; $params[]=ContentPolicy::plain($input['description']); }
+        if (empty($sets) && !array_key_exists('translations',$input)) {
             ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'No fields to update.');
         }
 
         $sets[] = "updated_at = NOW()";
         $params[] = $id;
 
+        $pdo->beginTransaction();
         $pdo->prepare("UPDATE blog_tags SET " . implode(', ', $sets) . " WHERE id = ?")->execute($params);
 
-        echo json_encode(['success' => true, 'tag' => ['id' => $id]], JSON_UNESCAPED_UNICODE);
+        \Screenart\Musedock\Services\TaxonomyTranslations::save('tags',$id,$tag['tenant_id']?(int)$tag['tenant_id']:null,$translations);
+        $pdo->commit();
+        \Screenart\Musedock\Cache\HtmlCache::onTaxonomySaved($tag['tenant_id']?(int)$tag['tenant_id']:null);
+        echo json_encode(['success' => true, 'tag' => ['id' => $id, 'translations' => $translations]], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -170,6 +187,12 @@ class TagController
     }
 
     // =========================================================================
+
+    private function translations(array $input, ?int $tenant): array
+    {
+        try { return \Screenart\Musedock\Services\TaxonomyTranslations::normalize('tags',$tenant,$input['translations']??[]); }
+        catch (\InvalidArgumentException $e) { ApiKeyAuth::respond(422,'VALIDATION_ERROR',$e->getMessage()); return []; }
+    }
 
     private function enforceTenantAccess(array $row): void
     {

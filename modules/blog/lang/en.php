@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'taxonomy_translations' => 'Translations',
+    'taxonomy_translation_name' => 'Translated name',
+    'taxonomy_translation_description' => 'Translated description',
+    'taxonomy_translation_invalid' => 'Invalid translation: check the active language and field lengths.',
+    'taxonomy_translation_help' => 'One tag or category with names in different languages. URLs and articles stay the same. Leave the name empty to use the original; proper names normally remain unchanged.',
+
     // General
     'title' => 'Blog',
     'posts' => 'Posts',

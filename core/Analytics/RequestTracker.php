@@ -11,7 +11,7 @@ namespace Screenart\Musedock\Analytics;
  */
 class RequestTracker
 {
-    private const SKIP_PREFIXES = ['/musedock/', '/admin/', '/api/', '/assets/', '/vendor/', '/uploads/', '/media/', '/oauth/', '/.well-known/'];
+    private const SKIP_PREFIXES = ['/musedock/', '/admin/', '/api/', '/assets/', '/vendor/', '/uploads/', '/media/', '/oauth/', '/.well-known/', '/preview/'];
     private const SKIP_EXT = ['.css', '.js', '.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.pdf', '.zip', '.xml', '.json', '.php', '.php7', '.env', '.log', '.yml'];
     private const ATTACK = ['/.env', '/.git', '/wp-', '/phpmyadmin', '/xmlrpc', '/shell', '/webshell', '/passwd', '/setup-config'];
     private const BOTS = ['bot', 'crawl', 'spider', 'slurp', 'googlebot', 'bingbot', 'yandex', 'baidu', 'facebookexternalhit'];

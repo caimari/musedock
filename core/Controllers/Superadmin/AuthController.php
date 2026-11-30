@@ -12,13 +12,13 @@ class AuthController
         SessionSecurity::startSession();
         
         // Verificar si ya hay una sesión activa y redirigir al dashboard
-        if (isset($_SESSION['super_admin']) || isset($_SESSION['admin']) || isset($_SESSION['user'])) {
+        if ((SessionSecurity::getAuthenticatedUser()['type'] ?? '') === 'super_admin') {
             header('Location: ' . self::consumeMcpReturn());
             exit;
         }
         
         // Intentar restaurar sesión desde token "recordarme" si no hay sesión activa
-        if (SessionSecurity::checkRemembered()) {
+        if (SessionSecurity::checkRemembered() && (SessionSecurity::getAuthenticatedUser()['type'] ?? '') === 'super_admin') {
             header('Location: ' . self::consumeMcpReturn());
             exit;
         }
@@ -31,8 +31,8 @@ class AuthController
     public function authenticate()
     {
         SessionSecurity::startSession();
-        $email = trim($_POST['email'] ?? '');
-        $password = trim($_POST['password'] ?? '');
+        $email = strtolower(trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : ''));
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
         $rememberMe = isset($_POST['remember']); // Verificar si se marcó "Recordarme"
         $ip = IPHelper::getRealIP(); // Obtener IP real (compatible con Cloudflare)
 
@@ -85,7 +85,7 @@ class AuthController
         $db = Database::connect();
 
         // 1. Verificar Superadmin
-        $stmt = $db->prepare("SELECT * FROM super_admins WHERE email = :email LIMIT 1");
+        $stmt = $db->prepare("SELECT * FROM super_admins WHERE LOWER(email) = LOWER(:email) LIMIT 1");
         $stmt->execute(['email' => $email]);
         $user = $stmt->fetch(\PDO::FETCH_ASSOC);
         if ($user && password_verify($password, $user['password'])) {
@@ -96,13 +96,20 @@ class AuthController
             \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $email);
 
             SessionSecurity::regenerate();
-            $_SESSION['super_admin'] = [
+            $sessionData = [
                 'id' => $user['id'],
                 'email' => $user['email'],
+                'auth_version'=>(int)($user['auth_version']??0),
+                'credential_stamp'=>hash('sha256', $user['password']),
                 'name' => $user['name'] ?? $email,
                 'role' => $user['role'] ?? 'superadmin',
                 'avatar' => $user['avatar'] ?? null
             ];
+            if (!empty($user['two_factor_enabled'])) {
+                $this->startTwoFactorChallenge('super_admin', $sessionData, $rememberMe);
+            }
+            $_SESSION['super_admin'] = $sessionData;
+            $_SESSION['last_active'] = time();
 
             // Si se marcó "Recordarme", crear token y marcar sesión como persistente
             if ($rememberMe) {
@@ -115,7 +122,7 @@ class AuthController
         }
         
         // 2. Verificar Admin global (tenant_id NULL)
-        $stmt = $db->prepare("SELECT * FROM admins WHERE email = :email AND tenant_id IS NULL LIMIT 1");
+        $stmt = $db->prepare("SELECT * FROM admins WHERE LOWER(email) = LOWER(:email) AND tenant_id IS NULL LIMIT 1");
         $stmt->execute(['email' => $email]);
         $user = $stmt->fetch(\PDO::FETCH_ASSOC);
         if ($user && password_verify($password, $user['password'])) {
@@ -126,14 +133,21 @@ class AuthController
             \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $email);
 
             SessionSecurity::regenerate();
-            $_SESSION['admin'] = [
+            $sessionData = [
                 'id' => $user['id'],
                 'email' => $user['email'],
+                'auth_version'=>(int)($user['auth_version']??0),
+                'credential_stamp'=>hash('sha256', $user['password']),
                 'name' => $user['name'] ?? $email,
                 'tenant_id' => null,
                 'role' => 'admin',
                 'avatar' => $user['avatar'] ?? null
             ];
+            if (!empty($user['two_factor_enabled'])) {
+                $this->startTwoFactorChallenge('admin', $sessionData, $rememberMe);
+            }
+            $_SESSION['admin'] = $sessionData;
+            $_SESSION['last_active'] = time();
 
             // Si se marcó "Recordarme", crear token y marcar sesión como persistente
             if ($rememberMe) {
@@ -146,7 +160,7 @@ class AuthController
         }
 
         // 3. Verificar Usuario CMS global (tenant_id NULL)
-        $stmt = $db->prepare("SELECT * FROM users WHERE email = :email AND tenant_id IS NULL LIMIT 1");
+        $stmt = $db->prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(:email) AND tenant_id IS NULL LIMIT 1");
         $stmt->execute(['email' => $email]);
         $user = $stmt->fetch(\PDO::FETCH_ASSOC);
         if ($user && password_verify($password, $user['password'])) {
@@ -157,13 +171,20 @@ class AuthController
             \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $email);
 
             SessionSecurity::regenerate();
-            $_SESSION['user'] = [
+            $sessionData = [
                 'id' => $user['id'],
                 'email' => $user['email'],
+                'auth_version'=>(int)($user['auth_version']??0),
+                'credential_stamp'=>hash('sha256', $user['password']),
                 'name' => $user['name'] ?? $email,
                 'tenant_id' => null,
                 'avatar' => $user['avatar'] ?? null
             ];
+            if (!empty($user['two_factor_enabled'])) {
+                $this->startTwoFactorChallenge('user', $sessionData, $rememberMe);
+            }
+            $_SESSION['user'] = $sessionData;
+            $_SESSION['last_active'] = time();
 
             // Si se marcó "Recordarme", crear token y marcar sesión como persistente
             if ($rememberMe) {
@@ -189,6 +210,20 @@ class AuthController
         }
 
         header('Location: /musedock/login');
+        exit;
+    }
+
+    private function startTwoFactorChallenge(string $type, array $sessionData, bool $remember): never
+    {
+        unset($_SESSION['super_admin'], $_SESSION['admin'], $_SESSION['user'], $_SESSION['persistent']);
+        $_SESSION['2fa_pending_user_id'] = $sessionData['id'];
+        $_SESSION['2fa_pending_user_type'] = $type;
+        $_SESSION['2fa_pending_user_data'] = $sessionData;
+        $_SESSION['2fa_pending_expires'] = time() + 300;
+        $_SESSION['2fa_pending_attempts'] = 0;
+        $_SESSION['2fa_pending_remember'] = $remember;
+        SessionSecurity::regenerate();
+        header('Location: /musedock/login/2fa');
         exit;
     }
 

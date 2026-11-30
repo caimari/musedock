@@ -82,7 +82,9 @@
                     <div class="row">
                         <div class="col-xl-12">
                             <div class="hero-cap text-center">
-                                <h2>{{ !empty($customizations->slider_title) ? $customizations->slider_title : ($translation->title ?? '') }}</h2>
+                                @php $__heroTag = (!empty($customizations->hide_title) && empty($page->is_homepage)) ? 'h1' : 'h2'; @endphp
+                                {{-- Si la página oculta su título, el de la cabecera es el h1 (el que lee Google) --}}
+                                <{!! $__heroTag !!}>{{ !empty($customizations->slider_title) ? $customizations->slider_title : ($translation->title ?? '') }}</{!! $__heroTag !!}>
                                 @if(!empty($customizations->slider_content))
                                     <div class="hero-subtitle mt-3">
                                         {!! $customizations->slider_content !!}

@@ -234,7 +234,7 @@ class PrivateDriver
     {
         $fullPath = $this->storageBase . '/' . $path;
 
-        if (!file_exists($fullPath)) {
+        if (!is_file($fullPath) || !\Screenart\Musedock\Helpers\PathValidator::isWithinDirectory($fullPath, $this->storageBase)) {
             return false;
         }
 
@@ -257,8 +257,12 @@ class PrivateDriver
     {
         try {
             $db = \Screenart\Musedock\Database::connect();
-            $stmt = $db->prepare("SELECT user_id FROM media WHERE path = :path AND driver_type = 'private' LIMIT 1");
-            $stmt->execute(['path' => $path]);
+            $tenant = function_exists('tenant_id') ? tenant_id() : null;
+            $scope = $tenant === null ? 'tenant_id IS NULL' : 'tenant_id = :tenant_id';
+            $stmt = $db->prepare("SELECT user_id FROM media WHERE path = :path AND driver_type = 'private' AND {$scope} LIMIT 1");
+            $params = ['path' => $path];
+            if ($tenant !== null) $params['tenant_id'] = (int)$tenant;
+            $stmt->execute($params);
             $record = $stmt->fetch(\PDO::FETCH_ASSOC);
 
             if (!$record) {

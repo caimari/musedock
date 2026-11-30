@@ -53,6 +53,13 @@
         "allowed_cta_layouts": ["horizontal", "centered", "box"]
     },
     "changelog": {
+        "pendiente (auditoría 2026-11-30)": [
+            "Seguridad: el shortcode [element id=\"N\"] solo muestra elementos del propio sitio o globales (antes, por id, podía mostrar los de otro tenant).",
+            "Seguridad: los avisos de error del panel (lista, crear, editar) se escapan con json_encode y banderas HEX dentro del <script>."
+        ],
+        "pendiente (2026-11-28)": [
+            "La lista de elementos (tenant y superadmin) ya no da error 500 cuando un elemento tiene descripción: usaba \\Str::limit(), que el CMS no tiene; ahora mb_strimwidth()."
+        ],
         "pendiente (auditoría 2026-10-05)": [
             "Logs: la comprobación de tablas funciona en PostgreSQL (SHOW TABLES fallaba en cada visita) y el mensaje de carga solo sale con APP_DEBUG.",
             "Seguridad: la imagen de cabecera guarda la extensión del tipo real, no la del nombre del fichero."

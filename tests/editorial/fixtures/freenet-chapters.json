@@ -1,0 +1,74 @@
+[
+  {
+    "id": 7460,
+    "title": "Cómo arranca un ordenador: del botón de encendido a UEFI, GRUB y el kernel",
+    "slug": "como-arranca-un-ordenador-uefi-bios-grub-kernel",
+    "excerpt": "Capítulo 1/6 de Freenet: explicación práctica de arranque de un ordenador, conceptos esenciales, ejemplos y enlaces con la colección."
+  },
+  {
+    "id": 7461,
+    "title": "Qué es el kernel: procesos, memoria, controladores y seguridad del sistema operativo",
+    "slug": "que-es-kernel-nucleo-sistema-operativo-funciones",
+    "excerpt": "Capítulo 2/6 de Freenet: explicación práctica de kernel y sistema operativo, conceptos esenciales, ejemplos y enlaces con la colección."
+  },
+  {
+    "id": 7462,
+    "title": "Windows, Linux, macOS y Android: qué kernel usa cada sistema y por qué son distintos",
+    "slug": "windows-linux-macos-android-kernel-diferencias",
+    "excerpt": "Capítulo 3/6 de Freenet: explicación práctica de sistemas operativos comparados, conceptos esenciales, ejemplos y enlaces con la colección."
+  },
+  {
+    "id": 7463,
+    "title": "x86-64 y ARM64: por qué un programa funciona en un ordenador y falla en otro",
+    "slug": "x86-64-arm64-compatibilidad-programas-abi",
+    "excerpt": "Capítulo 4/6 de Freenet: explicación práctica de arquitecturas de procesador, conceptos esenciales, ejemplos y enlaces con la colección."
+  },
+  {
+    "id": 7464,
+    "title": "Qué es Wine y cómo ejecutar programas de Windows en Linux sin instalar Windows",
+    "slug": "que-es-wine-ejecutar-programas-windows-linux-guia",
+    "excerpt": "Capítulo 5/6 de Freenet: explicación práctica de wine y compatibilidad, conceptos esenciales, ejemplos y enlaces con la colección."
+  },
+  {
+    "id": 7465,
+    "title": "Cómo empezar un sistema operativo desde cero: firmware, kernel mínimo y máquina virtual",
+    "slug": "crear-sistema-operativo-desde-cero-uefi-qemu-kernel",
+    "excerpt": "Capítulo 6/6 de Freenet: explicación práctica de primer sistema operativo, conceptos esenciales, ejemplos y enlaces con la colección."
+  },
+  {
+    "id": 7466,
+    "title": "Kernel monolítico, microkernel e híbrido: diferencias, seguridad y rendimiento",
+    "slug": "kernel-monolitico-microkernel-hibrido-diferencias-seguridad",
+    "excerpt": "Capítulo 7 de Freenet: kernel monolítico, microkernel e híbrido. Ventajas, límites, ejemplos Linux, XNU y seL4, aislamiento y rendimiento."
+  },
+  {
+    "id": 7467,
+    "title": "Cómo arranca un kernel: ensamblador, C, Rust y primeros servicios",
+    "slug": "como-arranca-kernel-sin-sistema-operativo-ensamblador-c-rust",
+    "excerpt": "Capítulo 8 de Freenet: por qué un kernel no dispone todavía de servicios, cómo comienza a ejecutarse y para qué sirven ensamblador, C y Rust."
+  },
+  {
+    "id": 7468,
+    "title": "IPC: cómo se comunican los procesos y los microkernels",
+    "slug": "ipc-comunicacion-procesos-mensajes-memoria-compartida-microkernel",
+    "excerpt": "Capítulo 9 de Freenet: IPC, mensajes, memoria compartida, sincronización y capacidades en sistemas operativos y microkernels."
+  },
+  {
+    "id": 7469,
+    "title": "Memoria virtual y MMU: cómo se aíslan los procesos",
+    "slug": "memoria-virtual-mmu-tablas-paginas-aislamiento-procesos",
+    "excerpt": "Capítulo 10 de Freenet: memoria virtual, traducción MMU, tablas de páginas, TLB, fallos de página, swap y protección entre procesos."
+  },
+  {
+    "id": 7470,
+    "title": "Qué es un driver: controladores, kernel, DMA e IOMMU",
+    "slug": "drivers-controladores-kernel-linux-windows-dma-iommu",
+    "excerpt": "Capítulo 11 de Freenet: cómo funcionan los drivers, qué diferencia a los controladores Windows y Linux y para qué sirven DMA e IOMMU."
+  },
+  {
+    "id": 7471,
+    "title": "Modo usuario y modo kernel: rings, privilegios y syscalls",
+    "slug": "modo-usuario-modo-kernel-rings-cpu-llamadas-sistema",
+    "excerpt": "Capítulo 12 de Freenet: modo usuario, modo kernel, rings de x86, niveles ARM64, syscalls, excepciones y seguridad del procesador."
+  }
+]

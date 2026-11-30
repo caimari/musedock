@@ -1,12 +1,46 @@
 {
-  "name": "Social Publisher",
+  "name": "Redes sociales",
   "slug": "instagram-gallery",
-  "version": "3.2.0",
+  "version": "4.1.0",
   "changelog": [
     {
-      "version": "pendiente (auditoría 2026-10-05)",
-      "date": "2026-10-05",
+      "version": "pendiente",
+      "date": "2026-11-30",
       "changes": [
+        "Carrusel de la galería web: ya no se sale de su columna (el tema fuerza overflow visible en todo el pie; ahora el carrusel lo anula con !important). Flechas propias que se atenúan en los extremos, avance continuo con el ratón encima de una flecha, clic = una tarjeta, arrastrar con el ratón y deslizar con el dedo; un arrastre no abre el enlace. screenai.es deja de usar sus flechas provisionales en el JavaScript personalizado.",
+        "Galería web al día: al publicarse algo en Instagram desde la cola se sincroniza esa cuenta y se vacía la caché HTML de los sitios con un widget [instagram connection=N]. Antes solo se sincronizaba cada 6 h y la página seguía en caché: el carrusel del pie de screenai.es se quedaba en 3 publicaciones.",
+        "Arreglado: la galería web salía siempre vacía. Las URL firmadas de Instagram superan 500 caracteres y media_url/thumbnail_url/permalink eran VARCHAR(500): cada publicación fallaba al guardarse aunque la sincronización dijera OK. Migración 2026_11_29_000000_long_media_urls (TEXT) aplicada; @screeneditorial pasa de 0 a 3 publicaciones.",
+        "El shortcode [instagram …] funciona también en widgets de texto con «Procesar shortcodes» (process_shortcodes del core llama a apply_instagram_shortcodes si el módulo está cargado)."
+      ]
+    },
+    {
+      "version": "4.1.0",
+      "date": "2026-11-29",
+      "changes": [
+        "Nombre visible «Redes sociales» (antes Social Publisher); el nombre interno instagram-gallery, las URL y los permisos no cambian.",
+        "Arreglado: desde el superadmin, «Volver» en «Ver publicaciones» y en «Galería web» llevaba a /admin/social-publisher (vista vacía del medio) en vez de /musedock/social-publisher.",
+        "En el dominio principal (sin medio), abrir /admin/social-publisher… redirige a la misma pantalla en /musedock/social-publisher… (solo GET; las vueltas de Meta y el selector del editor no se tocan).",
+        "La pantalla de cuentas explica las dos funciones: publicar artículos (Instagram + Página de Facebook, con aprobación) y Galería web (botón «Galería web», antes «Shortcode»).",
+        "Guía del panel: dónde aparece «Publicar en redes», la galería web y en qué conexiones MCP están las herramientas.",
+        "Nuevo docs/FUNCIONAMIENTO.md con el funcionamiento vigente del módulo.",
+        "Instagram: máximo 5 hashtags (límite actual de Instagram); el texto propuesto pone 5 y el compositor avisa si hay más.",
+        "Colaboradores de Instagram (publicación «collab», hasta 3): campo en «Publicar en redes» con sugerencias del artículo, «cambiar» en la cola sin mover la hora y envío a Meta al publicar.",
+        "MCP: collaborators en propose_social_post y publish_social_post, y nueva set_social_collaborators para publicaciones pendientes o programadas."
+      ]
+    },
+    {
+      "version": "4.0.0",
+      "date": "2026-11-25",
+      "changes": [
+        "Cola de publicaciones con aprobación: nada sale en Instagram ni Facebook sin que una persona lo apruebe. Vistas Por aprobar, Programadas, Con problemas, Publicadas y Descartadas.",
+        "Nuevo compositor «Publicar en redes» en cada artículo: idioma, textos, menciones sacadas de los enlaces del artículo, hashtags, imágenes, portada y hora. Sustituye a la ventana «Compartir», que publicaba al momento.",
+        "Instagram en carrusel: láminas JPEG 1080×1350 con portada (titular, logotipo y colores del medio) y las fotos enteras, sin recortar.",
+        "Cuentas compartidas: una cuenta del superadmin solo la usan los sitios que se marquen, con tiempo mínimo entre publicaciones y propuestas automáticas de los artículos nuevos.",
+        "Seguridad: permisos y claves de Meta cifrados (AES-256-GCM) y fuera del navegador; las credenciales de Facebook son las de su propia app, no las de Instagram.",
+        "Reintentos seguros: si Meta no confirma, queda «sin confirmar» y no se repite solo; un mismo artículo no se publica dos veces en la misma cuenta, red e idioma.",
+        "Arreglados los dos crons: la renovación de permisos no funcionaba (los tokens caducaban) y la sincronización fallaba. Aviso por correo antes de caducar.",
+        "MCP: list_social_accounts, list_social_posts, preview_social_post, propose_social_post y publish_social_post (esta siempre la aprueba una persona).",
+        "Guía en español e inglés dentro del panel.",
         "Seguridad: un tenant solo puede modificar sus propias conexiones (no las globales compartidas).",
         "Logs: el mensaje de arranque solo sale con APP_DEBUG."
       ]
@@ -95,7 +129,7 @@
       ]
     }
   ],
-  "description": "Galería de Instagram con conexión a cuentas de Instagram Basic Display API. Permite a SuperAdmin y Tenants conectar sus cuentas de Instagram y mostrar sus publicaciones en galerías con múltiples diseños.",
+  "description": "Publica los artículos del blog en Instagram (carrusel) y Facebook con aprobación previa, y muestra galerías de Instagram en la web.",
   "author": "MuseDock",
   "enabled_by_default": true,
   "for_cms": true,

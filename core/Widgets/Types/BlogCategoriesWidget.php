@@ -145,10 +145,10 @@ class BlogCategoriesWidget extends WidgetBase
                         c.name,
                         c.slug,
                         c.created_at,
-                        COUNT(DISTINCT pc.post_id) as post_count
+                        COUNT(DISTINCT p.id) as post_count
                     FROM blog_categories c
                     LEFT JOIN blog_post_categories pc ON c.id = pc.category_id
-                    LEFT JOIN blog_posts p ON pc.post_id = p.id AND p.status = 'published' AND p.deleted_at IS NULL
+                    LEFT JOIN blog_posts p ON pc.post_id = p.id AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
                     WHERE c.deleted_at IS NULL";
 
             if ($hideEmpty) {

@@ -14,6 +14,9 @@
         }
     },
     "changelog": {
+        "pendiente (auditoría 2026-11-30)": [
+            "Seguridad: /media/id/{id} en el dominio principal solo sirve medios globales (tenant_id NULL); antes servía los de cualquier tenant por id secuencial. En cada tenant sigue igual: sus medios y los globales."
+        ],
         "1.1.0": [
             "Variante «large» (1600 px, WebP) con ?size=large para sliders y cabeceras a todo ancho.",
             "Si falta una variante (imágenes importadas o anteriores a las variantes), se genera en WebP la primera vez que se pide y queda guardada; GIF y SVG se sirven tal cual."

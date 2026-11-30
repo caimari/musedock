@@ -129,22 +129,7 @@ class RolesAndPermissionsSeeder
      */
     private function insertPermissionIfNotExists(array $data): void
     {
-        $stmt = $this->db->prepare("SELECT COUNT(*) FROM permissions WHERE slug = ? AND tenant_id IS NULL");
-        $stmt->execute([$data['slug']]);
-
-        if ($stmt->fetchColumn() == 0) {
-            $stmt = $this->db->prepare("
-                INSERT INTO permissions (slug, name, description, category, tenant_id, scope, created_at, updated_at)
-                VALUES (?, ?, ?, ?, NULL, ?, NOW(), NOW())
-            ");
-            $stmt->execute([
-                $data['slug'],
-                $data['name'],
-                $data['description'],
-                $data['category'],
-                $data['scope']
-            ]);
-        }
+        \Screenart\Musedock\Services\Panel\PermissionCatalog::ensure($this->db,$data['slug'],$data['name'],$data['description']??null);
     }
 
     /**

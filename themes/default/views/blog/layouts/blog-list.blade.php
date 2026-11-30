@@ -8,7 +8,7 @@
     <article class="row mb-4 pb-4 {{ !$loop->last ? 'border-bottom' : '' }}">
         @if(!$isBrief)
         <div class="col-md-4 mb-3 mb-md-0">
-            <a href="{{ $post->public_url ?? blog_url($post->slug) }}" class="d-block overflow-hidden rounded" style="height: 200px; background-color: #f0f2f5;">
+            <a href="{{ $post->public_url ?? blog_url($post->slug) }}" class="d-block overflow-hidden rounded md-blog-cover" style="height: 200px; background-color: #f0f2f5;">
                 @php
                     if ($post->featured_image && !($post->hide_featured_image ?? false)) {
                         $imageUrl = (str_starts_with($post->featured_image, '/') || str_starts_with($post->featured_image, 'http'))
@@ -52,10 +52,10 @@
                         }
                     }
                     $postAuthorUrl = null;
-                    if ($postAuthorName && (($post->user_type ?? '') === 'admin')) {
+                    if ($postAuthorName && blog_author_admin_id($post) !== null) {
                         $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
                         $__aStmt = $__pdo->prepare("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1");
-                        $__aStmt->execute([$post->user_id]);
+                        $__aStmt->execute([blog_author_admin_id($post)]);
                         $__aData = $__aStmt->fetch(\PDO::FETCH_OBJ);
                         if ($__aData && $__aData->author_page_enabled && $__aData->author_slug) {
                             $postAuthorUrl = blog_url($__aData->author_slug, 'author');
@@ -64,7 +64,7 @@
                 @endphp
                 <span><i class="far fa-calendar"></i> {{ $dateStr }}</span>
                 @if($postAuthorName)
-                <span class="ms-2"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
+                <span class="ms-2"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted" style="color:inherit !important;text-decoration:none">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
                 @endif
             </div>
 

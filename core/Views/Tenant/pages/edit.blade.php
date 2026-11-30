@@ -11,6 +11,7 @@
         <a href="{{ route('tenant.pages.index') }}">{{ __('pages.pages') }}</a> <span class="mx-2">/</span> <span>{{ e($Page->title ?? __('pages.editing')) }}</span>
       </div>
       <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="{{ admin_url('pages/'.$Page->id.'/preview') }}">Previsualizar</a>
         <a href="{{ admin_url('pages') }}/{{ $Page->id }}/revisions" class="btn btn-sm btn-outline-secondary" title="{{ __('pages.view_revisions') }}">
           <i class="bi bi-clock-history me-1"></i> {{ __('pages.revisions') }} @if(isset($Page->revision_count) && $Page->revision_count > 0)({{ $Page->revision_count }})@endif
         </a>
@@ -69,6 +70,7 @@
 
     <form method="POST" action="{{ route('tenant.pages.update', ['id' => $Page->id]) }}" id="pageForm" enctype="multipart/form-data">
       @method('PUT') {!! csrf_field() !!}
+      <input type="hidden" name="_editorial_revision" value="{{ (new \Screenart\Musedock\Services\Editorial\EditorialService(\Screenart\Musedock\Database::connect()))->get('page',(int)tenant_id(),(int)$Page->id)['revision'] }}">
       <div class="row">
         {{-- Columna izquierda (Principal) --}}
         <div class="col-md-9">
@@ -187,6 +189,9 @@
                 <input type="datetime-local" class="form-control" name="published_at" id="published_at"
                        value="{{ old('published_at', $Page->published_at ? ($Page->published_at instanceof \DateTimeInterface ? $Page->published_at->format('Y-m-d\TH:i') : '') : '') }}">
                 <small class="text-muted">{{ __('pages.publish_immediately_help') }}</small>
+                <small class="text-muted d-block">Hora del sitio (UTC): ahora son las {{ gmdate('H:i') }}.</small>
+                <div class="alert alert-warning py-1 px-2 mt-2 mb-0 d-none" id="published_at_future_warn" style="font-size:.85rem">Esta fecha es futura (hora UTC): la página no se verá hasta entonces. Déjala vacía para publicar ahora.</div>
+                <script>(function(){var el=document.getElementById('published_at'),w=document.getElementById('published_at_future_warn');if(!el||!w)return;var srv={{ time() }}*1000,t0=Date.now();function chk(){if(!el.value){w.classList.add('d-none');return;}var m=el.value.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);if(!m)return;var d=Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]);w.classList.toggle('d-none',d<=srv+(Date.now()-t0));}el.addEventListener('input',chk);el.addEventListener('change',chk);chk();})();</script>
               </div>
 
               {{-- Idioma Base --}}

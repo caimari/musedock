@@ -124,6 +124,13 @@ class DefaultLegalPagesService
 
         $pages = self::getPageTemplates($locale);
 
+        // Sociedad de EE. UU. (p. ej. una LLC): aviso legal, privacidad y términos propios, sin normativa española.
+        // La política de cookies sigue siendo la general.
+        $usState = trim((string) site_setting('legal_us_state', ''));
+        if ($jurisdiction === 'US') {
+            $pages = array_merge($pages, self::getUsTemplates($locale));
+        }
+
         if (!isset($pages[$slug])) {
             return null;
         }
@@ -143,7 +150,12 @@ class DefaultLegalPagesService
             '{{supervisory_authority}}' => $supervisoryAuthority,
             '{{last_updated}}' => $lastUpdated,
             '{{current_year}}' => date('Y'),
+            '{{us_state}}' => $locale === 'es' ? self::usStateEs($usState ?: 'New Mexico') : ($usState ?: 'New Mexico'),
         ];
+
+        if ($jurisdiction === 'US' && !$gdprApplies) {
+            $page['content'] = preg_replace('/<!-- eu-start -->.*?<!-- eu-end -->/s', '', $page['content']);
+        }
 
         $page['title'] = str_replace(array_keys($replacements), array_values($replacements), $page['title']);
         $page['content'] = str_replace(array_keys($replacements), array_values($replacements), $page['content']);
@@ -153,6 +165,8 @@ class DefaultLegalPagesService
             $page['content'] = preg_replace('/<li><strong>[^<]*direcci[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>[^<]*domicilio[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>Address[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
+            // Mención en línea («<strong>Address:</strong> .»), p. ej. el resumen del responsable en privacidad
+            $page['content'] = preg_replace('/\s*<strong>(?:Address|Direcci[oó]n|Domicilio):?<\/strong>:?\s*\.\s*/ui', ' ', $page['content']);
         }
 
         // Remove NIF/EIN block if empty or personal type
@@ -226,7 +240,74 @@ class DefaultLegalPagesService
             $page['content'] = preg_replace('/<!-- paid-services-start -->.*?<!-- paid-services-end -->/s', '', $page['content']);
         }
 
+        // Sitio de una red de newsletter (lista única): explicarlo al final de «finalidades» (antes del punto 4)
+        if ($slug === 'privacy') {
+            $nl = self::newsletterNetworkSection($locale);
+            if ($nl !== '') {
+                $pos = strpos($page['content'], '<h2>4.');
+                $page['content'] = $pos !== false ? substr_replace($page['content'], $nl, $pos, 0) : $page['content'] . $nl;
+            }
+        }
+
         return $page;
+    }
+
+    /**
+     * Apartado de privacidad de la newsletter compartida (NewsletterNetwork) para el sitio actual, o '' si
+     * no pertenece a ninguna red. También lo usa el shortcode [newsletter-privacy] en políticas propias.
+     */
+    public static function newsletterNetworkSection(string $locale = 'es'): string
+    {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        $owner = $tenantId ? \Screenart\Musedock\Services\NewsletterNetwork::ownerFor((int) $tenantId) : null;
+        if ($owner === null) {
+            return '';
+        }
+        $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $sites = \Screenart\Musedock\Services\NewsletterNetwork::sites($owner);
+        $network = '';
+        $list = [];
+        foreach ($sites as $s) {
+            if ($s['owner']) {
+                $network = $s['name'];
+            }
+            $list[] = $e($s['name']) . ' (' . $e($s['domain']) . ')';
+        }
+        $site = $e(site_setting('site_name', ''));
+        $legal = $e(site_setting('legal_name', '') ?: site_setting('site_name', ''));
+        $mail = $e(site_setting('legal_email', '') ?: site_setting('contact_email', ''));
+        $network = $e($network);
+        $list = implode(', ', $list);
+        $mailLink = '<a href="mailto:' . $mail . '">' . $mail . '</a>';
+
+        if (str_starts_with($locale, 'en')) {
+            return <<<HTML
+<h3>{$network} newsletter</h3>
+<p>{$site} shares its newsletter with the sites of {$network} (all run by {$legal}). It is a single list: if you subscribe, your email is stored once and you only receive the outlets you choose. You can change them at any time from the “my outlets” link in every email. We never add you to an outlet you have not chosen.</p>
+<ul>
+<li><strong>Data:</strong> your email, the outlets you choose and, as proof of your consent, the date, page, IP address and browser from which you subscribed and confirmed.</li>
+<li><strong>Legal basis:</strong> your consent (art. 6.1.a GDPR), confirmed by email (double opt-in).</li>
+<li><strong>Retention:</strong> until you unsubscribe. Afterwards we only keep the record of your consent and unsubscription for as long as it may be needed to prove it.</li>
+<li><strong>Sending:</strong> through an email delivery provider acting as data processor, with servers in the European Union.</li>
+<li><strong>Unsubscribe:</strong> with the link at the end of every email, or by writing to {$mailLink}.</li>
+<li><strong>Sites sharing the list:</strong> {$list}.</li>
+</ul>
+
+HTML;
+        }
+        return <<<HTML
+<h3>Newsletter de {$network}</h3>
+<p>{$site} comparte su newsletter con los sitios de {$network} (todos de {$legal}). Es una lista única: si te suscribes, tu email se guarda una sola vez y solo recibes los medios que tú eliges. Puedes cambiarlos cuando quieras desde el enlace «mis medios» de cada correo. Nunca te apuntamos a un medio que no hayas elegido.</p>
+<ul>
+<li><strong>Datos:</strong> tu email, los medios que eliges y, como prueba de tu consentimiento, la fecha, la página, la dirección IP y el navegador desde los que te suscribiste y confirmaste.</li>
+<li><strong>Base legal:</strong> tu consentimiento (art. 6.1.a RGPD), confirmado por correo (doble opt-in).</li>
+<li><strong>Conservación:</strong> hasta que te des de baja. Después solo guardamos la constancia de tu consentimiento y de la baja mientras pueda ser necesario acreditarlos.</li>
+<li><strong>Envío:</strong> mediante un proveedor de envío de correo que actúa como encargado del tratamiento, con servidores en la Unión Europea.</li>
+<li><strong>Baja:</strong> con el enlace que hay al final de cada correo o escribiendo a {$mailLink}.</li>
+<li><strong>Sitios que comparten la lista:</strong> {$list}.</li>
+</ul>
+
+HTML;
     }
 
     /**
@@ -555,7 +636,7 @@ HTML
 <li><strong>Retirar el consentimiento:</strong> cuando el tratamiento se base en tu consentimiento, puedes retirarlo en cualquier momento sin que ello afecte a la licitud del tratamiento previo.</li>
 <li><strong>Reclamación:</strong> presentar una reclamación ante la autoridad de control competente: {{supervisory_authority}}.</li>
 </ul>
-<p>Para ejercer cualquiera de estos derechos, contacta con nosotros en <a href="mailto:{{legal_email}}">{{legal_email}}</a>, indicando el derecho que deseas ejercer y acompañando copia de tu documento de identidad.</p>
+<p>Para ejercer cualquiera de estos derechos, contacta con nosotros en <a href="mailto:{{legal_email}}">{{legal_email}}</a>, indicando el derecho que deseas ejercer. Solo si tenemos dudas razonables sobre tu identidad te pediremos algún dato adicional para confirmarla.</p>
 
 <h2>9. Modificaciones de esta política</h2>
 <p>Nos reservamos el derecho a modificar esta Política de Privacidad en cualquier momento. Las modificaciones entrarán en vigor desde su publicación en este sitio web. Te recomendamos revisar esta página periódicamente.</p>
@@ -646,6 +727,9 @@ HTML
 <p>In compliance with article 10 of Spanish Law 34/2002, of July 11, on Information Society Services and Electronic Commerce (LSSI-CE), users are informed of the data of the owner of this website:</p>
 <ul>
 <li><strong>Name:</strong> {{legal_name}}</li>
+<li><strong>Tax ID:</strong> {{legal_nif}}</li>
+<li><strong>Registration:</strong> {{legal_registry_data}}</li>
+<li><strong>Address:</strong> {{legal_address}}</li>
 <li><strong>Email:</strong> <a href="mailto:{{contact_email}}">{{contact_email}}</a></li>
 </ul>
 
@@ -678,6 +762,7 @@ HTML
             'privacy' => [
                 'title' => 'Privacy Policy',
                 'content' => <<<HTML
+<p><strong>Data controller:</strong> {{legal_name}}. <strong>Address:</strong> {{legal_address}}. <strong>Privacy contact:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a>.</p>
 <h2>1. Information we collect</h2>
 <p><strong>{{site_name}}</strong> is committed to protecting your privacy. This privacy policy explains what information we collect, how we use it, and the measures we take to protect it.</p>
 
@@ -740,6 +825,293 @@ HTML
 <ul>
 <li>Email: <a href="mailto:{{contact_email}}">{{contact_email}}</a></li>
 </ul>
+
+<p><em>Last updated: {{last_updated}}</em></p>
+HTML
+            ],
+        ];
+    }
+
+    /** Nombre en castellano de los estados de EE. UU. que lo tienen distinto. */
+    private static function usStateEs(string $state): string
+    {
+        $map = [
+            'New Mexico' => 'Nuevo México', 'New York' => 'Nueva York', 'New Jersey' => 'Nueva Jersey',
+            'North Carolina' => 'Carolina del Norte', 'South Carolina' => 'Carolina del Sur',
+            'North Dakota' => 'Dakota del Norte', 'South Dakota' => 'Dakota del Sur',
+            'Pennsylvania' => 'Pensilvania', 'Hawaii' => 'Hawái', 'Louisiana' => 'Luisiana',
+            'West Virginia' => 'Virginia Occidental', 'New Hampshire' => 'Nuevo Hampshire',
+        ];
+        return $map[$state] ?? $state;
+    }
+
+    /**
+     * Plantillas para un titular que es una sociedad de EE. UU. (legal_jurisdiction = US).
+     * Ley aplicable: el estado de legal_us_state. El bloque <!-- eu-start/end --> (RGPD para
+     * lectores de la UE/Reino Unido) se quita si legal_targets_eu no está activo.
+     */
+    private static function getUsTemplates(string $locale): array
+    {
+        if ($locale === 'es') {
+            return [
+                'aviso-legal' => [
+                    'title' => 'Aviso legal',
+                    'content' => <<<'HTML'
+<h2>1. Titular del sitio</h2>
+<p>Este sitio web, <strong>{{site_name}}</strong>, lo publica y gestiona:</p>
+<ul>
+<li><strong>Titular:</strong> {{legal_name}}, sociedad de responsabilidad limitada (LLC) constituida en el estado de {{us_state}} (EE. UU.)</li>
+<li><strong>Dirección:</strong> {{legal_address}}</li>
+<li><strong>Correo electrónico:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a></li>
+</ul>
+
+<h2>2. Responsabilidad editorial</h2>
+<p>Los contenidos editoriales de {{site_name}} son responsabilidad de su redacción. Las opiniones firmadas son de sus autores. El contenido patrocinado y la publicidad se identifican siempre como tales.</p>
+
+<h2>3. Propiedad intelectual</h2>
+<p>Los textos, fotografías, diseño, logotipos y demás contenidos de este sitio pertenecen a {{legal_name}} o a sus respectivos autores y titulares, y están protegidos por la legislación de propiedad intelectual de EE. UU. y por los tratados internacionales. No se permite reproducirlos ni distribuirlos sin autorización, salvo en los casos que la ley permita (por ejemplo, citas breves con enlace a la fuente).</p>
+
+<h2>4. Responsabilidad</h2>
+<p>Ponemos todo el cuidado en la exactitud de lo que publicamos, pero el sitio se ofrece «tal cual». {{legal_name}} no responde de los daños derivados de su uso ni de interrupciones del servicio, en la medida en que la ley lo permita.</p>
+
+<h2>5. Enlaces</h2>
+<p>Este sitio contiene enlaces a sitios de terceros. No controlamos esos sitios ni respondemos de su contenido. Un enlace no implica respaldo.</p>
+
+<h2>6. Ley aplicable</h2>
+<p>Este aviso se rige por las leyes del estado de {{us_state}} y por las leyes federales de EE. UU. aplicables.</p>
+
+<h2>7. Contacto</h2>
+<p>Para cualquier consulta sobre este aviso: <a href="mailto:{{legal_email}}">{{legal_email}}</a>.</p>
+
+<p><em>Última actualización: {{last_updated}}</em></p>
+HTML
+                ],
+
+                'terms-and-conditions' => [
+                    'title' => 'Términos de uso',
+                    'content' => <<<'HTML'
+<h2>1. Aceptación</h2>
+<p>Estos términos regulan el uso de <strong>{{site_name}}</strong>, publicado por {{legal_name}} ({{legal_address}}). Al usar el sitio los aceptas. Si no estás de acuerdo, no lo uses.</p>
+
+<h2>2. Uso del sitio</h2>
+<p>Puedes leer y compartir nuestros contenidos para uso personal y no comercial, enlazando al original. No puedes usar el sitio para fines ilícitos, intentar acceder a zonas restringidas, interferir en su funcionamiento ni extraer contenidos de forma masiva o automatizada sin autorización.</p>
+
+<h2>3. Comentarios y envíos</h2>
+<p>Si el sitio permite comentarios o el envío de textos, imágenes u otros materiales, eres responsable de lo que publiques y garantizas que tienes derecho a hacerlo. No se admiten contenidos ilícitos, difamatorios, ofensivos, que infrinjan derechos de terceros o que sean spam. Podemos moderar o retirar cualquier comentario. Nos concedes una licencia no exclusiva y gratuita para mostrar lo que publiques en el sitio.</p>
+<!-- registration-start -->
+<h2>Cuentas de colaborador</h2>
+<p>Las cuentas se crean por invitación. Eres responsable de custodiar tus credenciales y de la actividad de tu cuenta. Podemos suspender cuentas que incumplan estos términos.</p>
+<!-- registration-end -->
+
+<h2>4. Propiedad intelectual y avisos de copyright</h2>
+<p>Los contenidos del sitio pertenecen a {{legal_name}} o a sus autores y titulares. Si crees que un contenido publicado aquí infringe tus derechos de autor, escríbenos a <a href="mailto:{{legal_email}}">{{legal_email}}</a> indicando la obra protegida, la URL del contenido, tus datos de contacto, una declaración de buena fe y tu firma. Revisaremos el aviso y, si procede, retiraremos el contenido.</p>
+
+<h2>5. Publicidad y contenido patrocinado</h2>
+<p>El sitio puede mostrar publicidad y contenido patrocinado. El contenido patrocinado se etiqueta siempre como tal e identifica al patrocinador. Los enlaces de pago llevan los atributos que exigen los buscadores.</p>
+
+<h2>6. Enlaces a terceros</h2>
+<p>No controlamos los sitios de terceros enlazados ni respondemos de su contenido o de sus prácticas.</p>
+
+<h2>7. Exención de garantías</h2>
+<p>EL SITIO Y SUS CONTENIDOS SE OFRECEN «TAL CUAL» Y «SEGÚN DISPONIBILIDAD», SIN GARANTÍAS DE NINGÚN TIPO, EXPRESAS O IMPLÍCITAS, EN LA MEDIDA EN QUE LA LEY LO PERMITA.</p>
+
+<h2>8. Limitación de responsabilidad</h2>
+<p>EN LA MEDIDA MÁXIMA QUE PERMITA LA LEY, {{legal_name}} NO SERÁ RESPONSABLE DE DAÑOS INDIRECTOS, INCIDENTALES, ESPECIALES O CONSECUENTES DERIVADOS DEL USO DEL SITIO O DE LA IMPOSIBILIDAD DE USARLO.</p>
+
+<h2>9. Ley aplicable y jurisdicción</h2>
+<p>Estos términos se rigen por las leyes del estado de {{us_state}} (EE. UU.), sin atender a sus normas sobre conflicto de leyes. Cualquier controversia se someterá a los tribunales estatales o federales competentes del estado de {{us_state}}, salvo que la ley de tu país de residencia te reconozca un derecho irrenunciable a acudir a otros tribunales.</p>
+
+<h2>10. Cambios</h2>
+<p>Podemos actualizar estos términos. La versión vigente es la publicada en esta página, con su fecha de actualización.</p>
+
+<h2>11. Contacto</h2>
+<p><a href="mailto:{{legal_email}}">{{legal_email}}</a></p>
+
+<p><em>Última actualización: {{last_updated}}</em></p>
+HTML
+                ],
+
+                'privacy' => [
+                    'title' => 'Política de privacidad',
+                    'content' => <<<'HTML'
+<p><strong>Responsable:</strong> {{legal_name}}, sociedad de responsabilidad limitada de {{us_state}} (EE. UU.). <strong>Dirección:</strong> {{legal_address}}. <strong>Contacto de privacidad:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a>.</p>
+
+<h2>1. Qué datos recogemos</h2>
+<ul>
+<li><strong>Datos que nos das:</strong> si nos escribes, envías una propuesta o un formulario, o comentas un artículo, los datos que incluyas (nombre, correo electrónico, mensaje). En los comentarios guardamos también la dirección IP y el navegador para moderarlos y evitar el spam. El correo de un comentario no se muestra en público.</li>
+<li><strong>Datos técnicos:</strong> dirección IP, tipo de navegador y dispositivo, páginas visitadas y fecha y hora de la visita, que los servidores registran para el funcionamiento y la seguridad del sitio.</li>
+<li><strong>Cookies:</strong> consulta la <a href="/es/cookie-policy">Política de cookies</a>.</li>
+</ul>
+
+<h2>2. Para qué los usamos</h2>
+<ul>
+<li>Publicar el medio y mantener su seguridad.</li>
+<li>Responder a tus mensajes y propuestas.</li>
+<li>Moderar los comentarios.</li>
+<li>Conocer de forma agregada cómo se usa el sitio, para mejorarlo.</li>
+<li>Cumplir obligaciones legales.</li>
+</ul>
+
+<h2>3. Con quién los compartimos</h2>
+<p>No vendemos tus datos personales. Solo los comparten con nosotros los proveedores que nos prestan servicios (alojamiento, red de distribución de contenidos y seguridad, correo electrónico), que los tratan por nuestra cuenta, y las autoridades cuando la ley lo exige.</p>
+<!-- advertising-privacy-start -->
+<p><strong>Publicidad:</strong> el sitio muestra anuncios de redes publicitarias como Google AdSense, que pueden usar cookies para mostrar anuncios basados en tus intereses, solo si lo aceptas en el aviso de cookies. Consulta la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a>. Puedes retirar tu consentimiento en cualquier momento desde «Configuración de cookies», al pie de la página.</p>
+<!-- advertising-privacy-end -->
+
+<h2>4. Dónde se tratan</h2>
+<p>Nuestros servidores están en la Unión Europea. Algunos proveedores, como la red de distribución de contenidos, pueden tratar datos en Estados Unidos y en otros países, con las garantías que exige la ley.</p>
+
+<h2>5. Cuánto tiempo los guardamos</h2>
+<p>Los mensajes, mientras dure la relación y lo necesario después para atender consultas o reclamaciones. Los comentarios, mientras estén publicados o hasta que pidas que los borremos. Los registros técnicos, durante un tiempo limitado por seguridad.</p>
+
+<h2>6. Tus derechos</h2>
+<p>Puedes pedirnos acceder a tus datos, corregirlos o borrarlos escribiendo a <a href="mailto:{{legal_email}}">{{legal_email}}</a>. Responderemos en un plazo razonable y, como máximo, en el que fije la ley que te sea aplicable.</p>
+<p><strong>Residentes en estados de EE. UU. con leyes de privacidad</strong> (por ejemplo, California): tienes derecho a saber qué datos tratamos, a corregirlos, a borrarlos y a oponerte a su venta o a su uso compartido para publicidad. No vendemos datos personales. No te discriminaremos por ejercer estos derechos.</p>
+<!-- eu-start -->
+<p><strong>Lectores de la Unión Europea y del Reino Unido (RGPD):</strong> tratamos tus datos con estas bases legales: tu consentimiento (cookies no necesarias y formularios), nuestro interés legítimo (seguridad del sitio, moderación de comentarios y estadísticas básicas) y el cumplimiento de obligaciones legales. Tienes derecho de acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad, y a retirar tu consentimiento en cualquier momento. También puedes reclamar ante la autoridad de protección de datos de tu país.</p>
+<!-- eu-end -->
+
+<h2>7. Menores</h2>
+<p>Este sitio no está dirigido a menores de 13 años y no recogemos a sabiendas datos de menores de esa edad. Si crees que lo hemos hecho, escríbenos y los borraremos.</p>
+
+<h2>8. Seguridad</h2>
+<p>Aplicamos medidas técnicas y organizativas para proteger los datos, como conexiones cifradas (HTTPS), acceso restringido y copias de seguridad.</p>
+
+<h2>9. Cambios</h2>
+<p>Si cambiamos esta política, publicaremos aquí la nueva versión con su fecha.</p>
+
+<p><em>Última actualización: {{last_updated}}</em></p>
+HTML
+                ],
+            ];
+        }
+
+        return [
+            'aviso-legal' => [
+                'title' => 'Legal Notice',
+                'content' => <<<'HTML'
+<h2>1. Website operator</h2>
+<p>This website, <strong>{{site_name}}</strong>, is published and operated by:</p>
+<ul>
+<li><strong>Operator:</strong> {{legal_name}}, a {{us_state}} limited liability company (USA)</li>
+<li><strong>Address:</strong> {{legal_address}}</li>
+<li><strong>Email:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a></li>
+</ul>
+
+<h2>2. Editorial responsibility</h2>
+<p>Editorial content on {{site_name}} is the responsibility of its editorial team. Signed opinion pieces belong to their authors. Sponsored content and advertising are always identified as such.</p>
+
+<h2>3. Intellectual property</h2>
+<p>The texts, photographs, design, logos and other content on this website belong to {{legal_name}} or to their respective authors and rights holders, and are protected by U.S. copyright law and international treaties. They may not be reproduced or distributed without permission, except as allowed by law (for example, short quotations with a link to the source).</p>
+
+<h2>4. Liability</h2>
+<p>We take great care over the accuracy of what we publish, but the website is provided "as is". To the extent permitted by law, {{legal_name}} is not liable for damages arising from its use or from interruptions of the service.</p>
+
+<h2>5. Links</h2>
+<p>This website contains links to third-party websites. We do not control those sites and are not responsible for their content. A link does not imply endorsement.</p>
+
+<h2>6. Governing law</h2>
+<p>This notice is governed by the laws of the State of {{us_state}} and applicable U.S. federal law.</p>
+
+<h2>7. Contact</h2>
+<p>For any question about this notice: <a href="mailto:{{legal_email}}">{{legal_email}}</a>.</p>
+
+<p><em>Last updated: {{last_updated}}</em></p>
+HTML
+            ],
+
+            'terms-and-conditions' => [
+                'title' => 'Terms of Use',
+                'content' => <<<'HTML'
+<h2>1. Acceptance</h2>
+<p>These terms govern your use of <strong>{{site_name}}</strong>, published by {{legal_name}} ({{legal_address}}). By using the website you agree to them. If you do not agree, please do not use it.</p>
+
+<h2>2. Use of the website</h2>
+<p>You may read and share our content for personal, non-commercial use, linking to the original. You may not use the website for unlawful purposes, attempt to access restricted areas, interfere with its operation, or scrape content in bulk or by automated means without permission.</p>
+
+<h2>3. Comments and submissions</h2>
+<p>If the website allows comments or the submission of texts, images or other materials, you are responsible for what you post and confirm that you have the right to post it. Unlawful, defamatory, offensive, infringing or spam content is not allowed. We may moderate or remove any comment. You grant us a non-exclusive, royalty-free license to display what you post on the website.</p>
+<!-- registration-start -->
+<h2>Contributor accounts</h2>
+<p>Accounts are created by invitation. You are responsible for keeping your credentials safe and for the activity on your account. We may suspend accounts that breach these terms.</p>
+<!-- registration-end -->
+
+<h2>4. Intellectual property and copyright notices</h2>
+<p>The content on the website belongs to {{legal_name}} or to its authors and rights holders. If you believe content published here infringes your copyright, write to <a href="mailto:{{legal_email}}">{{legal_email}}</a> identifying the copyrighted work, the URL of the material, your contact details, a good-faith statement and your signature. We will review the notice and remove the material where appropriate.</p>
+
+<h2>5. Advertising and sponsored content</h2>
+<p>The website may display advertising and sponsored content. Sponsored content is always labeled as such and names the sponsor, in line with the U.S. Federal Trade Commission's disclosure guidelines. Paid links carry the attributes required by search engines.</p>
+
+<h2>6. Third-party links</h2>
+<p>We do not control linked third-party websites and are not responsible for their content or practices.</p>
+
+<h2>7. Disclaimer of warranties</h2>
+<p>THE WEBSITE AND ITS CONTENT ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, TO THE EXTENT PERMITTED BY LAW.</p>
+
+<h2>8. Limitation of liability</h2>
+<p>TO THE FULLEST EXTENT PERMITTED BY LAW, {{legal_name}} SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL OR CONSEQUENTIAL DAMAGES ARISING FROM YOUR USE OF, OR INABILITY TO USE, THE WEBSITE.</p>
+
+<h2>9. Governing law and venue</h2>
+<p>These terms are governed by the laws of the State of {{us_state}}, USA, without regard to its conflict-of-law rules. Any dispute shall be brought before the competent state or federal courts located in the State of {{us_state}}, unless the law of your country of residence gives you a non-waivable right to bring proceedings elsewhere.</p>
+
+<h2>10. Changes</h2>
+<p>We may update these terms. The current version is the one published on this page, with its update date.</p>
+
+<h2>11. Contact</h2>
+<p><a href="mailto:{{legal_email}}">{{legal_email}}</a></p>
+
+<p><em>Last updated: {{last_updated}}</em></p>
+HTML
+            ],
+
+            'privacy' => [
+                'title' => 'Privacy Policy',
+                'content' => <<<'HTML'
+<p><strong>Controller:</strong> {{legal_name}}, a {{us_state}} limited liability company (USA). <strong>Address:</strong> {{legal_address}}. <strong>Privacy contact:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a>.</p>
+
+<h2>1. Information we collect</h2>
+<ul>
+<li><strong>Information you give us:</strong> if you write to us, send a pitch or a form, or comment on an article, the information you include (name, email address, message). For comments we also keep the IP address and browser to moderate them and prevent spam. A commenter's email address is never shown publicly.</li>
+<li><strong>Technical information:</strong> IP address, browser and device type, pages visited and the date and time of the visit, logged by our servers for the operation and security of the website.</li>
+<li><strong>Cookies:</strong> see our <a href="/cookie-policy">Cookie Policy</a>.</li>
+</ul>
+
+<h2>2. How we use it</h2>
+<ul>
+<li>To publish the website and keep it secure.</li>
+<li>To answer your messages and pitches.</li>
+<li>To moderate comments.</li>
+<li>To understand, in aggregate, how the website is used so we can improve it.</li>
+<li>To comply with legal obligations.</li>
+</ul>
+
+<h2>3. Who we share it with</h2>
+<p>We do not sell your personal information. It is shared only with providers that serve us (hosting, content delivery and security network, email), which process it on our behalf, and with authorities when the law requires it.</p>
+<!-- advertising-privacy-start -->
+<p><strong>Advertising:</strong> the website shows ads from advertising networks such as Google AdSense, which may use cookies to show interest-based ads, only if you accept them in the cookie notice. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>. You can withdraw your consent at any time from "Cookie Settings" in the footer.</p>
+<!-- advertising-privacy-end -->
+
+<h2>4. Where it is processed</h2>
+<p>Our servers are located in the European Union. Some providers, such as our content delivery network, may process data in the United States and other countries, with the safeguards required by law.</p>
+
+<h2>5. How long we keep it</h2>
+<p>Messages: for as long as the conversation lasts and as needed afterwards to handle questions or claims. Comments: while they are published or until you ask us to delete them. Technical logs: for a limited period, for security.</p>
+
+<h2>6. Your rights</h2>
+<p>You can ask us to access, correct or delete your information by writing to <a href="mailto:{{legal_email}}">{{legal_email}}</a>. We will reply within a reasonable time and no later than the deadline set by the law that applies to you.</p>
+<p><strong>Residents of U.S. states with privacy laws</strong> (for example, California): you have the right to know what information we process, to correct it, to delete it, and to opt out of its sale or sharing for advertising. We do not sell personal information. We will not discriminate against you for exercising these rights.</p>
+<!-- eu-start -->
+<p><strong>Readers in the European Union and the United Kingdom (GDPR):</strong> we process your data on these legal bases: your consent (non-essential cookies and forms), our legitimate interest (website security, comment moderation and basic statistics) and compliance with legal obligations. You have the right of access, rectification, erasure, objection, restriction of processing and portability, and you can withdraw your consent at any time. You may also lodge a complaint with the data protection authority of your country.</p>
+<!-- eu-end -->
+
+<h2>7. Children</h2>
+<p>This website is not directed to children under 13, and we do not knowingly collect information from children under that age. If you believe we have, write to us and we will delete it.</p>
+
+<h2>8. Security</h2>
+<p>We use technical and organizational measures to protect information, such as encrypted connections (HTTPS), restricted access and backups.</p>
+
+<h2>9. Changes</h2>
+<p>If we change this policy, we will publish the new version here with its date.</p>
 
 <p><em>Last updated: {{last_updated}}</em></p>
 HTML

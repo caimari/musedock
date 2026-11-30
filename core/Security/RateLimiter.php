@@ -50,8 +50,8 @@ class RateLimiter
             return true; // Puede continuar
         } catch (\Exception $e) {
             Logger::exception($e, 'ERROR', ['source' => 'RateLimiter::check']);
-            // En caso de error, permitir el acceso (fail open)
-            return true;
+            // Authentication must not lose brute-force protection on storage failures.
+            return false;
         }
     }
 
@@ -409,7 +409,7 @@ class RateLimiter
         try {
             // Verificar si ya se envió notificación recientemente (evitar spam)
             $cacheKey = "attack_notification_sent:{$targetEmail}";
-            $lastSent = apcu_exists($cacheKey) ? apcu_fetch($cacheKey) : null;
+            $lastSent = function_exists('apcu_exists') && apcu_exists($cacheKey) ? apcu_fetch($cacheKey) : null;
 
             if ($lastSent && (time() - $lastSent) < 1800) { // 30 minutos
                 return false; // Ya se envió notificación recientemente
@@ -483,7 +483,7 @@ class RateLimiter
 
             if ($sent) {
                 // Guardar en cache que se envió notificación
-                apcu_store($cacheKey, time(), 1800); // 30 minutos
+                if (function_exists('apcu_store')) apcu_store($cacheKey, time(), 1800); // 30 minutos
                 Logger::log("Security notification sent for attack on {$targetEmail}", 'SECURITY');
             }
 

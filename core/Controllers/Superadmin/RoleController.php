@@ -84,6 +84,7 @@ class RoleController
 
     public function store()
     {
+        $actor=\Screenart\Musedock\Security\Content\Access::actor(null);\Screenart\Musedock\Security\Content\Access::csrf();if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id']))\Screenart\Musedock\Security\Content\Access::deny();
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
 
@@ -148,7 +149,11 @@ class RoleController
         // Convertir a array
         $role = (array) $role;
 
-        $permissions = Database::table('permissions')->whereNull('tenant_id')->get();
+        $roleData=(array)$role;
+        $permissionQuery=Database::table('permissions')->whereNull('tenant_id');
+        if($roleData['tenant_id']!==null)$permissionQuery=$permissionQuery->where('scope','tenant');
+        $permissions=$permissionQuery->get();
+
         $assigned = PermissionManager::getRolePermissions($id);
 
         // Solo cargar tenants si multi-tenant está habilitado
@@ -189,6 +194,7 @@ class RoleController
 
     public function update($id)
     {
+        $actor=\Screenart\Musedock\Security\Content\Access::actor(null);\Screenart\Musedock\Security\Content\Access::csrf();if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id']))\Screenart\Musedock\Security\Content\Access::deny();
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
 
@@ -222,10 +228,12 @@ class RoleController
      */
     public function updateInfo($id)
     {
+        $actor=\Screenart\Musedock\Security\Content\Access::actor(null);\Screenart\Musedock\Security\Content\Access::csrf();if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id']))\Screenart\Musedock\Security\Content\Access::deny();
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
 
         $role = Database::table('roles')->where('id', $id)->first();
+        if($role && ((array)$role)['tenant_id']!==null && (((array)$role)['slug']??'')==='admin')\Screenart\Musedock\Security\Content\Access::deny();
         if (!$role) {
             flash('error', 'Rol no encontrado.');
             header('Location: /musedock/roles');
@@ -267,10 +275,12 @@ class RoleController
 
     public function destroy($id)
     {
+        $actor=\Screenart\Musedock\Security\Content\Access::actor(null);\Screenart\Musedock\Security\Content\Access::csrf();if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id']))\Screenart\Musedock\Security\Content\Access::deny();
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
 
         $role = Database::table('roles')->where('id', $id)->first();
+        if($role && ((array)$role)['tenant_id']!==null && (((array)$role)['slug']??'')==='admin')\Screenart\Musedock\Security\Content\Access::deny();
         if (!$role) {
             flash('error', 'Rol no encontrado.');
             header('Location: /musedock/roles');

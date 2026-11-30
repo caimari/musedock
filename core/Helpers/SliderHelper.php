@@ -765,8 +765,9 @@ protected static function renderSwiper(int $sliderId, array $slides, array $sett
         $content = preg_replace('/<p[^>]*>(\s*(?:&nbsp;|\xC2\xA0)\s*)<\/p>/i', '<div class="editor-spacing" style="height:24px;clear:both;"></div>', $content);
         // Also handle <p><span...>&nbsp;</span></p> (spacing with inline styles like bold/color)
         $content = preg_replace('/<p[^>]*>\s*<(?:span|strong|em|b|i)[^>]*>\s*(?:&nbsp;|\xC2\xA0)\s*<\/(?:span|strong|em|b|i)>\s*<\/p>/i', '<div class="editor-spacing" style="height:24px;clear:both;"></div>', $content);
-        // Handle nested: <p><span><strong>&nbsp;</strong></span></p>
-        $content = preg_replace('/<p[^>]*>\s*<span[^>]*>\s*<strong>\s*(?:&nbsp;|\xC2\xA0)\s*<\/strong>\s*<\/span>\s*<\/p>/i', '<div class="editor-spacing" style="height:24px;clear:both;"></div>', $content);
+        // Handle nested: <p><span ...><strong id="docs-internal-guid-..." style="...">&nbsp;</strong></span></p>
+        // (copiado desde Google Docs: la etiqueta interior también lleva atributos)
+        $content = preg_replace('/<p[^>]*>\s*<(span|strong|em|b|i)\b[^>]*>\s*<(span|strong|em|b|i)\b[^>]*>\s*(?:&nbsp;|\xC2\xA0)\s*<\/\2>\s*<\/\1>\s*<\/p>/i', '<div class="editor-spacing" style="height:24px;clear:both;"></div>', $content);
 
         // PASO 5: Limpiar <p>...</p> residuales que envolvían shortcodes
         // Al insertar el HTML del slider (con <div>, <script>, <link>),

@@ -56,14 +56,14 @@ class AIService // Nombre de clase Correcto
         if ($tenantProvider) {
             // Tenant tiene key propia → usar esa, sin cuota del sistema
             $usingTenantKey = true;
-            $apiKey = $tenantProvider['api_key'];
+            $apiKey = (string) ($tenantProvider['api_key'] ?? '');
             $providerType = $tenantProvider['provider_type'] ?? 'openai';
             $provider = [
                 'id' => $tenantProvider['id'],
                 'name' => 'Tenant #' . $tenantId . ' (' . $providerType . ')',
                 'provider_type' => $providerType,
                 'api_key' => $apiKey,
-                'model' => $tenantProvider['model'] ?? 'gpt-4',
+                'model' => $tenantProvider['model'] ?? ($providerType === 'openai_compatible' ? null : 'gpt-4'),
                 'max_tokens' => $tenantProvider['max_tokens'] ?? 1500,
                 'temperature' => $tenantProvider['temperature'] ?? 0.7,
                 'endpoint' => $tenantProvider['endpoint'] ?? null,
@@ -88,8 +88,8 @@ class AIService // Nombre de clase Correcto
             }
 
             // Validar API Key del sistema
-            $apiKey = $provider['api_key'] ?? null;
-            if (empty($apiKey)) {
+            $apiKey = (string) ($provider['api_key'] ?? '');
+            if (empty($apiKey) && !in_array(strtolower($provider['provider_type'] ?? ''), ['ollama', 'openai_compatible'], true)) {
                 self::logUsage($providerId, $prompt, 0, 'error: missing_api_key', $metadata);
                 throw new MissingApiKeyException("Proveedor '{$provider['name']}' (ID: {$providerId}) no tiene API key configurada.");
             }
@@ -111,6 +111,9 @@ class AIService // Nombre de clase Correcto
         // 4. Determinar el tipo de proveedor y ejecutar la lógica correspondiente
         $providerType = $provider['provider_type'] ?? 'unknown';
         $apiResult = []; // Para almacenar el resultado de la API
+        // Tiempo máximo de la petición HTTP (s). 60 por defecto; las tareas largas en segundo plano
+        // (p. ej. resúmenes del Cross-Publisher con modelos que razonan) pueden pedir más con $options['timeout'].
+        $httpTimeout = max(10, min(600, (int) ($options['timeout'] ?? 60)));
 
         try {
             switch (strtolower($providerType)) { // Convertir a minúsculas para comparación robusta
@@ -219,7 +222,7 @@ class AIService // Nombre de clase Correcto
                         'Content-Type: application/json',
                         'X-API-Key: ' . $apiKey,
                         'Anthropic-Version: 2023-06-01',
-                    ]);
+                    ], $httpTimeout);
 
                     $claudeContent = $claudeResponse['content'][0]['text'] ?? '';
                     $claudeInputTokens = (int)($claudeResponse['usage']['input_tokens'] ?? 0);
@@ -276,7 +279,7 @@ class AIService // Nombre de clase Correcto
 
                     $geminiResponse = self::curlPost($geminiEndpoint, $geminiData, [
                         'Content-Type: application/json',
-                    ]);
+                    ], $httpTimeout);
 
                     // Extraer contenido de la respuesta Gemini
                     $geminiContent = '';
@@ -303,6 +306,26 @@ class AIService // Nombre de clase Correcto
                         'tokens' => $geminiTokens,
                         'model' => $model,
                     ];
+                    break;
+
+                case 'openai_compatible':
+                    $model = ProviderEndpoint::requireModel((string) ($options['model'] ?? $provider['model'] ?? ''));
+                    $endpoint = ProviderEndpoint::chatCompletions((string) ($provider['endpoint'] ?? ''));
+                    $temperature = max(0.0, min(2.0, (float) ($options['temperature'] ?? $provider['temperature'] ?? 0.7)));
+                    $maxTokens = self::resolveMaxTokens($provider, $options, 1500);
+                    $messages = [];
+                    if (!empty($options['system_message'])) $messages[] = ['role' => 'system', 'content' => trim($options['system_message'])];
+                    $messages[] = ['role' => 'user', 'content' => $prompt];
+                    $headers = ['Content-Type: application/json'];
+                    if (trim((string) $apiKey) !== '' && strcasecmp(trim((string) $apiKey), 'none') !== 0) $headers[] = 'Authorization: Bearer ' . trim($apiKey);
+                    $response = self::curlPost($endpoint, [
+                        'model' => $model, 'messages' => $messages, 'temperature' => $temperature,
+                        'max_tokens' => $maxTokens, 'stream' => false,
+                    ], $headers, max(120, $httpTimeout), $usingTenantKey);
+                    $content = (string) ($response['choices'][0]['message']['content'] ?? '');
+                    $tokens = (int) ($response['usage']['total_tokens'] ?? 0);
+                    if ($tokens === 0) $tokens = (int) (strlen($prompt) / 4) + (int) (strlen($content) / 4);
+                    $apiResult = ['content' => trim($content), 'tokens' => $tokens, 'model' => $response['model'] ?? $model];
                     break;
 
                 case 'ollama':
@@ -340,7 +363,7 @@ class AIService // Nombre de clase Correcto
                         $ollamaHeaders[] = 'Authorization: Bearer ' . $apiKey;
                     }
 
-                    $ollamaResponse = self::curlPost($ollamaEndpoint, $ollamaData, $ollamaHeaders, 120);
+                    $ollamaResponse = self::curlPost($ollamaEndpoint, $ollamaData, $ollamaHeaders, max(120, $httpTimeout), $usingTenantKey);
 
                     $ollamaContent = $ollamaResponse['choices'][0]['message']['content'] ?? '';
                     $ollamaTokens = (int)($ollamaResponse['usage']['total_tokens'] ?? 0);
@@ -388,7 +411,7 @@ class AIService // Nombre de clase Correcto
                     $minimaxResponse = self::curlPost($minimaxEndpoint, $minimaxData, [
                         'Content-Type: application/json',
                         'Authorization: Bearer ' . $apiKey,
-                    ]);
+                    ], $httpTimeout);
 
                     $minimaxContent = $minimaxResponse['choices'][0]['message']['content'] ?? '';
                     $minimaxTokens = (int)($minimaxResponse['usage']['total_tokens'] ?? 0);
@@ -480,9 +503,19 @@ class AIService // Nombre de clase Correcto
      *
      * @throws \Exception En caso de error de red o respuesta HTTP no exitosa.
      */
-    private static function curlPost(string $url, array $data, array $headers = [], int $timeout = 60): array
+    private static function curlPost(string $url, array $data, array $headers = [], int $timeout = 60, bool $publicOnly = false): array
     {
+        $resolve = [];
+        if ($publicOnly) {
+            ProviderEndpoint::validate($url, true);
+            $ip = ProviderEndpoint::publicIp($url);
+            $parts = parse_url($url);
+            $host = trim($parts['host'], '[]');
+            $port = $parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80);
+            $resolve = [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)];
+        }
         $ch = curl_init($url);
+        if ($publicOnly) curl_setopt_array($ch, [CURLOPT_RESOLVE => $resolve, CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS]);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,

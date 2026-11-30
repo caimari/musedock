@@ -64,6 +64,17 @@
         </div>
     </div>
 
+    @if(empty($installEnabled))
+    <div class="alert alert-info d-flex align-items-start gap-2" role="alert">
+        <i class="bi bi-info-circle mt-1"></i>
+        <div>
+            La instalación y actualización de plugins y módulos premium desde el panel del sitio está desactivada,
+            porque se comparten entre todos los sitios del servidor. Puedes verificar tu licencia aquí; la instalación
+            la hace el administrador de la plataforma.
+        </div>
+    </div>
+    @endif
+
     @if(empty($catalog))
     <div class="card border-0 shadow-sm">
         <div class="card-body text-center py-5">
@@ -123,6 +134,10 @@
                     @if(!empty($product['is_installed']) && !($product['update_available'] ?? false))
                         <span class="btn btn-success btn-sm disabled w-100">
                             <i class="bi bi-check-circle me-1"></i>Instalado
+                        </span>
+                    @elseif(empty($installEnabled) && !empty($product['has_license']))
+                        <span class="btn btn-outline-secondary btn-sm disabled w-100" title="La instala el administrador de la plataforma">
+                            <i class="bi bi-shield-lock me-1"></i>Licencia verificada · instalación por la plataforma
                         </span>
                     @elseif(!empty($product['update_available']) && !empty($product['has_license']))
                         <button class="btn btn-warning btn-sm w-100 btn-install" data-slug="{{ $product['slug'] }}">

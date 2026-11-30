@@ -118,6 +118,11 @@ Route::get('/csrf-token', 'Frontend.CsrfController@token')->name('csrf.token');
 // Newsletter (RGPD + doble opt-in)
 Route::post('/newsletter/subscribe', 'Frontend.NewsletterController@subscribe')->name('newsletter.subscribe');
 Route::get('/newsletter/confirm/{token}', 'Frontend.NewsletterController@confirm')->name('newsletter.confirm');
+// El alta también se confirma con un botón (POST): los antivirus del correo abren el enlace solos
+Route::post('/newsletter/confirm/{token}', 'Frontend.NewsletterController@confirm')->name('newsletter.confirm.post');
+// Lista de red (p. ej. Screen Editorial): cada suscriptor elige qué medios recibe
+Route::get('/newsletter/preferences/{token}', 'Frontend.NewsletterController@preferences')->name('newsletter.preferences');
+Route::post('/newsletter/preferences/{token}', 'Frontend.NewsletterController@preferences')->name('newsletter.preferences.save');
 Route::get('/newsletter/unsubscribe/{token}', 'Frontend.NewsletterController@unsubscribe')->name('newsletter.unsubscribe');
 // La baja se confirma con un botón (POST): abrir el enlace solo pregunta (antivirus y clics sin querer no dan de baja)
 Route::post('/newsletter/unsubscribe/{token}', 'Frontend.NewsletterController@unsubscribe')->name('newsletter.unsubscribe.confirm');
@@ -203,6 +208,11 @@ if ($pagePrefix !== '') {
         return \Screenart\Musedock\Services\SlugRouter::resolve($pagePrefix, '');
     })->name('pages.list.slash');
 }
+
+// Editorial collections: stable namespace, before generic slug resolution.
+Route::get('/collections', 'frontend.CollectionController@index')->name('collections.index');
+Route::get('/collections/', 'frontend.CollectionController@index')->name('collections.index.slash');
+Route::get('/collections/{slug}', 'frontend.CollectionController@show')->name('collections.show');
 
 // ============================================================================
 // REDIRECTS 301 PARA URLs LEGACY DE WORDPRESS

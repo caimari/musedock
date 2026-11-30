@@ -3,7 +3,7 @@
 @section('title', 'News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'dashboard'])
@@ -49,8 +49,8 @@
                     <div class="card-body">
                         <div class="d-flex align-items-center">
                             <div class="flex-shrink-0 me-3">
-                                <div class="bg-primary bg-opacity-10 rounded-3 p-3">
-                                    <i class="bi bi-rss fs-4 text-primary"></i>
+                                <div class="bg-primary rounded-3 p-3">
+                                    <i class="bi bi-rss fs-4 text-white"></i>
                                 </div>
                             </div>
                             <div>
@@ -66,8 +66,8 @@
                     <div class="card-body">
                         <div class="d-flex align-items-center">
                             <div class="flex-shrink-0 me-3">
-                                <div class="bg-success bg-opacity-10 rounded-3 p-3">
-                                    <i class="bi bi-newspaper fs-4 text-success"></i>
+                                <div class="bg-success rounded-3 p-3">
+                                    <i class="bi bi-newspaper fs-4 text-white"></i>
                                 </div>
                             </div>
                             <div>
@@ -86,8 +86,8 @@
                     <div class="card-body">
                         <div class="d-flex align-items-center">
                             <div class="flex-shrink-0 me-3">
-                                <div class="bg-warning bg-opacity-10 rounded-3 p-3">
-                                    <i class="bi bi-hourglass-split fs-4 text-warning"></i>
+                                <div class="bg-warning rounded-3 p-3">
+                                    <i class="bi bi-hourglass-split fs-4 text-white"></i>
                                 </div>
                             </div>
                             <div>
@@ -114,8 +114,8 @@
                     <div class="card-body">
                         <div class="d-flex align-items-center">
                             <div class="flex-shrink-0 me-3">
-                                <div class="bg-info bg-opacity-10 rounded-3 p-3">
-                                    <i class="bi bi-cpu fs-4 text-info"></i>
+                                <div class="bg-info rounded-3 p-3">
+                                    <i class="bi bi-cpu fs-4 text-white"></i>
                                 </div>
                             </div>
                             <div>

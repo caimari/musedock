@@ -79,7 +79,7 @@
                             @foreach($queue as $item)
                                 <tr>
                                     <td>
-                                        <strong>{{ \Illuminate\Support\Str::limit($item->post_title ?? '', 50) }}</strong>
+                                        <strong>{{ mb_strimwidth((string) ($item->post_title ?? ''), 0, 53, '...') }}</strong>
                                         <br>
                                         @if(!empty($item->adapt))
                                             <span class="badge bg-success-subtle text-success"><i class="bi bi-stars"></i> Adaptar IA</span>
@@ -116,7 +116,7 @@
                                         <span class="badge bg-{{ $statusClass }}">{{ $statusLabel }}</span>
                                         @if($item->status === 'failed' && !empty($item->error_message))
                                             <br><small class="text-danger" title="{{ $item->error_message }}">
-                                                {{ \Illuminate\Support\Str::limit($item->error_message, 30) }}
+                                                {{ mb_strimwidth((string) ($item->error_message), 0, 33, '...') }}
                                             </small>
                                         @endif
                                     </td>

@@ -11,9 +11,12 @@ class GalleryController
 {
     private $pdo;
     private $tenantId;
+    private string $basePath;
 
     public function __construct()
     {
+        require_once dirname(__DIR__, 2) . '/services/load.php';
+        \Modules\InstagramGallery\Services\PanelScope::redirectMainDomainToSuperadmin();
         $this->pdo = \Screenart\Musedock\Database::connect();
         InstagramConnection::setPdo($this->pdo);
         InstagramPost::setPdo($this->pdo);
@@ -21,6 +24,9 @@ class GalleryController
 
         // Get tenant ID
         $this->tenantId = function_exists('tenant_id') ? (tenant_id() ?? 1) : 1;
+        // La misma ruta sirve al superadmin (/musedock/...) y al medio (/admin/...)
+        $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+        $this->basePath = str_starts_with($path, '/musedock/') ? 'musedock' : (function_exists('admin_path') ? admin_path() : 'admin');
     }
 
     /**
@@ -32,14 +38,14 @@ class GalleryController
 
         if (!$connection) {
             $_SESSION['error'] = __instagram('connection.not_found');
-            redirect('/admin/social-publisher');
+            redirect('/' . $this->basePath . '/social-publisher');
             return;
         }
 
         // Check if tenant can access this connection (own or global)
         if ($connection->tenant_id !== null && $connection->tenant_id !== $this->tenantId) {
             $_SESSION['error'] = __instagram('errors.permission_denied');
-            redirect('/admin/social-publisher');
+            redirect('/' . $this->basePath . '/social-publisher');
             return;
         }
 
@@ -61,6 +67,7 @@ class GalleryController
             'defaultLayout' => $defaultLayout,
             'defaultColumns' => $defaultColumns,
             'defaultGap' => $defaultGap,
+            'basePath' => $this->basePath,
         ]);
     }
 }

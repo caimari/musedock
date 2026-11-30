@@ -5,6 +5,7 @@ namespace Screenart\Musedock\Controllers;
 use Screenart\Musedock\Logger;
 use Screenart\Musedock\Security\SessionSecurity;
 use Screenart\Musedock\Storage\Drivers\PrivateDriver;
+use Screenart\Musedock\Helpers\PathValidator;
 
 /**
  * Controlador para servir archivos de storage de forma segura
@@ -59,7 +60,7 @@ class StorageController
         $filePath = $this->storageBasePath . '/' . $type . '/' . $filename;
 
         // Verificar que el archivo existe
-        if (!file_exists($filePath) || !is_file($filePath)) {
+        if (!is_file($filePath) || !PathValidator::isWithinDirectory($filePath, $this->storageBasePath)) {
             http_response_code(404);
             echo "File not found";
             return;
@@ -77,6 +78,8 @@ class StorageController
      */
     public function servePrivate(string $subdir, string $filename)
     {
+        header('Cache-Control: private, no-store');
+        header('Pragma: no-cache');
         // Iniciar sesión para verificar autenticación
         SessionSecurity::startSession();
 
@@ -107,7 +110,7 @@ class StorageController
         $filePath = APP_ROOT . '/storage/app/private/' . $relativePath;
 
         // Verificar que el archivo existe
-        if (!file_exists($filePath) || !is_file($filePath)) {
+        if (!is_file($filePath) || !PathValidator::isWithinDirectory($filePath, APP_ROOT . '/storage/app/private')) {
             http_response_code(404);
             echo "File not found";
             return;
@@ -134,7 +137,7 @@ class StorageController
         ]);
 
         // Servir archivo
-        $this->serveFile($filePath);
+        $this->serveFile($filePath, true);
     }
 
     /**
@@ -142,7 +145,7 @@ class StorageController
      *
      * @param string $filePath Ruta completa del archivo
      */
-    private function serveFile(string $filePath)
+    private function serveFile(string $filePath, bool $private = false)
     {
         // Obtener información del archivo
         $fileSize = filesize($filePath);
@@ -156,28 +159,33 @@ class StorageController
 
         // Verificar caché del cliente (ETag)
         $clientEtag = $_SERVER['HTTP_IF_NONE_MATCH'] ?? null;
-        if ($clientEtag === '"' . $etag . '"') {
+        if (!$private && $clientEtag === '"' . $etag . '"') {
             http_response_code(304); // Not Modified
             exit;
         }
 
         // Verificar caché del cliente (Last-Modified)
         $clientModified = $_SERVER['HTTP_IF_MODIFIED_SINCE'] ?? null;
-        if ($clientModified && strtotime($clientModified) >= $lastModified) {
+        if (!$private && $clientModified && strtotime($clientModified) >= $lastModified) {
             http_response_code(304); // Not Modified
             exit;
         }
 
         // Headers de caché (archivos públicos: 1 año)
         $cacheTime = 31536000; // 1 año en segundos
-        header('Cache-Control: public, max-age=' . $cacheTime);
-        header('Expires: ' . gmdate('D, d M Y H:i:s', time() + $cacheTime) . ' GMT');
+        header('Cache-Control: ' . ($private ? 'private, no-store' : 'public, max-age=' . $cacheTime));
+        if ($private) {
+            header('Expires: 0');
+        } else {
+            header('Expires: ' . gmdate('D, d M Y H:i:s', time() + $cacheTime) . ' GMT');
+        }
         header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $lastModified) . ' GMT');
         header('ETag: "' . $etag . '"');
 
         // Headers de seguridad
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: SAMEORIGIN');
+        header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
 
         // Content-Type
         header('Content-Type: ' . $mimeType);

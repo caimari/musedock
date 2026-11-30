@@ -1,0 +1,85 @@
+{
+  "blog": {
+    "briefs_title": "Kurznachrichten",
+    "briefs_view_all": "Alle ansehen",
+    "captcha": "Verifizierung",
+    "captcha_help": "Gib die Zeichen aus dem Bild ein, um deinen Kommentar zu senden.",
+    "captcha_refresh": "Code aktualisieren",
+    "categories": "Kategorien",
+    "comment_email": "E-Mail",
+    "comment_email_privacy_notice": "Die E-Mail-Adresse wird nur zur Spam-Moderation verwendet und nicht veröffentlicht.",
+    "comment_legal_consent": "Ich habe die <a href=\":privacy_url\" target=\"_blank\" rel=\"noopener noreferrer\">Datenschutzerklärung</a> und die <a href=\":terms_url\" target=\"_blank\" rel=\"noopener noreferrer\">Nutzungsbedingungen</a> gelesen und akzeptiere sie.",
+    "comment_name": "Name",
+    "comment_website_optional": "Website (optional)",
+    "comments": "Kommentare",
+    "frontend": {
+      "category": "Kategorie",
+      "no_posts": "Es gibt noch keine veröffentlichten Beiträge.",
+      "tag": "Schlagwort"
+    },
+    "leave_comment": "Kommentar schreiben",
+    "next_post": "Weiter",
+    "no_comments": "Noch keine Kommentare.",
+    "no_posts": "Es gibt noch keine veröffentlichten Beiträge.",
+    "popular_categories": "Kategorien",
+    "popular_tags": "Beliebte Schlagwörter",
+    "post_comment": "Kommentar senden",
+    "posts": "Beiträge",
+    "posts_by": "Beiträge von",
+    "previous_post": "Zurück",
+    "read_more": "Weiterlesen",
+    "related_guides": "Verwandte Anleitungen",
+    "related_posts": "Verwandte Artikel",
+    "tags": "Schlagwörter",
+    "view_all": "Alle ansehen",
+    "views": "Aufrufe",
+    "your_comment": "Dein Kommentar"
+  },
+  "common": {
+    "all": "Alle",
+    "apply": "Anwenden",
+    "are_you_sure": "Bist du sicher?",
+    "cancel": "Abbrechen",
+    "clear_filter": "Filter zurücksetzen",
+    "delete": "Löschen",
+    "edit": "Bearbeiten",
+    "error": "Fehler",
+    "saving": "Wird gespeichert …",
+    "search": "Suchen",
+    "show": "Anzeigen",
+    "success": "Erledigt",
+    "update": "Aktualisieren"
+  },
+  "cookies": {
+    "accept_all": "Alle akzeptieren",
+    "cat_analytics_desc": "Sie ermöglichen es, den Besucherverkehr zu messen und das Nutzungsverhalten zu analysieren, um das Angebot zu verbessern.",
+    "cat_analytics_title": "Analyse-Cookies",
+    "cat_necessary_desc": "Diese Cookies sind für das ordnungsgemäße Funktionieren der Website unerlässlich. Ohne sie würde die Website nicht richtig funktionieren.",
+    "cat_necessary_title": "Unbedingt erforderliche Cookies",
+    "manage_preferences": "Einstellungen verwalten",
+    "modal_intro": "Du kannst auswählen, welche Arten von Cookies du zulassen möchtest. Unbedingt erforderliche Cookies können nicht deaktiviert werden.",
+    "modal_title": "Cookie-Einstellungen verwalten",
+    "policy_link": "Cookie-Richtlinie",
+    "reject_all": "Alle ablehnen",
+    "save_preferences": "Einstellungen speichern",
+    "terms_link": "Nutzungsbedingungen",
+    "text": "Diese Website verwendet notwendige Cookies, um zu funktionieren. Optionale Cookies werden nur aktiviert, wenn du sie akzeptierst. Du kannst sie ablehnen oder deine Einstellungen anpassen.",
+    "title": "Wir verwenden Cookies"
+  },
+  "footer": {
+    "contact": "Kontakt",
+    "contact_now": "Jetzt kontaktieren",
+    "email": "E-Mail",
+    "message": "Nachricht",
+    "name": "Name"
+  },
+  "header": {
+    "login_button": "Anmelden"
+  },
+  "mobile_menu": {
+    "select_language": "Sprache wählen:"
+  },
+  "search": {
+    "search": "Suchen"
+  }
+}

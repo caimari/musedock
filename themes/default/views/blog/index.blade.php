@@ -4,25 +4,30 @@
 @section('title')
     @if(!empty($is_home))
         @php $__subtitle = site_setting('site_subtitle', ''); @endphp
-        {{ site_setting('site_name', '') . ($__subtitle ? ' | ' . $__subtitle : '') }}
+        {{ (int)tenant_id() === 39 ? (site_setting('site_name', '') . ' — ' . translatable_site_setting('site_subtitle', '')) : (site_setting('site_name', '') . ($__subtitle ? ' | ' . $__subtitle : '')) }}
     @else
         {{ blog_section_title() . ' | ' . site_setting('site_name', '') }}
     @endif
 @endsection
 
 @php
-    $__blogDesc = trim(site_setting('site_description', ''));
+    $__blogDesc = trim((int)tenant_id() === 39 ? translatable_site_setting('site_description', '') : site_setting('site_description', ''));
     if (empty($__blogDesc)) {
         $__sub = site_setting('site_subtitle', '');
         $__blogDesc = $__sub ? site_setting('site_name', '') . ' — ' . $__sub : site_setting('site_name', '');
     }
     \Screenart\Musedock\View::startSection('description', $__blogDesc);
+    if ((int)tenant_id() === 39 && !empty($is_home)) {
+        \Screenart\Musedock\View::startSection('og_title', 'Nacional Space — ' . translatable_site_setting('site_subtitle', ''));
+        \Screenart\Musedock\View::startSection('og_description', $__blogDesc);
+    }
 @endphp
 
 @section('content')
 @php
     $blogLayout = themeOption('blog.blog_layout', 'grid');
-    $allowedLayouts = ['grid', 'list', 'magazine', 'minimal', 'newspaper', 'fashion', 'mosaic'];
+    $heroPrimaryPost = \Screenart\Musedock\Services\BlogHeroService::primary(tenant_id(), function_exists('blog_language_lists_enabled') && blog_language_lists_enabled() ? detectLanguage() : null);
+    $allowedLayouts = ['grid', 'list', 'magazine', 'minimal', 'newspaper', 'fashion', 'mosaic', 'technical', 'urban', 'forum', 'atelier', 'score', 'notebook','frame','production','dispatch','cinematheque','journal'];
     if (!in_array($blogLayout, $allowedLayouts)) {
         $blogLayout = 'grid';
     }
@@ -43,10 +48,13 @@
         }
     }
 
-    $hasBriefs = !empty($showBriefs) && !empty($briefs) && count($briefs) > 0;
+    $hasBriefs = $blogLayout !== 'dispatch' && !empty($showBriefs) && !empty($briefs) && count($briefs) > 0;
 @endphp
 
 <div class="container pt-3 pb-5">
+    @if((int)tenant_id() === 74 && !empty($is_home) && (int)($pagination['current_page'] ?? 1) === 1)
+    <section class="ny-home-intro"><span class="ny-kicker">{{ detectLanguage() === 'en' ? 'NEW YORK / CULTURE & CREATIVE VOICES' : 'NUEVA YORK / CULTURA Y VOCES CREATIVAS' }}</span><h1>{{ detectLanguage() === 'en' ? 'The city, through its creative lives.' : 'La ciudad, a través de quienes la crean.' }}</h1><p>{{ detectLanguage() === 'en' ? 'People, places and cultural connections. Stories from New York, open to the world.' : 'Personas, lugares y conexiones culturales. Historias desde Nueva York, abiertas al mundo.' }}</p></section>
+    @endif
     @if($hasBriefs)
     <div class="row">
         {{-- Main blog content --}}
@@ -56,6 +64,7 @@
                 'pagination' => $pagination ?? [],
                 'categories' => $categories ?? [],
                 'is_home' => $is_home ?? false,
+                'heroPrimaryPost' => $heroPrimaryPost,
             ])
         </div>
 
@@ -94,6 +103,7 @@
         'pagination' => $pagination ?? [],
         'categories' => $categories ?? [],
         'is_home' => $is_home ?? false,
+                'heroPrimaryPost' => $heroPrimaryPost,
     ])
     @endif
 </div>

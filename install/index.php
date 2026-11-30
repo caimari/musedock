@@ -6,6 +6,14 @@
  * Supports both manual composer install and automatic installation.
  */
 
+// A configured installation must never reopen if the database is unavailable.
+if (file_exists(dirname(__DIR__) . '/.env') || file_exists(dirname(__DIR__) . '/install.lock')
+    || file_exists(dirname(__DIR__) . '/core/install.lock')) {
+    http_response_code(404);
+    header('Cache-Control: no-store');
+    exit('Not found');
+}
+
 // Error reporting for installation
 error_reporting(E_ALL);
 ini_set('display_errors', 1);

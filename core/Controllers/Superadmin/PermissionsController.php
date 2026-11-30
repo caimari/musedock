@@ -13,6 +13,15 @@ class PermissionsController
 {
     use RequiresPermission;
 
+    private function requireRootMutation(): void
+    {
+        $actor = \Screenart\Musedock\Security\Content\Access::actor(null);
+        \Screenart\Musedock\Security\Content\Access::csrf();
+        if (!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id'])) {
+            \Screenart\Musedock\Security\Content\Access::deny();
+        }
+    }
+
     public function index()
     {
         SessionSecurity::startSession();
@@ -87,12 +96,18 @@ class PermissionsController
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
         $slug = trim($_POST['slug'] ?? '');
         $name = trim($_POST['name'] ?? '');
         $description = trim($_POST['description'] ?? '');
         $category = trim($_POST['category'] ?? '');
-        $tenant_id = $_POST['tenant_id'] ?? null;
+        $tenant_id = null;
+        if(!in_array($_POST['tenant_id']??'', ['', 'global'],true)) \Screenart\Musedock\Security\Content\Access::deny();
+        $catalogScope=\Screenart\Musedock\Services\Panel\PermissionCatalog::scope($slug);
+        $scope=$catalogScope==='superadmin'?'superadmin':($_POST['scope']??'tenant');
+        if(!in_array($scope,['tenant','superadmin'],true))\Screenart\Musedock\Security\Content\Access::deny();
+        $category=$category?:\Screenart\Musedock\Services\Panel\PermissionCatalog::category($slug);
 
         // Validar campos obligatorios
         if (!$slug || !$name) {
@@ -102,7 +117,7 @@ class PermissionsController
         }
 
         // Validar formato del slug (solo minúsculas, números y puntos)
-        if (!preg_match('/^[a-z0-9]+(\.[a-z0-9]+)*$/', $slug)) {
+        if (!preg_match('/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/D', $slug)) {
             flash('error', 'El slug debe usar formato recurso.acción (solo minúsculas, números y puntos).');
             header('Location: /musedock/permissions/create');
             exit;
@@ -127,7 +142,7 @@ class PermissionsController
             'tenant_id' => $tenant_id,
             'created_at' => date('Y-m-d H:i:s'),
             'updated_at' => date('Y-m-d H:i:s'),
-            'scope' => $tenant_id ? 'tenant' : 'global'
+            'scope' => $scope
         ]);
 
         flash('success', 'Permiso creado correctamente.');
@@ -168,6 +183,7 @@ class PermissionsController
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
         $permission = Database::table('permissions')->where('id', $id)->first();
 
@@ -181,7 +197,12 @@ class PermissionsController
         $name = trim($_POST['name'] ?? '');
         $description = trim($_POST['description'] ?? '');
         $category = trim($_POST['category'] ?? '');
-        $tenant_id = $_POST['tenant_id'] ?? null;
+        $tenant_id = null;
+        if(!in_array($_POST['tenant_id']??'', ['', 'global'],true)) \Screenart\Musedock\Security\Content\Access::deny();
+        $catalogScope=\Screenart\Musedock\Services\Panel\PermissionCatalog::scope($slug);
+        $scope=$catalogScope==='superadmin'?'superadmin':($_POST['scope']??'tenant');
+        if(!in_array($scope,['tenant','superadmin'],true))\Screenart\Musedock\Security\Content\Access::deny();
+        $category=$category?:\Screenart\Musedock\Services\Panel\PermissionCatalog::category($slug);
 
         // Validar campos obligatorios
         if (!$slug || !$name) {
@@ -191,7 +212,7 @@ class PermissionsController
         }
 
         // Validar formato del slug (solo minúsculas, números y puntos)
-        if (!preg_match('/^[a-z0-9]+(\.[a-z0-9]+)*$/', $slug)) {
+        if (!preg_match('/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/D', $slug)) {
             flash('error', 'El slug debe usar formato recurso.acción (solo minúsculas, números y puntos).');
             header("Location: /musedock/permissions/{$id}/edit");
             exit;
@@ -215,10 +236,11 @@ class PermissionsController
             'slug' => $slug,
             'name' => $name,
             'description' => $description ?: null,
-            'category' => $category ?: null,
-            'tenant_id' => $tenant_id,
+            'category' => $category,
+            'tenant_id' => null,
+            'scope' => $scope,
             'updated_at' => date('Y-m-d H:i:s'),
-            'scope' => $tenant_id ? 'tenant' : 'global'
+            'scope' => $scope
         ]);
 
         flash('success', 'Permiso actualizado correctamente.');
@@ -230,6 +252,7 @@ class PermissionsController
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
         $permission = Database::table('permissions')->where('id', $id)->first();
 
@@ -264,6 +287,7 @@ class PermissionsController
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
         $result = PermissionScanner::syncPermissions();
 
@@ -286,51 +310,47 @@ class PermissionsController
 
     /**
      * Limpia permisos duplicados en la BD
-     * Mantiene solo el más reciente de cada slug
+     * Conserva el más reciente de cada slug y tenant; reúne sus asignaciones.
      */
     public function cleanupDuplicates()
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
+        $db = Database::connect();
         try {
-            // Obtener todos los permisos ordenados por ID desc (más reciente primero)
-            $permissions = Database::table('permissions')
-                ->orderBy('id', 'desc')
-                ->get();
-
-            $seenSlugs = [];
+            $db->beginTransaction();
+            $permissions = $db->query('SELECT * FROM permissions ORDER BY id DESC FOR UPDATE')->fetchAll(\PDO::FETCH_ASSOC);
+            $seen = [];
             $deletedCount = 0;
-
             foreach ($permissions as $perm) {
-                $perm = (array) $perm;
-                $slug = $perm['slug'] ?? '';
-
-                if (empty($slug)) {
-                    continue;
+                if (empty($perm['slug'])) continue;
+                $key = json_encode([$perm['slug'], $perm['tenant_id']], JSON_THROW_ON_ERROR);
+                if (!isset($seen[$key])) { $seen[$key] = $perm['id']; continue; }
+                $keeper = $seen[$key];
+                $links = Database::table('role_permissions')->where('permission_id', $perm['id'])->get();
+                foreach ($links as $link) {
+                    $link = (array)$link;
+                    $existing = Database::table('role_permissions')->where('role_id', $link['role_id'])->where('permission_id', $keeper);
+                    if (array_key_exists('tenant_id', $link)) {
+                        $existing = $link['tenant_id'] === null ? $existing->whereNull('tenant_id') : $existing->where('tenant_id', $link['tenant_id']);
+                    }
+                    if (!$existing->first()) {
+                        unset($link['id']);
+                        $link['permission_id'] = $keeper;
+                        Database::table('role_permissions')->insert($link);
+                    }
                 }
-
-                if (isset($seenSlugs[$slug])) {
-                    // Este es un duplicado, eliminarlo
-                    Database::table('role_permissions')
-                        ->where('permission_id', $perm['id'])
-                        ->delete();
-                    Database::table('permissions')
-                        ->where('id', $perm['id'])
-                        ->delete();
-                    $deletedCount++;
-                } else {
-                    $seenSlugs[$slug] = $perm['id'];
-                }
+                Database::table('role_permissions')->where('permission_id', $perm['id'])->delete();
+                Database::table('permissions')->where('id', $perm['id'])->delete();
+                $deletedCount++;
             }
-
-            if ($deletedCount > 0) {
-                flash('success', "Se eliminaron {$deletedCount} permiso(s) duplicado(s).");
-            } else {
-                flash('info', 'No se encontraron permisos duplicados.');
-            }
-        } catch (\Exception $e) {
-            \Screenart\Musedock\Logger::error("Error al limpiar duplicados: " . $e->getMessage());
+            $db->commit();
+            flash('success', "Se eliminaron {$deletedCount} permiso(s) duplicado(s).");
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            \Screenart\Musedock\Logger::error('Error al limpiar permisos duplicados: ' . get_class($e));
             flash('error', 'Error al limpiar permisos duplicados.');
         }
 
@@ -345,6 +365,7 @@ class PermissionsController
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
         try {
             // Obtener slugs del código
@@ -408,6 +429,7 @@ class PermissionsController
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $this->requireRootMutation();
 
         try {
             $result = PermissionScanner::regenerateAllPermissions();

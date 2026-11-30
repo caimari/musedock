@@ -163,6 +163,13 @@ $pluginCronHandlers['cross-publisher'] = [
             $failed = count($results) - $success;
 
             return ['processed' => count($results), 'success' => $success, 'failed' => $failed];
+        } catch (\PDOException $e) {
+            // Sin la tabla de la cola por tenant (sustituida por el Cross-Publisher central de
+            // superadmin, que tiene su propio cron): no hay nada que procesar
+            if ($e->getCode() === '42P01' || $e->getCode() === '42S02') {
+                return ['processed' => 0, 'success' => 0, 'failed' => 0];
+            }
+            return ['error' => $e->getMessage()];
         } catch (\Exception $e) {
             return ['error' => $e->getMessage()];
         }
@@ -268,6 +275,14 @@ foreach ($tenantPlugins as $tenantId => $plugins) {
         $pluginDir = APP_ROOT . "/storage/tenants/{$tenantId}/plugins/{$slug}";
         if (!is_dir($pluginDir)) {
             $pluginDir = APP_ROOT . "/plugins/tenant-shared/{$slug}";
+        }
+        // Plugins privados fuera del repositorio (PRIVATE_PLUGINS_PATH/tenant-shared): sin esto
+        // el cron decía «No existe en disco» y no se ejecutaban nunca
+        if (!is_dir($pluginDir)) {
+            $privatePath = function_exists('env') ? env('PRIVATE_PLUGINS_PATH') : ($_ENV['PRIVATE_PLUGINS_PATH'] ?? null);
+            if ($privatePath) {
+                $pluginDir = rtrim((string) $privatePath, '/') . "/tenant-shared/{$slug}";
+            }
         }
 
         // Verificar que existe en disco

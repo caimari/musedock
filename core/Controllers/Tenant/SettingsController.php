@@ -106,6 +106,7 @@ class SettingsController
 
                 // Footer
                 'footer_copyright',
+                'footer_newsletter_enabled',
 
                 // Custom Code (head/body)
                 'custom_head_code',
@@ -117,6 +118,9 @@ class SettingsController
             $activeLanguages = $this->getActiveLanguages($tenantId);
             foreach ($activeLanguages as $lang) {
                 $settingsKeys[] = 'footer_short_description_' . $lang->code;
+                // Newsletter del pie: título y frase por idioma
+                $settingsKeys[] = 'footer_newsletter_title_' . $lang->code;
+                $settingsKeys[] = 'footer_newsletter_intro_' . $lang->code;
             }
 
             // Guardar cada setting
@@ -125,7 +129,7 @@ class SettingsController
                 $value = $_POST[$key] ?? null;
 
                 // Manejar checkboxes
-                if (in_array($key, ['show_logo', 'show_title', 'show_subtitle', 'show_language_switcher', 'site_has_economic_activity', 'legal_targets_eu', 'site_uses_analytics_cookies', 'site_has_user_registration', 'site_has_paid_services'])) {
+                if (in_array($key, ['show_logo', 'show_title', 'show_subtitle', 'show_language_switcher', 'site_has_economic_activity', 'legal_targets_eu', 'site_uses_analytics_cookies', 'site_has_user_registration', 'site_has_paid_services', 'footer_newsletter_enabled'])) {
                     $value = isset($_POST[$key]) ? '1' : '0';
                 }
 
@@ -257,6 +261,74 @@ class SettingsController
     /**
      * Guarda un setting del tenant
      */
+    /**
+     * ¿Choca la dirección del listado con algo que ya existe? Devuelve el motivo o null.
+     */
+    private function blogListPathConflict(\PDO $pdo, int $tenantId, string $path): ?string
+    {
+        if ($path === '') {
+            return null;
+        }
+        if (strlen($path) > 40) {
+            return 'La dirección del listado admite como máximo 40 caracteres.';
+        }
+        $reserved = ['admin', 'musedock', 'api', 'mcp', 'oauth', 'media', 'assets', 'storage', 'feed', 'rss',
+            'sitemap', 'robots', 'category', 'tag', 'author', 'search', 'docs', 'login', 'logout', 'register',
+            'cookie-policy', 'privacy', 'terms-and-conditions', 'aviso-legal', 'contact', 'p', 'page', 'brief',
+            admin_path()];
+        foreach (\Screenart\Musedock\Services\LanguageUrl::activeLanguages() as $code) {
+            $reserved[] = strtolower((string) $code);
+        }
+        if (in_array($path, $reserved, true)) {
+            return "La dirección «/{$path}» está reservada por el sistema. Elige otra.";
+        }
+        $stmt = $pdo->prepare("SELECT module FROM slugs WHERE tenant_id = ? AND slug = ? LIMIT 1");
+        $stmt->execute([$tenantId, $path]);
+        if ($module = $stmt->fetchColumn()) {
+            $what = $module === 'pages' ? 'una página' : 'un artículo';
+            return "Ya hay {$what} con la dirección «/{$path}». Cambia su slug o elige otra dirección para el listado.";
+        }
+        return null;
+    }
+
+    /**
+     * Tras cambiar la dirección del listado: 301 de la antigua (y /{idioma}/antigua) a la nueva,
+     * y se quita cualquier 301 que saliera de la nueva (si se vuelve a un nombre anterior).
+     */
+    private function redirectOldListPath(\PDO $pdo, int $tenantId, string $old, string $new, string $blogPrefix): void
+    {
+        try {
+            require_once APP_ROOT . '/core/Services/UrlRedirects.php';
+            $exists = $pdo->query("SELECT to_regclass('public.url_redirects')")->fetchColumn();
+            if (!$exists) {
+                return;
+            }
+            $newBase = $new !== '' ? '/' . $new : ($blogPrefix !== '' ? '/' . $blogPrefix : '/blog');
+            $default = function_exists('site_default_language') ? site_default_language() : 'es';
+            $locales = \Screenart\Musedock\Services\LanguageUrl::activeLanguages();
+
+            $del = $pdo->prepare("DELETE FROM url_redirects WHERE tenant_id = ? AND source_path = ?");
+            $ins = $pdo->prepare("
+                INSERT INTO url_redirects (tenant_id, source_path, target_url, status_code, note)
+                VALUES (?, ?, ?, 301, ?)
+                ON CONFLICT (tenant_id, source_path)
+                DO UPDATE SET target_url = EXCLUDED.target_url, status_code = 301, note = EXCLUDED.note, updated_at = NOW()
+            ");
+            foreach ($locales as $locale) {
+                $lp = $locale === $default ? '' : '/' . $locale;
+                if ($new !== '') {
+                    $del->execute([$tenantId, $lp . '/' . $new]);
+                }
+                if ($old !== '' && $old !== 'blog') {
+                    $ins->execute([$tenantId, $lp . '/' . $old, $lp . $newBase, 'Listado renombrado en Ajustes → Lectura (' . date('Y-m-d') . ')']);
+                }
+            }
+            \Screenart\Musedock\Services\UrlRedirects::rebuild($pdo, $tenantId);
+        } catch (\Throwable $e) {
+            error_log('redirectOldListPath: ' . $e->getMessage());
+        }
+    }
+
     private function saveTenantSetting(\PDO $pdo, int $tenantId, string $key, $value, string $driver): bool
     {
         $keyCol = Database::qi('key');
@@ -489,7 +561,31 @@ class SettingsController
                 $blogCommentsSpamLinksThreshold = 20;
             }
 
+            // Dirección propia del listado (solo sin prefijo): /blog → 301 a /{blog_list_path}
+            $oldListPath = strtolower(trim((string) ($currentSettings['blog_list_path'] ?? ''), '/ '));
+            $blogListPath = '';
+            $blogSectionTitle = trim((string) ($currentSettings['blog_section_title'] ?? ''));
+            if ($blogUrlPrefix === '') {
+                $blogListPath = preg_replace('/[^a-z0-9\-]/', '', strtolower(trim((string) ($_POST['blog_list_path'] ?? $oldListPath), '/ ')));
+                $blogListPath = trim((string) $blogListPath, '-');
+                if ($blogListPath === 'blog') {
+                    $blogListPath = '';
+                }
+                $listPathError = $this->blogListPathConflict($pdo, $tenantId, $blogListPath);
+                if ($listPathError !== null) {
+                    $pdo->rollBack();
+                    $_SESSION['error'] = $listPathError;
+                    header('Location: /' . admin_path() . '/settings/reading');
+                    exit;
+                }
+                if (array_key_exists('blog_section_title', $_POST)) {
+                    $blogSectionTitle = mb_substr(trim(strip_tags((string) $_POST['blog_section_title'])), 0, 60);
+                }
+            }
+
             $readingSettings = [
+                'blog_list_path' => $blogListPath,
+                'blog_section_title' => $blogSectionTitle,
                 'show_on_front' => $_POST['show_on_front'] ?? 'posts',
                 'page_on_front' => $_POST['page_on_front'] ?? '',
                 'post_on_front' => $_POST['post_on_front'] ?? '',
@@ -590,6 +686,17 @@ class SettingsController
 
             $pdo->commit();
             clear_tenant_settings_cache();
+
+            // El listado cambió de dirección: 301 desde la antigua (y sus versiones /{idioma}/) a la nueva
+            if ($oldListPath !== $blogListPath) {
+                $this->redirectOldListPath($pdo, $tenantId, $oldListPath, $blogListPath, $blogUrlPrefix);
+            }
+
+            // Sitemap: las direcciones del listado y de los posts pueden haber cambiado
+            $sitemapCache = APP_ROOT . '/storage/cache/sitemaps/sitemap_' . (int) $tenantId . '.xml';
+            if (is_file($sitemapCache)) {
+                @unlink($sitemapCache);
+            }
 
             // HTML Cache: URLs changed — purge and re-warm
             HtmlCache::onPrefixChanged($tenantId);

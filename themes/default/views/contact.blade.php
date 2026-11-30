@@ -30,6 +30,9 @@
         <form action="{{ url('/contact') }}" method="POST">
           {!! csrf_field() !!}
           <input type="hidden" name="_page_url" value="{{ $_SERVER['REQUEST_URI'] ?? '/contact' }}">
+          {{-- Antispam sin captcha: hora de carga firmada y campo trampa invisible --}}
+          <input type="hidden" name="_ft" value="{{ form_time_token() }}">
+          <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>
 
           <div class="form-group">
             <input class="form-control" type="text" name="name" value="{{ old('name', '') }}" placeholder="{{ __('footer.name') }}" required>

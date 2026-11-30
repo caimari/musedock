@@ -328,7 +328,7 @@ class SitemapController
                 ];
             }
 
-            // 6. Tags del blog (solo los que tienen posts)
+            // 6. Tags del blog (solo los que tienen posts). Los nombres traducidos no cambian el slug: el sitemap solo contiene URLs, no etiquetas visibles.
             $tags = $this->getTags($pdo, $tenantId);
             foreach ($tags as $tag) {
                 $urls[] = [
@@ -415,6 +415,7 @@ class SitemapController
                     FROM pages
                     WHERE status = 'published'
                       AND (visibility = 'public' OR visibility IS NULL)
+                      AND COALESCE(robots_directive, '') NOT ILIKE '%noindex%'
                       AND tenant_id = ?
                     ORDER BY title ASC
                 ");
@@ -425,6 +426,7 @@ class SitemapController
                     FROM pages
                     WHERE status = 'published'
                       AND (visibility = 'public' OR visibility IS NULL)
+                      AND COALESCE(robots_directive, '') NOT ILIKE '%noindex%'
                       AND tenant_id IS NULL
                     ORDER BY title ASC
                 ");

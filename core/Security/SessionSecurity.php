@@ -5,6 +5,10 @@ use Screenart\Musedock\Database;
 
 class SessionSecurity
 {
+    private static array $authenticationCache = [];
+
+    public static function clearAuthenticationCache(): void { self::$authenticationCache = []; }
+
     const TIMEOUT = 1800; // 30 minutos (solo para sesiones normales)
     const TIMEOUT_PERSISTENT = 86400; // 24 horas (para sesiones "recordarme")
     const PERSISTENT_DAYS = 30;
@@ -34,6 +38,36 @@ class SessionSecurity
         }
     }
 
+    /** Open the session securely before tenant resolution, without authenticating an account. */
+    public static function openSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) return;
+        if (defined('MUSEDOCK_STATELESS_REQUEST') && MUSEDOCK_STATELESS_REQUEST) {
+            session_start();
+            return;
+        }
+        $config = require __DIR__ . '/../../config/config.php';
+        $security = $config['security'] ?? [];
+        ini_set('session.gc_maxlifetime', self::TIMEOUT_PERSISTENT);
+        ini_set('session.cookie_httponly', $security['session_httponly'] ?? 1);
+        ini_set('session.cookie_secure', $security['session_secure'] ?? 1);
+        ini_set('session.cookie_samesite', $security['session_samesite'] ?? 'Lax');
+        ini_set('session.use_strict_mode', 1);
+        ini_set('session.use_only_cookies', 1);
+        ini_set('session.use_trans_sid', 0);
+        ini_set('session.sid_length', 48);
+        ini_set('session.sid_bits_per_character', 6);
+        session_set_cookie_params([
+            'lifetime' => $security['session_lifetime'] ?? 7200,
+            'path' => '/',
+            'domain' => '',
+            'secure' => $security['session_secure'] ?? true,
+            'httponly' => $security['session_httponly'] ?? true,
+            'samesite' => $security['session_samesite'] ?? 'Lax',
+        ]);
+        session_start();
+    }
+
     /**
      * Inicia o recupera la sesión y verifica la inactividad
      */
@@ -50,43 +84,14 @@ class SessionSecurity
             return;
         }
 
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            // Cargar configuración de seguridad
-            $config = require __DIR__ . '/../../config/config.php';
-            $security = $config['security'] ?? [];
-
-            // IMPORTANTE: Aumentar gc_maxlifetime para sesiones persistentes
-            // Esto permite que las sesiones con "remember me" duren hasta 24 horas
-            // antes de que el garbage collector de PHP las elimine
-            ini_set('session.gc_maxlifetime', self::TIMEOUT_PERSISTENT); // 86400 segundos = 24 horas
-
-            // Configurar parámetros de sesión ANTES de session_start()
-            ini_set('session.cookie_httponly', $security['session_httponly'] ?? 1);
-            ini_set('session.cookie_secure', $security['session_secure'] ?? 1);
-            ini_set('session.cookie_samesite', $security['session_samesite'] ?? 'Strict');
-            ini_set('session.use_strict_mode', 1);
-            ini_set('session.use_only_cookies', 1);
-            ini_set('session.sid_length', 48);
-            ini_set('session.sid_bits_per_character', 6);
-
-            // Configurar parámetros de cookie de sesión
-            session_set_cookie_params([
-                'lifetime' => $security['session_lifetime'] ?? 7200,
-                'path' => '/',
-                'domain' => '',
-                'secure' => $security['session_secure'] ?? true,
-                'httponly' => $security['session_httponly'] ?? true,
-                'samesite' => $security['session_samesite'] ?? 'Strict'
-            ]);
-
-            session_start();
-            $sessionStarted = true;
-
-            // Regenerar ID de sesión periódicamente
+        $firstCheck = !$sessionStarted;
+        self::openSession();
+        $sessionStarted = true;
+        if ($firstCheck) {
             if (!isset($_SESSION['created'])) {
                 $_SESSION['created'] = time();
-            } elseif (time() - $_SESSION['created'] > 1800) { // 30 minutos
-                session_regenerate_id(true);
+            } elseif (time() - $_SESSION['created'] > 1800) {
+                self::regenerate();
                 $_SESSION['created'] = time();
             }
         }
@@ -190,7 +195,7 @@ class SessionSecurity
         }
         
         // Actualizar registro de actividad solo la primera vez que se llama a startSession()
-        if ($sessionStarted) {
+        if ($firstCheck) {
             self::updateUserActivity();
         }
     }
@@ -202,42 +207,52 @@ class SessionSecurity
      */
     public static function getAuthenticatedUser(): ?array
     {
-        if (isset($_SESSION['super_admin'])) {
-            return [
-                'id' => (int)$_SESSION['super_admin']['id'],
-                'tenant_id' => null,
-                'type' => 'super_admin',
-                'role' => $_SESSION['super_admin']['role'] ?? 'superadmin',
-                'name' => $_SESSION['super_admin']['name'] ?? null,
-                'email' => $_SESSION['super_admin']['email'] ?? null,
-                'avatar' => $_SESSION['super_admin']['avatar'] ?? null
+        foreach (['super_admin' => 'super_admins', 'admin' => 'admins', 'user' => 'users'] as $type => $table) {
+            if (!isset($_SESSION[$type])) continue;
+            $session = $_SESSION[$type];
+            if (!is_array($session) || empty($session['id'])) {
+                unset($_SESSION[$type]);
+                return null;
+            }
+            $tenant = $session['tenant_id'] ?? null;
+            $currentTenant = $GLOBALS['tenant']['id'] ?? null;
+            if ($type !== 'super_admin' && (int)($tenant ?? 0) !== (int)($currentTenant ?? 0)) {
+                unset($_SESSION[$type]);
+                return null;
+            }
+            $key = $type . ':' . (string)$currentTenant . ':' . json_encode($session);
+            if (array_key_exists($key, self::$authenticationCache)) {
+                if (self::$authenticationCache[$key] === null) unset($_SESSION[$type]);
+                return self::$authenticationCache[$key];
+            }
+            $sql = 'SELECT * FROM ' . $table . ' WHERE id=?';
+            $params = [(int)$session['id']];
+            if ($type !== 'super_admin') {
+                $sql .= $tenant === null ? ' AND tenant_id IS NULL' : ' AND tenant_id=?';
+                if ($tenant !== null) $params[] = (int)$tenant;
+            }
+            $q = self::getDatabase()->prepare($sql);
+            $q->execute($params);
+            $row = $q->fetch(\PDO::FETCH_ASSOC);
+            if (!$row
+                || ($type === 'super_admin' && !empty($row['two_factor_enabled']) && empty($session['two_factor_verified']))
+                || (int)($row['auth_version'] ?? 0) !== (int)($session['auth_version'] ?? 0)
+                || ($type === 'admin' && !\Screenart\Musedock\Services\Panel\PanelAccounts::active($row))
+                || (isset($session['email'], $row['email']) && strcasecmp($session['email'], $row['email']) !== 0)
+                || (isset($session['credential_stamp']) && !hash_equals($session['credential_stamp'], hash('sha256', (string)($row['password'] ?? ''))))) {
+                unset($_SESSION[$type]);
+                return self::$authenticationCache[$key] = null;
+            }
+            return self::$authenticationCache[$key] = [
+                'id' => (int)$row['id'],
+                'tenant_id' => $type === 'super_admin' ? null : $tenant,
+                'type' => $type,
+                'role' => $row['role'] ?? ($type === 'super_admin' ? 'superadmin' : $type),
+                'name' => $row['name'] ?? $session['name'] ?? null,
+                'email' => $row['email'] ?? $session['email'] ?? null,
+                'avatar' => $row['avatar'] ?? $session['avatar'] ?? null,
             ];
         }
-
-        if (isset($_SESSION['admin'])) {
-            return [
-                'id' => (int)$_SESSION['admin']['id'],
-                'tenant_id' => $_SESSION['admin']['tenant_id'] ?? null,
-                'type' => 'admin',
-                'role' => $_SESSION['admin']['role'] ?? 'admin',
-                'name' => $_SESSION['admin']['name'] ?? null,
-                'email' => $_SESSION['admin']['email'] ?? null,
-                'avatar' => $_SESSION['admin']['avatar'] ?? null
-            ];
-        }
-
-        if (isset($_SESSION['user'])) {
-            return [
-                'id' => (int)$_SESSION['user']['id'],
-                'tenant_id' => $_SESSION['user']['tenant_id'] ?? null,
-                'type' => 'user',
-                'role' => $_SESSION['user']['role'] ?? 'user',
-                'name' => $_SESSION['user']['name'] ?? null,
-                'email' => $_SESSION['user']['email'] ?? null,
-                'avatar' => $_SESSION['user']['avatar'] ?? null
-            ];
-        }
-
         return null;
     }
 
@@ -387,6 +402,7 @@ class SessionSecurity
      */
     public static function regenerate()
     {
+        self::clearAuthenticationCache();
         $oldSessionId = session_id();
         session_regenerate_id(true);
         $newSessionId = session_id();
@@ -401,13 +417,17 @@ class SessionSecurity
     public static function destroy()
     {
         // Obtener información del usuario antes de limpiar la sesión
-        $user = self::getAuthenticatedUser();
+        $user = null;
+        foreach (['super_admin', 'admin', 'user'] as $type) {
+            if (isset($_SESSION[$type])) { $user = ['type' => $type]; break; }
+        }
+        self::clearAuthenticationCache();
         
         // Eliminar el token remember me de la base de datos si existe
         if ($user && isset($_COOKIE['remember_token'])) {
             try {
                 $token = $_COOKIE['remember_token'];
-                $tokenHash = hash('sha256', $token);
+                $tokenHash = is_string($token) ? hash('sha256', $token) : '';
                 $db = self::getDatabase();
                 
                 switch ($user['type']) {
@@ -721,6 +741,7 @@ class SessionSecurity
         }
         
         $token = $_COOKIE['remember_token'];
+        if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) return false;
         $tokenHash = hash('sha256', $token);
         $db = self::getDatabase();
         
@@ -738,15 +759,18 @@ class SessionSecurity
             $result = $stmt->fetch(\PDO::FETCH_ASSOC);
             
             if ($result) {
+                if (!empty($result['two_factor_enabled'])) return false;
                 // Es un super_admin
                 if (!$skipSessionStart) {
                     self::startSession();
-                    self::regenerate();
                 }
+                self::regenerate();
 
                 $_SESSION['super_admin'] = [
                     'id' => $result['super_admin_id'],
                     'email' => $result['email'],
+                    'auth_version' => (int)($result['auth_version']??0),
+                    'credential_stamp' => hash('sha256', (string)($result['password'] ?? '')),
                     'name' => $result['name'] ?? 'Super Admin',
                     'role' => $result['role'] ?? 'superadmin',
                     'avatar' => $result['avatar'] ?? null
@@ -788,15 +812,19 @@ class SessionSecurity
                     return false;
                 }
 
+                if (!\Screenart\Musedock\Services\Panel\PanelAccounts::active($result)) return false;
+
                 // Es un admin
                 if (!$skipSessionStart) {
                     self::startSession();
-                    self::regenerate();
                 }
+                self::regenerate();
 
                 $_SESSION['admin'] = [
                     'id' => $result['admin_id'],
                     'email' => $result['email'],
+                    'auth_version' => (int)($result['auth_version']??0),
+                    'credential_stamp' => hash('sha256', (string)($result['password'] ?? '')),
                     'name' => $result['name'] ?? 'Admin',
                     'tenant_id' => $result['tenant_id'],
                     'role' => 'admin',
@@ -842,12 +870,14 @@ class SessionSecurity
                 // Es un usuario normal
                 if (!$skipSessionStart) {
                     self::startSession();
-                    self::regenerate();
                 }
+                self::regenerate();
 
                 $_SESSION['user'] = [
                     'id' => $result['user_id'],
                     'email' => $result['email'],
+                    'auth_version' => (int)($result['auth_version']??0),
+                    'credential_stamp' => hash('sha256', (string)($result['password'] ?? '')),
                     'name' => $result['name'] ?? 'Usuario',
                     'tenant_id' => $result['tenant_id'],
                     'avatar' => $result['avatar'] ?? null
@@ -886,12 +916,14 @@ class SessionSecurity
                 // Es un customer
                 if (!$skipSessionStart) {
                     self::startSession();
-                    self::regenerate();
                 }
+                self::regenerate();
 
                 $_SESSION['customer'] = [
                     'id' => $result['customer_id'],
                     'email' => $result['email'],
+                    'auth_version' => (int)($result['auth_version']??0),
+                    'credential_stamp' => hash('sha256', (string)($result['password'] ?? '')),
                     'name' => $result['name'] ?? 'Customer',
                     'company' => $result['company'] ?? null,
                     'status' => $result['status']
@@ -1199,7 +1231,7 @@ class SessionSecurity
         if ($userId && isset($_COOKIE['remember_token'])) {
             try {
                 $token = $_COOKIE['remember_token'];
-                $tokenHash = hash('sha256', $token);
+                $tokenHash = is_string($token) ? hash('sha256', $token) : '';
                 $db = self::getDatabase();
 
                 switch ($userType) {
@@ -1234,6 +1266,15 @@ class SessionSecurity
         // NO eliminar la cookie compartida 'remember_token'
         // Esto permite que otros tipos de usuario (admin, super_admin, etc.)
         // mantengan su sesión activa incluso después del logout de este tipo
+
+        // Auditoría 2026-11-30: id de sesión nuevo tras cerrar sesión. Se conserva el
+        // contenido ($_SESSION de otros tipos de usuario sigue intacto), pero el id antiguo
+        // queda inservible por si se había filtrado o fijado.
+        self::clearAuthenticationCache();
+        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+            session_regenerate_id(true);
+            $_SESSION['created'] = time();
+        }
 
         error_log("SessionSecurity - Logout selectivo para {$userType} (sesión eliminada, otros tipos no afectados)");
     }

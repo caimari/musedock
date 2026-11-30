@@ -8,10 +8,36 @@ on:
 jobs:
   build-release:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ github.ref_name }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
+
+      - name: Validate release inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Limit tags to SemVer characters before using them in paths or tools.
+          if [[ ! "$RELEASE_VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo 'Invalid release version.' >&2
+            exit 1
+          fi
+          prerelease="${BASH_REMATCH[4]:-}"
+          if [[ -n "$prerelease" ]]; then
+            IFS='.' read -r -a identifiers <<< "${prerelease#-}"
+            for identifier in "${identifiers[@]}"; do
+              if [[ "$identifier" =~ ^0[0-9]+$ ]]; then
+                echo 'Numeric prerelease identifiers must not have leading zeros.' >&2
+                exit 1
+              fi
+            done
+          fi
+          if [[ ! -f .env.example || -L .env.example ]]; then
+            echo 'A regular .env.example template is required; real environment files must never be copied into releases.' >&2
+            exit 1
+          fi
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -22,12 +48,6 @@ jobs:
 
       - name: Install dependencies
         run: composer install --no-dev --optimize-autoloader --no-interaction
-
-      - name: Create .env.example if not exists
-        run: |
-          if [ ! -f .env.example ]; then
-            cp .env .env.example 2>/dev/null || echo "No .env found, skipping"
-          fi
 
       - name: Remove development files
         run: |
@@ -69,28 +89,57 @@ jobs:
           EOF
 
       - name: Create release archive
+        id: archive
+        shell: bash
         run: |
-          cd ..
-          mv musedock musedock-${{ github.ref_name }}
-          zip -r musedock-${{ github.ref_name }}-complete.zip musedock-${{ github.ref_name }} \
-            -x "*.git*" \
-            -x "*docs/*" \
-            -x "*.claude/*" \
-            -x "*.DS_Store" \
-            -x "*Thumbs.db"
+          set -euo pipefail
+          stage_dir="$(mktemp -d "${RUNNER_TEMP}/musedock-release.XXXXXXXX")"
+          release_dir="${stage_dir}/musedock-${RELEASE_VERSION}"
+          archive_path="${RUNNER_TEMP}/musedock-${RELEASE_VERSION}-complete.zip"
+          mkdir -p "$release_dir"
+          # Package a clean tree; never rename the active checkout or include
+          # environment files, tenant data, caches, backups or private keys.
+          rsync -a --safe-links \
+            --exclude='.env*' --exclude='*.env' --exclude='*.bak*' --exclude='*.backup*' \
+            --exclude='*.old' --exclude='*.dump' --exclude='*.sql' --exclude='*.sqlite*' --exclude='*.db' \
+            --exclude='*.pem' --exclude='*.key' --exclude='*.p12' --exclude='*.pfx' \
+            --exclude='credentials*' --exclude='secrets.*' --exclude='.htpasswd*' \
+            --exclude='.git*' --exclude='.claude' --exclude='.codex*' --exclude='.agents' \
+            --exclude='.aws' --exclude='.ssh' --exclude='node_modules' --exclude='__pycache__' \
+            --exclude='*.log' --exclude='.DS_Store' --exclude='Thumbs.db' \
+            --exclude='/storage/***' --exclude='/uploads/***' --exclude='/backups/***' \
+            --exclude='/public/storage/***' --exclude='/public/uploads/***' --exclude='/public/media/***' \
+            --exclude='/public/assets/uploads/***' --exclude='/assets/uploads/***' \
+            --exclude='/private-plugins-staging/***' --exclude='/tests/***' --exclude='/docs/***' \
+            --exclude='/install.lock' --exclude='/config/config.local.php' \
+            "$GITHUB_WORKSPACE/" "$release_dir/"
+          cp -- "$GITHUB_WORKSPACE/.env.example" "$release_dir/.env.example"
+          mkdir -p "$release_dir/storage/app/media" "$release_dir/storage/logs" \
+            "$release_dir/storage/cache" "$release_dir/storage/views" "$release_dir/storage/tmp"
+          if [[ -f "$GITHUB_WORKSPACE/storage/.htaccess" && ! -L "$GITHUB_WORKSPACE/storage/.htaccess" ]]; then
+            cp -- "$GITHUB_WORKSPACE/storage/.htaccess" "$release_dir/storage/.htaccess"
+          fi
+          cd "$stage_dir"
+          zip -r -y "$archive_path" "musedock-${RELEASE_VERSION}"
+          printf 'archive_path=%s\n' "$archive_path" >> "$GITHUB_OUTPUT"
 
       - name: Calculate checksums
+        id: checksums
+        shell: bash
         run: |
-          cd ..
-          sha256sum musedock-${{ github.ref_name }}-complete.zip > musedock-${{ github.ref_name }}-checksums.txt
-          md5sum musedock-${{ github.ref_name }}-complete.zip >> musedock-${{ github.ref_name }}-checksums.txt
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          checksum_path="${RUNNER_TEMP}/musedock-${RELEASE_VERSION}-checksums.txt"
+          sha256sum -- "musedock-${RELEASE_VERSION}-complete.zip" > "$checksum_path"
+          md5sum -- "musedock-${RELEASE_VERSION}-complete.zip" >> "$checksum_path"
+          printf 'checksum_path=%s\n' "$checksum_path" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
-            ../musedock-${{ github.ref_name }}-complete.zip
-            ../musedock-${{ github.ref_name }}-checksums.txt
+            ${{ steps.archive.outputs.archive_path }}
+            ${{ steps.checksums.outputs.checksum_path }}
           body: |
             ## MuseDock CMS ${{ github.ref_name }}
 

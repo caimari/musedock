@@ -85,7 +85,9 @@ if (!function_exists('validate_csrf')) {
             session_start();
         }
 
-        return isset($_SESSION['_csrf_token']) && hash_equals($_SESSION['_csrf_token'], $token);
+        // Un token enviado como array (p. ej. _csrf[]=x) daba TypeError en hash_equals → 500
+        return isset($_SESSION['_csrf_token']) && is_string($_SESSION['_csrf_token'])
+            && is_string($token) && hash_equals($_SESSION['_csrf_token'], $token);
     }
 }
 
@@ -1149,6 +1151,31 @@ if (!function_exists('themeConfig')) {
     }
 }
 
+if (!function_exists('safe_internal_path')) {
+    /**
+     * Auditoría 2026-11-30: valida una ruta de retorno (redirect/return/next/back) para que solo pueda ser
+     * interna del propio sitio. Rechaza caracteres de control y espacios (\x00-\x20, p. ej. "/%09/evil.com"
+     * una vez decodificado), la barra invertida, el "//" inicial (URL relativa a protocolo) y cualquier valor
+     * que parse_url interprete con esquema o host. Devuelve $fallback si no es válida.
+     */
+    function safe_internal_path($path, string $fallback = '/'): string {
+        if (!is_string($path) || $path === '' || strlen($path) > 2048) {
+            return $fallback;
+        }
+        if (preg_match('/[\x00-\x20\x7f\\\\]/', $path)) {
+            return $fallback;
+        }
+        if (!preg_match('#^/(?!/)#', $path)) {
+            return $fallback;
+        }
+        $parts = parse_url($path);
+        if ($parts === false || isset($parts['scheme']) || isset($parts['host']) || isset($parts['user']) || isset($parts['port'])) {
+            return $fallback;
+        }
+        return $path;
+    }
+}
+
 if (!function_exists('pagination_links')) {
     function pagination_links(array $pagination, string $extraQuery = '', string $size = ''): string {
         if ($pagination['last_page'] <= 1) return '';
@@ -1164,35 +1191,40 @@ if (!function_exists('pagination_links')) {
         $html = '<nav aria-label="Page navigation">';
         $html .= '<ul class="pagination' . $sizeClass . ' justify-content-center">';
 
-        // Verificar la base_url, usar la URL actual si no está definida
-        $baseUrl = $pagination['base_url'] ?? $_SERVER['REQUEST_URI'];
-        
-        // Limpiar la URL base de parámetros de página existentes
-        $baseUrl = preg_replace('/[\?&]page=\d+/', '', $baseUrl);
-        
-        // Determinar si debemos usar ? o & para los parámetros
-        $separator = (strpos($baseUrl, '?') !== false) ? '&' : '?';
-        
-        $current = $pagination['current'];
-        $last = $pagination['last_page'];
-
-        // Extra query string, si hay
-        $extra = $extraQuery ? $separator . ltrim($extraQuery, '&?') : '';
-        if ($extra && !empty($extraQuery)) {
-            // Si ya tenemos un separador, asegurarnos de que el extra inicie con &
-            $extra = (strpos($baseUrl, '?') !== false) ? '&' . ltrim($extraQuery, '&?') : '?' . ltrim($extraQuery, '&?');
-            // Actualizar el separador para la paginación
-            $separator = '&';
+        // Auditoría 2026-11-30: la URL ya no se pega tal cual desde REQUEST_URI (XSS reflejado en href).
+        // Se toma solo la ruta (sin host ni esquema), se reconstruye la query con http_build_query y todo se escapa con e().
+        $rawBase = (string)($pagination['base_url'] ?? ($_SERVER['REQUEST_URI'] ?? '/'));
+        $basePath = (string)(parse_url($rawBase, PHP_URL_PATH) ?? '');
+        if ($basePath === '' || $basePath[0] !== '/' || preg_match('#^/[/\\\\]#', $basePath)) {
+            $basePath = '/';
         }
+        $baseParams = [];
+        parse_str((string)(parse_url($rawBase, PHP_URL_QUERY) ?? ''), $baseParams);
+        $extraParams = [];
+        if ($extraQuery !== '') {
+            parse_str(ltrim($extraQuery, '&?'), $extraParams);
+        }
+        $queryParams = array_merge($baseParams, $extraParams);
+        unset($queryParams['page']);
+
+        // Devuelve el href ya escapado para la página indicada
+        $pageHref = static function (int $page) use ($basePath, $queryParams): string {
+            $params = $queryParams;
+            $params['page'] = $page;
+            return e($basePath . '?' . http_build_query($params));
+        };
+
+        $current = (int)$pagination['current'];
+        $last = (int)$pagination['last_page'];
 
         // Botón "<<"
         $html .= '<li class="page-item' . ($current == 1 ? ' disabled' : '') . '">';
-        $html .= '<a class="page-link" href="' . $baseUrl . $extra . $separator . 'page=1" aria-label="First">';
+        $html .= '<a class="page-link" href="' . $pageHref(1) . '" aria-label="First">';
         $html .= '<span aria-hidden="true">&laquo;</span></a></li>';
 
         // Botón "<"
         $html .= '<li class="page-item' . ($current == 1 ? ' disabled' : '') . '">';
-        $html .= '<a class="page-link" href="' . $baseUrl . $extra . $separator . 'page=' . max(1, $current - 1) . '" aria-label="Previous">';
+        $html .= '<a class="page-link" href="' . $pageHref(max(1, $current - 1)) . '" aria-label="Previous">';
         $html .= '<span aria-hidden="true">&lsaquo;</span></a></li>';
 
         // Números (limitamos a mostrar máximo 5 páginas alrededor de la actual)
@@ -1213,7 +1245,7 @@ if (!function_exists('pagination_links')) {
         // Primera página si no es visible
         if ($startPage > 1) {
             $html .= "<li class='page-item'>";
-            $html .= "<a class='page-link' href='{$baseUrl}{$extra}{$separator}page=1'>1</a></li>";
+            $html .= "<a class='page-link' href='" . $pageHref(1) . "'>1</a></li>";
             
             if ($startPage > 2) {
                 $html .= "<li class='page-item disabled'><span class='page-link'>...</span></li>";
@@ -1229,7 +1261,7 @@ if (!function_exists('pagination_links')) {
             } else {
                 // Otras páginas
                 $html .= "<li class='page-item'>";
-                $html .= "<a class='page-link' href='{$baseUrl}{$extra}{$separator}page={$i}'>{$i}</a></li>";
+                $html .= "<a class='page-link' href='" . $pageHref($i) . "'>{$i}</a></li>";
             }
         }
         
@@ -1240,17 +1272,17 @@ if (!function_exists('pagination_links')) {
             }
             
             $html .= "<li class='page-item'>";
-            $html .= "<a class='page-link' href='{$baseUrl}{$extra}{$separator}page={$last}'>{$last}</a></li>";
+            $html .= "<a class='page-link' href='" . $pageHref($last) . "'>{$last}</a></li>";
         }
 
         // Botón ">"
         $html .= '<li class="page-item' . ($current == $last ? ' disabled' : '') . '">';
-        $html .= '<a class="page-link" href="' . $baseUrl . $extra . $separator . 'page=' . min($last, $current + 1) . '" aria-label="Next">';
+        $html .= '<a class="page-link" href="' . $pageHref(min($last, $current + 1)) . '" aria-label="Next">';
         $html .= '<span aria-hidden="true">&rsaquo;</span></a></li>';
 
         // Botón ">>"
         $html .= '<li class="page-item' . ($current == $last ? ' disabled' : '') . '">';
-        $html .= '<a class="page-link" href="' . $baseUrl . $extra . $separator . 'page=' . $last . '" aria-label="Last">';
+        $html .= '<a class="page-link" href="' . $pageHref($last) . '" aria-label="Last">';
         $html .= '<span aria-hidden="true">&raquo;</span></a></li>';
 
         $html .= '</ul></nav>';
@@ -1559,6 +1591,62 @@ if (!function_exists('blog_language_lists_fallback')) {
     }
 }
 
+if (!function_exists('display_timezone')) {
+    /**
+     * Zona horaria con la que se muestran las fechas: la del perfil del usuario conectado al panel
+     * (admins.timezone / super_admins.timezone); si no tiene, la del sitio (ajuste timezone); si no, UTC.
+     * Las fechas se guardan en UTC.
+     */
+    function display_timezone(): string
+    {
+        static $cache = [];
+        $who = isset($_SESSION['super_admin']['id']) ? 'super_admins:' . (int) $_SESSION['super_admin']['id']
+            : (isset($_SESSION['admin']['id']) ? 'admins:' . (int) $_SESSION['admin']['id'] : '');
+        if (array_key_exists($who, $cache)) {
+            return $cache[$who];
+        }
+        $tz = null;
+        if ($who !== '') {
+            try {
+                [$table, $id] = explode(':', $who);
+                $st = \Screenart\Musedock\Database::connect()->prepare("SELECT timezone FROM {$table} WHERE id = ?");
+                $st->execute([(int) $id]);
+                $tz = $st->fetchColumn() ?: null;
+            } catch (\Throwable $e) {
+                $tz = null; // columna aún no creada o sin base de datos
+            }
+        }
+        if (!$tz) {
+            // La del sitio: la de la web (tenant) si tiene, si no la global
+            $tz = (string) (function_exists('site_setting') ? (site_setting('timezone', null) ?: setting('timezone', 'UTC')) : setting('timezone', 'UTC'));
+        }
+        if (!in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+            $tz = 'UTC';
+        }
+        return $cache[$who] = $tz;
+    }
+}
+
+if (!function_exists('user_datetime')) {
+    /**
+     * Fecha/hora (guardada en UTC: texto o DateTimeInterface) en la zona del usuario, con el formato indicado.
+     */
+    function user_datetime($value, string $format = 'd/m/Y H:i'): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+        try {
+            $dt = $value instanceof \DateTimeInterface
+                ? \DateTimeImmutable::createFromInterface($value)
+                : new \DateTimeImmutable((string) $value, new \DateTimeZone('UTC'));
+            return $dt->setTimezone(new \DateTimeZone(display_timezone()))->format($format);
+        } catch (\Throwable $e) {
+            return (string) (is_scalar($value) ? $value : '');
+        }
+    }
+}
+
 if (!function_exists('format_date')) {
     /**
      * Formatea una fecha según las preferencias del sistema (date_format y timezone)
@@ -1570,7 +1658,7 @@ if (!function_exists('format_date')) {
     {
         try {
             $format = setting('date_format', 'd/m/Y');
-            $timezone = setting('timezone', 'UTC');
+            $timezone = display_timezone(); // la del perfil del usuario; si no, la del sitio
 
             $dt = $dateTime instanceof DateTime ? $dateTime : new DateTime($dateTime);
             $dt->setTimezone(new DateTimeZone($timezone));
@@ -1593,7 +1681,7 @@ if (!function_exists('format_time')) {
     {
         try {
             $format = setting('time_format', 'H:i');
-            $timezone = setting('timezone', 'UTC');
+            $timezone = display_timezone(); // la del perfil del usuario; si no, la del sitio
 
             $dt = $dateTime instanceof DateTime ? $dateTime : new DateTime($dateTime);
             $dt->setTimezone(new DateTimeZone($timezone));
@@ -1617,7 +1705,7 @@ if (!function_exists('format_datetime')) {
         try {
             $dateFormat = setting('date_format', 'd/m/Y');
             $timeFormat = setting('time_format', 'H:i');
-            $timezone = setting('timezone', 'UTC');
+            $timezone = display_timezone(); // la del perfil del usuario; si no, la del sitio
 
             $dt = $dateTime instanceof DateTime ? $dateTime : new DateTime($dateTime);
             $dt->setTimezone(new DateTimeZone($timezone));
@@ -1864,7 +1952,138 @@ if (!function_exists('process_shortcodes')) {
             $content = process_gallery_shortcodes($content);
         }
 
-        return $content;
+        // Galería de Instagram ([instagram …] e [instagram-post …]) si el módulo está cargado
+        if (function_exists('apply_instagram_shortcodes')) {
+            $content = apply_instagram_shortcodes($content);
+        }
+
+        // Apartado de privacidad de la newsletter compartida, para políticas de privacidad escritas a mano
+        if ($content !== null && str_contains($content, '[newsletter-privacy')) {
+            $content = preg_replace_callback('/(?:<p>\s*)?\[newsletter-privacy(?:\s+lang="([a-z]{2})")?\s*\](?:\s*<\/p>)?/', fn ($m) => \Screenart\Musedock\Services\DefaultLegalPagesService::newsletterNetworkSection(($m[1] ?? '') !== '' ? $m[1] : (function_exists('detectLanguage') ? detectLanguage() : 'es')), $content);
+        }
+
+        // Solo el formulario de newsletter, con las clases del sitio ([newsletter_form prefix="ao-news" name="1"])
+        if ($content !== null && str_contains($content, '[newsletter_form')) {
+            $content = preg_replace_callback('/(?:<p>\s*)?\[newsletter_form((?:\s+[a-z_]+="[^"]*")*)\s*\](?:\s*<\/p>)?/i', function ($m) {
+                preg_match_all('/([a-z_]+)="([^"]*)"/i', $m[1], $pairs, PREG_SET_ORDER);
+                $atts = ['prefix' => 'md-nl'];
+                foreach ($pairs as $p) {
+                    $atts[strtolower($p[1])] = html_entity_decode($p[2], ENT_QUOTES, 'UTF-8');
+                }
+                return render_newsletter_box($atts);
+            }, $content);
+        }
+
+        // Caja de newsletter ([newsletter] o [newsletter title="…" text="…" lang="de"])
+        if ($content !== null && str_contains($content, '[newsletter')) {
+            $content = preg_replace_callback('/(?:<p>\s*)?\[newsletter((?:\s+[a-z_]+="[^"]*")*)\s*\](?:\s*<\/p>)?/i', function ($m) {
+                preg_match_all('/([a-z_]+)="([^"]*)"/i', $m[1], $pairs, PREG_SET_ORDER);
+                $atts = [];
+                foreach ($pairs as $p) {
+                    $atts[strtolower($p[1])] = html_entity_decode($p[2], ENT_QUOTES, 'UTF-8');
+                }
+                return render_newsletter_box($atts);
+            }, $content);
+        }
+
+        return (string) $content;
+    }
+}
+
+if (!function_exists('render_newsletter_box')) {
+    /**
+     * Caja de alta a la newsletter para páginas (contacto, /medios…). Si el sitio pertenece a una red
+     * (NewsletterNetwork), el alta va a la lista única del dueño y se ofrece «conocer los otros medios»;
+     * en el sitio dueño se explica que luego se eligen los medios. HTML estático apto para html-cache:
+     * el script del layout refresca _csrf y _ft y envía por fetch mostrando la respuesta en la caja.
+     */
+    function render_newsletter_box(array $atts = []): string
+    {
+        $lang = strtolower((string) ($atts['lang'] ?? (function_exists('detectLanguage') ? detectLanguage() : 'es')));
+        $lang = in_array($lang, ['es', 'en', 'de', 'ca'], true) ? $lang : 'es';
+        $site = function_exists('site_setting') ? (string) site_setting('site_name', 'Newsletter') : 'Newsletter';
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        $owner = $tenantId ? \Screenart\Musedock\Services\NewsletterNetwork::ownerFor((int) $tenantId) : null;
+        $isOwner = $owner !== null && $owner === (int) $tenantId;
+        $netName = '';
+        $netUrl = '';
+        if ($owner !== null) {
+            foreach (\Screenart\Musedock\Services\NewsletterNetwork::sites($owner) as $s) {
+                if ($s['owner']) {
+                    $netName = $s['name'];
+                    $netUrl = 'https://' . $s['domain'];
+                }
+            }
+            try {
+                $st = \Screenart\Musedock\Database::connect()->prepare("SELECT value FROM tenant_settings WHERE tenant_id = ? AND key = 'newsletter_network_url'");
+                $st->execute([$owner]);
+                $netUrl = (string) ($st->fetchColumn() ?: $netUrl);
+            } catch (\Throwable $e) {
+            }
+        }
+        $t = [
+            'es' => ['title' => 'Newsletter de %s', 'text' => 'Lo mejor de %s en tu correo, sin ruido. Te das de baja cuando quieras.',
+                'owner_text' => 'Lo mejor de todos los medios de %s en tu correo. Al confirmar podrás elegir qué medios quieres recibir.',
+                'ph' => 'Tu email', 'btn' => 'Suscribirme', 'consent' => 'Quiero recibir la newsletter de %s. Confirmarás tu email antes de quedar suscrito. Cómo tratamos tus datos: <a href="%s" target="_blank" rel="noopener">política de privacidad</a>.',
+                'more' => 'Quiero conocer también los otros medios de la red <a href="%s" target="_blank" rel="noopener">%s</a> (podrás elegirlos después).'],
+            'en' => ['title' => '%s newsletter', 'text' => 'The best of %s in your inbox, no noise. Unsubscribe whenever you want.',
+                'owner_text' => 'The best of every %s outlet in your inbox. When you confirm, you can choose which outlets you want.',
+                'ph' => 'Your email', 'btn' => 'Subscribe', 'consent' => 'I want to receive the %s newsletter. You will confirm your email first. How we handle your data: <a href="%s" target="_blank" rel="noopener">privacy policy</a>.',
+                'more' => 'I also want to discover the other outlets of the <a href="%s" target="_blank" rel="noopener">%s</a> network (I will choose them later).'],
+            'de' => ['title' => 'Newsletter von %s', 'text' => 'Das Beste von %s in Ihrem Postfach, ohne Lärm. Abmeldung jederzeit möglich.',
+                'owner_text' => 'Das Beste aller Medien von %s in Ihrem Postfach. Nach der Bestätigung wählen Sie Ihre Medien aus.',
+                'ph' => 'Ihre E-Mail', 'btn' => 'Abonnieren', 'consent' => 'Ich möchte den Newsletter von %s erhalten. Sie bestätigen zuerst Ihre E-Mail. Wie wir Ihre Daten verarbeiten: <a href="%s" target="_blank" rel="noopener">Datenschutzerklärung</a>.',
+                'more' => 'Ich möchte auch die anderen Medien des Netzwerks <a href="%s" target="_blank" rel="noopener">%s</a> kennenlernen (Auswahl später).'],
+            'ca' => ['title' => 'Newsletter de %s', 'text' => 'El millor de %s al teu correu, sense renou. Te pots donar de baixa quan vulguis.',
+                'owner_text' => 'El millor de tots els mitjans de %s al teu correu. En confirmar podràs triar quins mitjans vols rebre.',
+                'ph' => 'El teu email', 'btn' => 'Subscriure\'m', 'consent' => 'Vull rebre la newsletter de %s. Confirmaràs el teu email abans de quedar subscrit. Com tractam les teves dades: <a href="%s" target="_blank" rel="noopener">política de privacitat</a>.',
+                'more' => 'Vull conèixer també els altres mitjans de la xarxa <a href="%s" target="_blank" rel="noopener">%s</a> (els triaré després).'],
+        ][$lang];
+        $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $privacy = function_exists('page_url') ? page_url('privacy') : '/privacy';
+        $title = $atts['title'] ?? sprintf($t['title'], $site);
+        $text = $atts['text'] ?? sprintf($isOwner ? $t['owner_text'] : $t['text'], $site);
+        $csrf = function_exists('csrf_token') ? csrf_token() : '';
+        $ft = function_exists('form_time_token') ? form_time_token() : '';
+        $page = $_SERVER['REQUEST_URI'] ?? '/';
+        $id = 'nlbox-' . substr(md5((string) mt_rand()), 0, 6);
+        $hidden = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '"><input type="hidden" name="_ft" value="' . $e($ft) . '">'
+            . '<input type="hidden" name="_page_url" value="' . $e($page) . '"><input type="hidden" name="lang" value="' . $lang . '">'
+            . '<div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>';
+
+        // Solo el formulario, con las clases del diseño de cada sitio ([newsletter_form prefix="ao-news" name="1"]).
+        // Para widgets de texto: SafeHtml quita <form>/<input> del HTML que escribe el usuario, así que el
+        // formulario lo genera el sistema (siempre hacia /newsletter/subscribe del propio sitio).
+        if (isset($atts['prefix'])) {
+            $p = preg_replace('/[^a-z0-9_-]/i', '', (string) $atts['prefix']) ?: 'md-nl';
+            $namePh = ['es' => 'Tu nombre', 'en' => 'Your name', 'de' => 'Ihr Name', 'ca' => 'El teu nom'][$lang];
+            $html = '<form action="/newsletter/subscribe" method="POST" class="' . $p . '-form">' . $hidden;
+            if (!empty($atts['name'])) {
+                $html .= '<input type="text" name="name" placeholder="' . $e($namePh) . '" aria-label="' . $e($namePh) . '" autocomplete="given-name" maxlength="100" class="' . $p . '-name">';
+            }
+            $html .= '<div class="' . $p . '-row"><input type="email" name="email" required placeholder="' . $e($atts['placeholder'] ?? $t['ph']) . '" aria-label="Email" autocomplete="email" maxlength="254">'
+                . '<button type="submit">' . $e($atts['button'] ?? $t['btn']) . '</button></div>'
+                . '<label class="' . $p . '-consent"><input type="checkbox" name="newsletter_consent" value="1" required><span>' . sprintf($t['consent'], $e($site), $e($privacy)) . '</span></label>';
+            if ($owner !== null && !$isOwner && $netName !== '') {
+                $html .= '<label class="' . $p . '-consent"><input type="checkbox" name="newsletter_more" value="1"><span>' . sprintf($t['more'], $e($netUrl), $e($netName)) . '</span></label>';
+            }
+            return $html . '</form>';
+        }
+
+        $html = '<section class="md-nl-box" id="' . $id . '" style="margin:2.5rem 0;border:1px solid rgba(127,127,127,.25);border-top:4px solid currentColor;border-radius:12px;padding:1.6rem 1.5rem;background:rgba(127,127,127,.04)">'
+            . '<h2 style="font-size:1.3rem;line-height:1.3;margin:0 0 .5rem">' . $e($title) . '</h2>'
+            . '<p style="margin:0 0 1rem">' . $e($text) . '</p>'
+            . '<form method="POST" action="/newsletter/subscribe" style="margin:0">'
+            . '<input type="hidden" name="_csrf" value="' . $e($csrf) . '"><input type="hidden" name="_ft" value="' . $e($ft) . '">'
+            . '<input type="hidden" name="_page_url" value="' . $e($page) . '"><input type="hidden" name="lang" value="' . $lang . '">'
+            . '<div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>'
+            . '<div style="display:flex;gap:.5rem;flex-wrap:wrap;max-width:520px"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="' . $e($t['ph']) . '" aria-label="Email" style="flex:1 1 220px;min-width:0;height:44px;padding:0 .8rem;border:1px solid rgba(127,127,127,.45);border-radius:8px;font:inherit;background:#fff;color:#111">'
+            . '<button type="submit" style="height:44px;padding:0 1.2rem;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer">' . $e($t['btn']) . ' &rarr;</button></div>'
+            . '<label style="display:flex;gap:.55rem;align-items:flex-start;margin:.9rem 0 0;font-size:.85rem;line-height:1.45;cursor:pointer"><input type="checkbox" name="newsletter_consent" value="1" required style="margin-top:.2rem;flex:0 0 auto"><span>' . sprintf($t['consent'], $e($site), $e($privacy)) . '</span></label>';
+        if ($owner !== null && !$isOwner && $netName !== '') {
+            $html .= '<label style="display:flex;gap:.55rem;align-items:flex-start;margin:.5rem 0 0;font-size:.85rem;line-height:1.45;cursor:pointer"><input type="checkbox" name="newsletter_more" value="1" style="margin-top:.2rem;flex:0 0 auto"><span>' . sprintf($t['more'], $e($netUrl), $e($netName)) . '</span></label>';
+        }
+        return $html . '</form></section>';
     }
 }
 
@@ -1922,8 +2141,14 @@ if (!function_exists('array_check_dependency')) {
     }
 }
 if (!function_exists('request')) {
-    function request()
+    function request(?string $key = null, $default = null)
     {
+        // request('campo') devuelve el valor (GET o POST), como en Laravel. Las vistas lo usaban así y
+        // recibían el objeto: error 500 en htmlentities() (p. ej. los filtros de envíos de formularios)
+        if ($key !== null) {
+            $value = $_GET[$key] ?? $_POST[$key] ?? $default;
+            return is_array($value) ? $value : ($value === null ? null : (string) $value);
+        }
         return new class {
             protected $query;
 
@@ -2534,6 +2759,42 @@ if (!function_exists('get_blog_templates')) {
     }
 }
 
+if (!function_exists('multi_tenant_enabled')) {
+    /**
+     * ¿Está activo el modo multi-tenant (sitios con su propio panel)? Prioridad: .env
+     * MULTI_TENANT_ENABLED → ajuste multi_tenant_enabled de la BD → desactivado.
+     * filter_var y no (bool): el texto "false" del .env es «desactivado».
+     */
+    function multi_tenant_enabled(): bool
+    {
+        $env = \Screenart\Musedock\Env::get('MULTI_TENANT_ENABLED', null);
+        if ($env !== null && $env !== '') {
+            return filter_var($env, FILTER_VALIDATE_BOOLEAN);
+        }
+        try {
+            return function_exists('setting') && filter_var(setting('multi_tenant_enabled', false), FILTER_VALIDATE_BOOLEAN);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+}
+
+if (!function_exists('is_safe_template_name')) {
+    /**
+     * ¿Es un nombre de plantilla simple (sin rutas)? Admite el sufijo .blade.php.
+     * Las plantillas de página y de post se guardan desde formularios: nunca deben poder
+     * apuntar a otro fichero del disco.
+     */
+    function is_safe_template_name(?string $template): bool
+    {
+        if ($template === null || $template === '') {
+            return false;
+        }
+        $name = preg_replace('/\.blade\.php$/D', '', $template);
+        return (bool) preg_match('/^[A-Za-z0-9_-]{1,100}$/D', (string) $name);
+    }
+}
+
 if (!function_exists('resolve_page_template')) {
     /**
      * Resolve page template name, forcing full-width if sidebar structure.
@@ -2541,6 +2802,10 @@ if (!function_exists('resolve_page_template')) {
     function resolve_page_template(string $template): string
     {
         $template = str_replace('.blade.php', '', $template);
+        // 🔒 Solo nombres simples de plantilla del tema (nada de rutas): ver BladeExtended::getTemplateFile
+        if (!is_safe_template_name($template)) {
+            $template = 'page';
+        }
         // Allow special templates to bypass sidebar override
         if (in_array($template, ['product', 'docs', 'doc'])) {
             return $template;
@@ -2981,5 +3246,24 @@ if (!function_exists('render_ad_slot')) {
     function render_ad_slot(string $slug, array $options = []): string
     {
         return \Screenart\Musedock\Helpers\AdHelper::renderSlot($slug, $options);
+    }
+}
+
+if (!function_exists('form_time_token')) {
+    /**
+     * Hora de carga firmada para el antispam de formularios (contacto y newsletter): campo oculto _ft.
+     * Carga SpamGuard aunque el módulo custom-forms no esté inicializado en esta petición.
+     */
+    function form_time_token(): string
+    {
+        if (!class_exists(\CustomForms\Models\SpamGuard::class, false)) {
+            $file = dirname(__DIR__) . '/modules/custom-forms/models/SpamGuard.php';
+            if (!is_file($file)) {
+                return '';
+            }
+            require_once $file;
+        }
+
+        return \CustomForms\Models\SpamGuard::timeToken();
     }
 }

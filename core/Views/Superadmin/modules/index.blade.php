@@ -342,7 +342,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     if (typeof Swal !== 'undefined') {
-        Swal.fire({ icon: 'success', title: 'Éxito', text: {!! json_encode($successMessage) !!}, timer: 3000, timerProgressBar: true });
+        Swal.fire({ icon: 'success', title: 'Éxito', text: {!! json_encode($successMessage, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}, timer: 3000, timerProgressBar: true });
     }
 });
 </script>
@@ -352,7 +352,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     if (typeof Swal !== 'undefined') {
-        Swal.fire({ icon: 'error', title: 'Error', text: {!! json_encode($errorMessage) !!} });
+        Swal.fire({ icon: 'error', title: 'Error', text: {!! json_encode($errorMessage, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!} });
     }
 });
 </script>

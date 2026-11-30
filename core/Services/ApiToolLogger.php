@@ -85,18 +85,27 @@ class ApiToolLogger
 
         try {
             $pdo = Database::connect();
+            // Use the database clock in its own timezone, with syntax supported
+            // by the active driver. PostgreSQL INTERVAL syntax silently disabled
+            // every per-tool limit on MySQL because the exception was allowed.
+            $cutoff = match ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME)) {
+                'mysql' => 'DATE_SUB(NOW(), INTERVAL 1 MINUTE)',
+                'pgsql' => "NOW() - INTERVAL '1 minute'",
+                'sqlite' => "datetime('now', '-1 minute')",
+                default => throw new \RuntimeException('Unsupported API logging database.'),
+            };
             $stmt = $pdo->prepare("
                 SELECT COUNT(*) FROM api_tool_logs
                 WHERE api_key_id = ? AND tool_name = ?
-                AND created_at > NOW() - INTERVAL '1 minute'
+                AND created_at > {$cutoff}
             ");
             $stmt->execute([$apiKeyId, $toolName]);
             $count = (int) $stmt->fetchColumn();
 
             return $count < $limit;
         } catch (\Throwable $e) {
-            // If logging table doesn't exist or query fails, allow the request
-            return true;
+            error_log('API tool rate limit unavailable: ' . $e->getMessage());
+            return false;
         }
     }
 

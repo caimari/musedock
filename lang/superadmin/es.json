@@ -367,6 +367,28 @@
     },
     "blog": {
         "title": "Blog",
+        "preview_title": "Enlace de vista previa",
+        "preview_help": "Muestra la última versión guardada. Cualquiera con el enlace puede verla.",
+        "preview_link_label": "Enlace",
+        "preview_copy": "Copiar",
+        "preview_copied": "Enlace copiado.",
+        "preview_expires": "Caduca el :date.",
+        "preview_expired": "El enlace anterior ha caducado.",
+        "preview_last_seen": "Abierto por última vez el :date (:count veces).",
+        "preview_never_seen": "Todavía no se ha abierto.",
+        "preview_days_label": "Caducidad",
+        "preview_days": ":days días",
+        "preview_create": "Crear enlace",
+        "preview_renew": "Renovar",
+        "preview_renew_confirm": "Se creará un enlace nuevo y el actual dejará de funcionar. ¿Continuar?",
+        "preview_revoke": "Desactivar",
+        "preview_revoke_confirm": "El enlace dejará de funcionar. ¿Continuar?",
+        "preview_done_create": "Enlace creado.",
+        "preview_done_renew": "Enlace renovado.",
+        "preview_done_revoke": "Enlace desactivado.",
+        "preview_error": "No se ha podido completar. Comprueba que el artículo sigue en borrador o pendiente y recarga la página.",
+        "preview_unavailable_key": "Función desactivada: falta APP_KEY en la configuración del servidor.",
+        "preview_unavailable_table": "Función pendiente de activar: falta ejecutar la migración de la base de datos.",
         "posts": "Posts",
         "categories": "Categorías",
         "tags": "Etiquetas",
@@ -421,6 +443,8 @@
             "type_post": "Artículo",
             "type_brief": "Noticia breve",
             "featured_this_post": "Destacar este post",
+            "hero_primary": "Principal del hero",
+            "hero_primary_help": "Sale primero en la portada y mantiene los demás destacados. Solo uno por sitio; marcar otro sustituye al anterior. Solo se muestra si está publicado y es público.",
             "allow_comments": "Permitir comentarios",
             "show_views": "Mostrar el número de visitas",
             "show_views_help": "Desactivado por defecto: el número de visitas no se ve en la entrada.",
@@ -1266,5 +1290,154 @@
             "free_max_posts": "Posts plan Free",
             "saved": "Configuración guardada correctamente."
         }
+    },
+    "panel": {
+        "users": {
+            "title": "Usuarios del panel",
+            "invite": "Invitar al panel",
+            "edit": "Editar usuario del panel",
+            "saved": "Cuenta actualizada.",
+            "activate": "Activar",
+            "deactivate": "Desactivar",
+            "separate": "Estas cuentas permiten trabajar en el panel de este sitio. Los socios y organizadores conservan sus áreas de miembros independientes.",
+            "website": "Usuarios de la web (anteriores)",
+            "website_help": "Estas cuentas anteriores se conservan y no dan acceso al panel. Los socios de MuseDock Members se gestionan desde su propio módulo."
+        },
+        "field": {
+            "name": "Nombre",
+            "email": "Correo electrónico",
+            "role": "Rol",
+            "status": "Estado",
+            "actions": "Acciones",
+            "extra_permissions": "Permisos adicionales",
+            "can_publish": "Puede publicar sin revisión",
+            "can_create_terms": "Puede crear categorías y etiquetas",
+            "role_permissions_remain": "Estas casillas añaden permisos al rol. Desmarcarlas no retira permisos incluidos en el rol.",
+            "self_protected": "Tus propios roles y permisos se mantienen para proteger tu acceso.",
+            "avatar": "Foto del autor",
+            "bio": "Biografía",
+            "author_slug": "Dirección de autor",
+            "author_page": "Activar página pública de autor",
+            "social_twitter": "Perfil de X / Twitter",
+            "social_linkedin": "Perfil de LinkedIn",
+            "social_github": "Perfil de GitHub",
+            "social_website": "Página web",
+            "password": "Nueva contraseña",
+            "password_confirmation": "Repetir contraseña",
+            "remove_avatar": "Quitar foto",
+            "current_password": "Contraseña actual",
+            "email_password_hint": "Necesaria para cambiar tu propio correo."
+        },
+        "status": {
+            "active": "Activa",
+            "invited": "Invitación pendiente",
+            "disabled": "Desactivada"
+        },
+        "role": {
+            "admin": "Administrador",
+            "editor": "Editor",
+            "redactor": "Redactor",
+            "colaborador": "Colaborador"
+        },
+        "role_description": {
+            "admin": "Gestiona el sitio y su equipo.",
+            "editor": "Revisa y publica los artículos del equipo.",
+            "redactor": "Crea y publica sus propios artículos.",
+            "colaborador": "Escribe artículos propios y los envía a revisión."
+        },
+        "permission": {
+            "publish": "Publicar artículos sin revisión",
+            "publish_description": "Publicar, programar y editar artículos publicados dentro del alcance del rol."
+        },
+        "invitation": {
+            "help": "La persona recibirá un enlace válido durante 72 horas para elegir su contraseña.",
+            "send": "Enviar invitación",
+            "resend": "Reenviar invitación",
+            "sent": "Cuenta preparada e invitación enviada.",
+            "failed": "La cuenta queda pendiente. No se ha podido enviar el correo: revisa SMTP y reenvía la invitación.",
+            "title": "Acepta tu invitación al panel",
+            "password_help": "Elige una contraseña de al menos 12 caracteres. El enlace solo se puede usar una vez.",
+            "accept": "Guardar contraseña y activar cuenta",
+            "accepted": "Tu cuenta está lista. Ya puedes entrar con tu correo y contraseña.",
+            "subject": "Invitación al panel de :site",
+            "email": "Hola :name:\nTe han invitado al panel de :site. Elige tu contraseña en este enlace:\n:url\nEl enlace caduca a las 72 horas y solo se puede usar una vez. Si no esperabas esta invitación, ignórala."
+        },
+        "error": {
+            "identity": "Escribe un nombre y un correo válidos.",
+            "email": "Ese correo ya tiene una cuenta del panel.",
+            "role": "El rol no pertenece a este sitio o no puedes conceder sus permisos.",
+            "invitation": "La invitación ha caducado, ya se ha usado o no es válida para este sitio.",
+            "password": "Las contraseñas deben coincidir y tener al menos 12 caracteres.",
+            "not_found": "Cuenta no encontrada en este sitio.",
+            "protected": "No se puede cambiar el acceso propio ni dejar al sitio sin su último administrador principal.",
+            "profile": "Revisa los datos y enlaces del autor; su dirección debe ser única.",
+            "save": "No se ha podido guardar. Vuelve a intentarlo.",
+            "author": "Elige una cuenta activa del panel de este sitio.",
+            "filter": "Revisa la categoría o el autor de origen.",
+            "preview": "La selección ha cambiado o la vista previa ha caducado. Genera una vista previa nueva.",
+            "current_password": "La contraseña actual es necesaria y debe ser correcta."
+        },
+        "author": {
+            "profile": "Perfil público del autor",
+            "assign": "Asignarle posts",
+            "scope": "Qué artículos quieres asignar",
+            "all": "Todos los artículos del sitio",
+            "category": "De una categoría",
+            "source": "De un autor concreto",
+            "type": {
+                "admin": "Cuenta del panel",
+                "superadmin": "Administrador global",
+                "user": "Usuario de la web"
+            },
+            "preview": "Ver recuento antes de asignar",
+            "preview_count": "Se asignarán :count artículos a :name. Los artículos que ya tienen este autor no se cuentan.",
+            "confirm": "Confirmar asignación",
+            "assigned": "Se han asignado :count artículos.",
+            "change": "Cambiar autor",
+            "select": "Seleccionar autor",
+            "keep": "Mantener autor actual"
+        },
+        "review": {
+            "pending": "Pendiente de revisión",
+            "pending_list": "Pendientes",
+            "submit": "Enviar a revisión",
+            "save_draft": "Guardar borrador",
+            "note": "Nota de revisión",
+            "note_optional": "Nota para el autor (opcional)",
+            "notification": "Artículo pendiente de revisión",
+            "publish": "Publicar",
+            "return": "Devolver al autor",
+            "published_readonly": "Este artículo ya está publicado. Para modificarlo, pide a un editor que lo devuelva a borrador.",
+            "back": "Volver a los artículos",
+            "view": "Ver",
+            "all": "Todos"
+        },
+        "docs": {
+            "title": "Documentación",
+            "index": "Todas las guías",
+            "search": "Buscar en las guías",
+            "empty": "No hay guías disponibles con estos permisos o esta búsqueda."
+        },
+        "changelog": {
+            "title": "Usuarios del panel, revisión editorial y documentación interna",
+            "body": "Cuentas del panel separadas de los socios, invitaciones con contraseña de un solo uso, roles editoriales, revisión antes de publicar, autoría y reasignación con vista previa, navegación según permisos y guías internas en español e inglés."
+        },
+        "email_changed": {
+            "subject": "Cambio del correo de tu cuenta del panel",
+            "body": "Un administrador ha cambiado el correo de tu cuenta del panel. Se han cerrado tus sesiones y revocado tus conexiones y enlaces de acceso. Contacta con el administrador si no esperabas este cambio."
+        },
+        "password_changed": {
+            "subject": "La contraseña de tu cuenta ha cambiado",
+            "body": "La contraseña de tu cuenta ha cambiado. Se han cerrado las sesiones y revocado los accesos vinculados. Contacta con el administrador si no esperabas este cambio."
+        }
+    },
+    "roles_catalog": {
+        "global_notice": "Los permisos pertenecen al catálogo común. Se asignan a cada sitio mediante sus roles.",
+        "scope": "Dónde se puede asignar",
+        "scope_tenant": "Panel del sitio",
+        "scope_superadmin": "Solo superadmin",
+        "admin_full": "Este rol tiene acceso completo al sitio.",
+        "changelog_title": "Roles más claros y catálogo único de permisos",
+        "changelog_body": "Permisos sin copias por sitio, agrupados por sección. Administrador tiene acceso completo, también a permisos futuros. Los roles editoriales conservan sus permisos y la cuenta principal queda protegida."
     }
 }

@@ -8,6 +8,60 @@ namespace Screenart\Musedock\Helpers;
  */
 class FileUploadValidator
 {
+    /** Validate public form attachments by their actual content, never their supplied MIME. */
+    public static function matchesDocumentType(string $path, string $extension): bool
+    {
+        $types = [
+            'pdf'=>['application/pdf'], 'doc'=>['application/msword','application/x-ole-storage'],
+            'xls'=>['application/vnd.ms-excel','application/x-ole-storage'],
+            'ppt'=>['application/vnd.ms-powerpoint','application/x-ole-storage'],
+            'docx'=>['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            'xlsx'=>['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            'pptx'=>['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+            'odt'=>['application/vnd.oasis.opendocument.text'], 'ods'=>['application/vnd.oasis.opendocument.spreadsheet'],
+            'odp'=>['application/vnd.oasis.opendocument.presentation'], 'rtf'=>['text/rtf','application/rtf'],
+            'txt'=>['text/plain'], 'csv'=>['text/plain','text/csv'],
+            'jpg'=>['image/jpeg'], 'jpeg'=>['image/jpeg'], 'png'=>['image/png'], 'gif'=>['image/gif'],
+            'webp'=>['image/webp'], 'heic'=>['image/heic','image/heif'], 'avif'=>['image/avif'],
+            'mp3'=>['audio/mpeg'], 'wav'=>['audio/wav','audio/x-wav'], 'ogg'=>['audio/ogg','video/ogg','application/ogg'],
+            'm4a'=>['audio/mp4','video/mp4'], 'mp4'=>['video/mp4'], 'mov'=>['video/quicktime'], 'webm'=>['video/webm','audio/webm'],
+            'zip'=>['application/zip','application/x-zip-compressed'],
+        ];
+        if (!is_file($path) || !isset($types[$extension])) return false;
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        return in_array($mime, $types[$extension], true);
+    }
+
+    /** Parse SVG as XML: character references must be checked after XML decoding. */
+    public static function isSafeSvg(string $content): bool
+    {
+        if (strlen($content) > 2 * 1024 * 1024 || preg_match('/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i', $content) || !class_exists('DOMDocument')) return false;
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        try {
+            if (!$dom->loadXML($content, LIBXML_NONET) || !$dom->documentElement
+                || $dom->documentElement->localName !== 'svg'
+                || $dom->documentElement->namespaceURI !== 'http://www.w3.org/2000/svg') return false;
+            $allowed = ['svg','g','defs','symbol','title','desc','path','rect','circle','ellipse','line','polyline','polygon',
+                'text','tspan','textPath','linearGradient','radialGradient','stop','clipPath','mask','pattern','marker','use',
+                'filter','feGaussianBlur','feOffset','feBlend','feColorMatrix','feComposite','feFlood','feMerge','feMergeNode','feComponentTransfer','feFuncR','feFuncG','feFuncB','feFuncA'];
+            foreach ($dom->getElementsByTagName('*') as $node) {
+                if ($node->namespaceURI !== 'http://www.w3.org/2000/svg' || !in_array($node->localName, $allowed, true)) return false;
+                foreach ($node->attributes as $attr) {
+                    if (str_starts_with(strtolower($attr->localName), 'on')) return false;
+                    if (strtolower($attr->localName) === 'href' && !preg_match('/^#[A-Za-z_][A-Za-z0-9_.:-]*$/D', $attr->value)) return false;
+                    if (preg_match('/javascript|vbscript|expression|@import|\\\\/i', $attr->value)) return false;
+                    $value = preg_replace('/url\(\s*[\x22\x27]?#[A-Za-z_][A-Za-z0-9_.:-]*[\x22\x27]?\s*\)/i', '', $attr->value);
+                    if (preg_match('/url\s*\(/i', $value)) return false;
+                }
+            }
+            foreach ((new \DOMXPath($dom))->query('//processing-instruction()') as $ignored) return false;
+            return true;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
     /**
      * Validar imagen subida
      *
@@ -65,9 +119,13 @@ class FileUploadValidator
         // Si es SVG, validación adicional (no puede contener scripts ni contenido activo)
         if ($extension === 'svg') {
             $content = file_get_contents($file['tmp_name']);
-            if (preg_match('/<script/i', $content) || preg_match('/on\w+\s*=/i', $content)
-                || preg_match('/javascript\s*:|<foreignObject|<iframe|<embed|<object|<!ENTITY|<\?xml-stylesheet/i', $content)) {
+            if (!self::isSafeSvg($content)) {
                 return ['valid' => false, 'error' => 'El archivo SVG contiene código no permitido.'];
+            }
+        } else {
+            $info = @getimagesize($file['tmp_name']);
+            if (!$info || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > 40000000) {
+                return ['valid' => false, 'error' => 'La imagen no es válida o sus dimensiones son demasiado grandes.'];
             }
         }
 
@@ -144,18 +202,32 @@ class FileUploadValidator
         $dangerousExtensions = ['exe', 'sh', 'bat', 'cmd', 'com', 'pif', 'scr', 'vbs', 'jar'];
 
         $dangerousFiles = [];
+        $uncompressedBytes = 0;
+        if ($zip->numFiles > 10000) {
+            $zip->close();
+            return ['valid' => false, 'error' => 'El ZIP contiene demasiados archivos.'];
+        }
 
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $filename = $zip->getNameIndex($i);
+            $entry = $zip->statIndex($i);
+            $uncompressedBytes += (int)($entry['size'] ?? 0);
+            $opsys = $attributes = 0;
+            $zip->getExternalAttributesIndex($i, $opsys, $attributes);
+            if (!$entry || $uncompressedBytes > 256 * 1024 * 1024 || (int)$entry['size'] > 64 * 1024 * 1024
+                || (($attributes >> 16) & 0170000) === 0120000) {
+                $zip->close();
+                return ['valid' => false, 'error' => 'El ZIP supera los límites de extracción o contiene enlaces simbólicos.'];
+            }
 
             // 🔒 SECURITY: Detectar path traversal en nombres de archivo
-            if (strpos($filename, '..') !== false) {
+            if (strpos($filename, '..') !== false || preg_match('/[\x00-\x1f\x7f]/', $filename) || str_contains($filename, '\\')) {
                 $zip->close();
                 return ['valid' => false, 'error' => 'El ZIP contiene rutas peligrosas (path traversal detectado).'];
             }
 
             // 🔒 SECURITY: Detectar rutas absolutas
-            if (strpos($filename, '/') === 0 || preg_match('/^[A-Z]:\\//', $filename)) {
+            if (strpos($filename, '/') === 0 || preg_match('/^[A-Za-z]:/', $filename)) {
                 $zip->close();
                 return ['valid' => false, 'error' => 'El ZIP contiene rutas absolutas no permitidas.'];
             }

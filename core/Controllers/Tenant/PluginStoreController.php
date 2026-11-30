@@ -3,6 +3,7 @@
 namespace Screenart\Musedock\Controllers\Tenant;
 
 use Screenart\Musedock\View;
+use Screenart\Musedock\Env;
 use Screenart\Musedock\Security\SessionSecurity;
 use Screenart\Musedock\Services\LicenseClient;
 use Screenart\Musedock\Traits\RequiresPermission;
@@ -10,6 +11,21 @@ use Screenart\Musedock\Traits\RequiresPermission;
 class PluginStoreController
 {
     use RequiresPermission;
+
+    /** Slug permitido para productos del Plugin Store. */
+    private const SLUG_PATTERN = '/^[a-z0-9][a-z0-9-]{0,63}$/';
+
+    /**
+     * Auditoría 2026-11-30: instalar/actualizar desde el panel de un tenant escribe código en
+     * private-plugins/tenant-shared o private-modules, que comparten TODOS los tenants del
+     * servidor. Queda desactivado salvo que se active expresamente en .env
+     * (TENANT_PLUGIN_STORE_INSTALL_ENABLED=true), igual que TenantPluginManager::uploadsEnabled().
+     * La verificación de licencias y el catálogo siguen funcionando.
+     */
+    public static function installEnabled(): bool
+    {
+        return filter_var(Env::get('TENANT_PLUGIN_STORE_INSTALL_ENABLED', false), FILTER_VALIDATE_BOOLEAN);
+    }
 
     public function index()
     {
@@ -33,6 +49,12 @@ class PluginStoreController
             $product['is_installed'] = false;
             $product['installed_version'] = null;
             $product['has_license'] = false;
+
+            // Slug del catálogo remoto: solo se usa en rutas si tiene formato válido
+            if (!is_string($slug) || !preg_match(self::SLUG_PATTERN, $slug)) {
+                $product['update_available'] = false;
+                continue;
+            }
 
             if ($type === 'cms-plugin' && $privatPluginsPath) {
                 foreach (['tenant-shared', 'superadmin'] as $subdir) {
@@ -67,8 +89,9 @@ class PluginStoreController
         unset($product);
 
         return View::renderTenant('plugin-store.index', [
-            'title'   => 'Plugin Store',
-            'catalog' => array_values($catalog),
+            'title'          => 'Plugin Store',
+            'catalog'        => array_values($catalog),
+            'installEnabled' => self::installEnabled(),
         ]);
     }
 
@@ -84,6 +107,11 @@ class PluginStoreController
 
         if (empty($key) || empty($productSlug)) {
             echo json_encode(['success' => false, 'error' => 'Introduce la clave de licencia y selecciona un producto.']);
+            return;
+        }
+
+        if (!preg_match(self::SLUG_PATTERN, $productSlug)) {
+            echo json_encode(['success' => false, 'error' => 'Identificador de producto no válido.']);
             return;
         }
 
@@ -124,10 +152,24 @@ class PluginStoreController
 
         header('Content-Type: application/json');
 
-        $productSlug = trim($_POST['product_slug'] ?? '');
+        if (!self::installEnabled()) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'error'   => 'La instalación desde el panel del sitio está desactivada: los plugins y módulos premium se comparten entre todos los sitios del servidor. Pide al administrador de la plataforma que lo instale desde el panel de superadministración.',
+            ]);
+            return;
+        }
 
-        if (empty($productSlug)) {
+        $productSlug = trim((string) ($_POST['product_slug'] ?? ''));
+
+        if ($productSlug === '') {
             echo json_encode(['success' => false, 'error' => 'Producto no especificado.']);
+            return;
+        }
+
+        if (!preg_match(self::SLUG_PATTERN, $productSlug)) {
+            echo json_encode(['success' => false, 'error' => 'Identificador de producto no válido.']);
             return;
         }
 
@@ -151,17 +193,17 @@ class PluginStoreController
         $privateModulesPath = defined('PRIVATE_MODULES_PATH') ? PRIVATE_MODULES_PATH
             : ($_ENV['PRIVATE_MODULES_PATH'] ?? '');
 
-        if ($productType === 'cms-module') {
-            $targetDir = $privateModulesPath . '/' . $productSlug;
-        } else {
-            $targetDir = $privatPluginsPath . '/tenant-shared/' . $productSlug;
-        }
+        $baseDir = $productType === 'cms-module'
+            ? (string) $privateModulesPath
+            : ($privatPluginsPath ? $privatPluginsPath . '/tenant-shared' : '');
 
-        if (empty($targetDir)) {
+        $baseReal = $baseDir !== '' ? realpath($baseDir) : false;
+        if ($baseReal === false || !is_dir($baseReal)) {
             @unlink($tmpFile);
             echo json_encode(['success' => false, 'error' => 'Ruta de destino no configurada.']);
             return;
         }
+        $targetDir = $baseReal . DIRECTORY_SEPARATOR . $productSlug;
 
         $zip = new \ZipArchive();
         if ($zip->open($tmpFile) !== true) {
@@ -170,26 +212,45 @@ class PluginStoreController
             return;
         }
 
+        // Ninguna entrada del ZIP puede salir del destino (rutas absolutas, ../ o unidades)
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = (string) $zip->getNameIndex($i);
+            $norm = str_replace('\\', '/', $entry);
+            if ($norm === '' || $norm[0] === '/' || preg_match('#(^|/)\.\.(/|$)#', $norm) || preg_match('#^[A-Za-z]:#', $norm) || str_contains($norm, "\0")) {
+                $zip->close();
+                @unlink($tmpFile);
+                echo json_encode(['success' => false, 'error' => 'El paquete contiene rutas no permitidas.']);
+                return;
+            }
+        }
+
         if (!is_dir($targetDir)) {
             mkdir($targetDir, 0755, true);
         }
 
-        $zip->extractTo($targetDir);
+        // El destino resuelto debe quedar dentro de la carpeta base (evita enlaces simbólicos)
+        $targetReal = realpath($targetDir);
+        if ($targetReal === false || !str_starts_with($targetReal, $baseReal . DIRECTORY_SEPARATOR)) {
+            $zip->close();
+            @unlink($tmpFile);
+            echo json_encode(['success' => false, 'error' => 'Ruta de destino no válida.']);
+            return;
+        }
+
+        $zip->extractTo($targetReal);
         $zip->close();
         @unlink($tmpFile);
 
-        $installFile = $targetDir . '/install.php';
-        if (file_exists($installFile)) {
-            try {
-                require_once $installFile;
-            } catch (\Throwable $e) {
-                error_log("Plugin Store install error for {$productSlug}: " . $e->getMessage());
-            }
+        // No se ejecuta install.php desde el contexto de un tenant: afectaría a todo el servidor.
+        $message = "'{$productSlug}' instalado correctamente.";
+        if (file_exists($targetReal . '/install.php')) {
+            error_log("Plugin Store: {$productSlug} trae install.php; no se ejecuta desde el panel del tenant.");
+            $message .= ' Su instalador (install.php) debe ejecutarlo el administrador de la plataforma.';
         }
 
         echo json_encode([
             'success' => true,
-            'message' => "'{$productSlug}' instalado correctamente.",
+            'message' => $message,
         ]);
     }
 }

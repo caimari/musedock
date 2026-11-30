@@ -46,7 +46,7 @@
                                 <td>
                                     <strong>{{ $form->name }}</strong>
                                     @if($form->description)
-                                        <br><small class="text-muted">{{ Str::limit($form->description, 50) }}</small>
+                                        <br><small class="text-muted">{{ mb_strimwidth((string) $form->description, 0, 53, '...') }}</small>
                                     @endif
                                 </td>
                                 <td>
@@ -71,7 +71,7 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <div class="btn-group">
+                                    <div class="d-flex flex-wrap gap-2 align-items-center">
                                         <a href="{{ route('tenant.custom-forms.edit', $form->id) }}" class="btn btn-sm btn-outline-primary">
                                             <i class="bi bi-pencil"></i>
                                         </a>

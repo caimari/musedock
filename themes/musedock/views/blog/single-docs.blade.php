@@ -113,7 +113,7 @@
         LEFT JOIN blog_post_translations tr ON tr.post_id = p.id AND tr.locale = $__trLocale
         LEFT JOIN slugs sl ON sl.reference_id = p.id AND sl.module = 'blog' AND sl.locale = $__trLocale AND " . str_replace('s.', 'sl.', $__sf) . "
         WHERE p.post_type = 'docs'
-        AND p.status = 'published'
+        AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
         AND $__tf
         ORDER BY p.title ASC
     ");

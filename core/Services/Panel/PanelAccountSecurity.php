@@ -25,6 +25,7 @@ final class PanelAccountSecurity
     {
         if(self::root($actor,$tenant)) return;
         if((int)$target['is_root_admin']) throw new InvalidArgumentException('panel.error.protected');
+        if(PermissionCatalog::administrator((int)$target['id'],$tenant) && !(($actor['type']??'')==='admin' && PermissionCatalog::administrator((int)$actor['id'],$tenant)))throw new InvalidArgumentException('panel.error.protected');
         // Inspect current effective permissions, including legacy unscoped assignments.
         $q=$db->prepare("SELECT DISTINCT p.slug FROM user_roles ur JOIN roles r ON r.id=ur.role_id JOIN role_permissions rp ON rp.role_id=r.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? AND (ur.user_type='admin' OR ur.user_type IS NULL) AND (ur.tenant_id=? OR ur.tenant_id IS NULL) AND (r.tenant_id=? OR r.tenant_id IS NULL) AND (p.tenant_id=? OR p.tenant_id IS NULL) UNION SELECT permission_slug FROM user_permissions WHERE user_id=? AND (tenant_id=? OR tenant_id IS NULL)");
         $q->execute([$target['id'],$tenant,$tenant,$tenant,$target['id'],$tenant]);

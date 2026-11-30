@@ -3,7 +3,7 @@
 @section('title', 'Revisar noticia - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'items', 'tenantId' => $tenantId ?? 0, 'tenants' => $tenants ?? []])
@@ -39,17 +39,17 @@
                     {{-- Indicador de fuentes --}}
                     @php
                         $csData = !empty($item->cluster_sources) ? json_decode($item->cluster_sources, true) : [];
-                        $sourceCount = count($csData) > 1 ? count($csData) : ($cluster->source_count ?? 1);
-                        $clusterBadge = $sourceCount >= 3 ? 'bg-success' : ($sourceCount >= 2 ? 'text-dark" style="background-color:#d0e8ff;' : 'bg-warning text-dark');
-                        $clusterLabel = $sourceCount >= 3 ? 'Confirmado' : ($sourceCount >= 2 ? $sourceCount . ' fuentes' : 'Fuente única');
+                        // Cotejo entre medios: periódicos DISTINTOS (por dominio) que cuentan la historia.
+                        $sourceCount = max(1, (int) ($item->confirmations ?? 1));
+                        $confirmedOutlets = json_decode($item->confirmed_outlets ?? '[]', true) ?: [];
                     @endphp
                     @if($sourceCount >= 2)
-                        <span class="badge {{ $clusterBadge }}">
-                            <i class="bi bi-shield-check"></i> {{ $sourceCount }} fuentes — {{ $clusterLabel }}
+                        <span class="badge bg-success" title="{{ implode(', ', array_column($confirmedOutlets, 'outlet')) }}">
+                            <i class="bi bi-shield-fill-check"></i> Confirmada · {{ $sourceCount }} medios
                         </span>
                     @else
-                        <span class="badge bg-warning text-dark">
-                            <i class="bi bi-exclamation-triangle"></i> Fuente única
+                        <span class="badge bg-warning text-dark" title="Solo la cuenta un periódico">
+                            <i class="bi bi-exclamation-triangle"></i> Sin confirmar · 1 medio
                         </span>
                     @endif
 
@@ -99,6 +99,41 @@
                 </div>
             </div>
         </div>
+
+        {{-- Cotejo entre medios --}}
+        @if($sourceCount >= 2)
+            <div class="alert alert-success mb-4">
+                <i class="bi bi-shield-fill-check me-1"></i>
+                <strong>Confirmada por {{ $sourceCount }} periódicos distintos.</strong>
+                Contrasta los datos entre ellos y escribe una pieza propia con el enfoque del medio.
+                @if(!empty($confirmedOutlets))
+                    <ul class="mb-0 mt-2 small">
+                        @foreach($confirmedOutlets as $o)
+                            <li>
+                                <strong>{{ $o['outlet'] ?? '' }}</strong>
+                                @if(!empty($o['feed']))
+                                    <span class="text-muted">({{ $o['feed'] }})</span>
+                                @endif
+                                —
+                                @if(!empty($o['url']) && preg_match('#^https?://#i', $o['url']))
+                                    <a href="{{ $o['url'] }}" target="_blank" rel="noopener noreferrer">{{ $o['title'] ?? '' }}</a>
+                                @else
+                                    {{ $o['title'] ?? '' }}
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        @else
+            <div class="alert alert-warning mb-4">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                <strong>Sin confirmar: solo la cuenta {{ $confirmedOutlets[0]['outlet'] ?? 'un periódico' }}.</strong>
+                Puede ser una exclusiva, una crítica o un reportaje propio de ese medio. No la reescribas:
+                busca una segunda fuente (Investigar) o úsala solo como idea para un tema propio.
+                Si otro periódico la publica en las próximas 72 h, pasará a confirmada sola.
+            </div>
+        @endif
 
         {{-- Detector de similitud --}}
         @if(!empty($item->rewritten_content) && !empty($item->original_content))

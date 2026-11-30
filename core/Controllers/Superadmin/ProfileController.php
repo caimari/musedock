@@ -61,13 +61,13 @@ class ProfileController
 
         switch ($user['type']) {
             case 'super_admin':
-                $stmt = $pdo->prepare("SELECT id, name, email, avatar FROM super_admins WHERE id = ?");
+                $stmt = $pdo->prepare("SELECT id, name, email, avatar, timezone FROM super_admins WHERE id = ?");
                 $stmt->execute([$user['id']]);
                 $userData = $stmt->fetch(\PDO::FETCH_OBJ);
                 break;
 
             case 'admin':
-                $stmt = $pdo->prepare("SELECT id, name, email, avatar FROM admins WHERE id = ?");
+                $stmt = $pdo->prepare("SELECT id, name, email, avatar, timezone FROM admins WHERE id = ?");
                 $stmt->execute([$user['id']]);
                 $userData = $stmt->fetch(\PDO::FETCH_OBJ);
                 break;
@@ -110,6 +110,34 @@ class ProfileController
         }
         NotificationCenter::setSuperadminLocale((int) $user['id'], (string) ($_POST['locale'] ?? 'es'));
         flash('success', 'Idioma de los avisos guardado.');
+        header('Location: /musedock/profile');
+        exit;
+    }
+
+    /**
+     * Guarda la zona horaria del perfil (vacío = la del sitio). Las fechas del panel se muestran en ella.
+     */
+    public function updateTimezone()
+    {
+        $user = SessionSecurity::getAuthenticatedUser();
+        $table = ['super_admin' => 'super_admins', 'admin' => 'admins'][$user['type'] ?? ''] ?? null;
+        if (!$user || $_SERVER['REQUEST_METHOD'] !== 'POST' || $table === null) {
+            flash('error', 'Acceso denegado.');
+            header('Location: /musedock/profile');
+            exit;
+        }
+        $tz = trim((string) ($_POST['timezone'] ?? ''));
+        if ($tz !== '' && !in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+            flash('error', 'Zona horaria no válida.');
+            header('Location: /musedock/profile');
+            exit;
+        }
+        try {
+            Database::connect()->prepare("UPDATE {$table} SET timezone = ? WHERE id = ?")->execute([$tz !== '' ? $tz : null, (int) $user['id']]);
+            flash('success', 'Zona horaria guardada.');
+        } catch (\Exception $e) {
+            flash('error', 'No se pudo guardar la zona horaria.');
+        }
         header('Location: /musedock/profile');
         exit;
     }
@@ -173,167 +201,21 @@ class ProfileController
     /**
      * Actualiza el email del usuario (requiere confirmación de contraseña)
      */
-    public function updateEmail()
+    public function updateEmail() { $this->credential(false); }
+    public function updatePassword() { $this->credential(true); }
+    private function credential(bool $passwordOnly): void
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            flash('error', 'Método no permitido.');
-            header('Location: /musedock/profile');
-            exit;
-        }
-
-        $user = SessionSecurity::getAuthenticatedUser();
-
-        if (!$user) {
-            flash('error', 'Debes iniciar sesión.');
-            header('Location: /musedock/login');
-            exit;
-        }
-
-        $email = trim($_POST['email'] ?? '');
-        $currentPassword = $_POST['current_password'] ?? '';
-
-        if (empty($email)) {
-            flash('error', 'El email es obligatorio.');
-            header('Location: /musedock/profile');
-            exit;
-        }
-
-        // Validar email
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            flash('error', 'El email no es válido.');
-            header('Location: /musedock/profile');
-            exit;
-        }
-
-        if (empty($currentPassword)) {
-            flash('error', 'Debes ingresar tu contraseña actual para cambiar el email.');
-            header('Location: /musedock/profile');
-            exit;
-        }
-
-        $table = $this->getTableByUserType($user['type']);
-        $sessionKey = $this->getSessionKeyByUserType($user['type']);
-
-        if (!$table || !$sessionKey) {
-            flash('error', 'Tipo de usuario no válido.');
-            header('Location: /musedock/login');
-            exit;
-        }
-
-        $pdo = Database::connect();
-
+        $actor=\Screenart\Musedock\Security\Content\Access::actor(null);\Screenart\Musedock\Security\Content\Access::csrf();$current=$_POST['current_password']??null;
+        $value=$passwordOnly?($_POST['new_password']??null):($_POST['email']??null);
+        if(!is_string($current)||!is_string($value)||($passwordOnly?(strlen($value)<12||strlen($value)>4096||$value!==($_POST['confirm_password']??null)):(strlen($value)>254||!filter_var($value,FILTER_VALIDATE_EMAIL))))\Screenart\Musedock\Security\Content\Access::deny(422);
+        $db=Database::connect();$db->beginTransaction();
         try {
-            $pdo->beginTransaction();
-
-            // Verificar contraseña actual
-            $stmt = $pdo->prepare("SELECT password FROM {$table} WHERE id = ?");
-            $stmt->execute([$user['id']]);
-            $userRecord = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            if (!password_verify($currentPassword, $userRecord['password'])) {
-                throw new \Exception('La contraseña actual es incorrecta.');
-            }
-
-            // Verificar si el email ya existe (para otro usuario)
-            $stmt = $pdo->prepare("SELECT id FROM {$table} WHERE email = ? AND id != ?");
-            $stmt->execute([$email, $user['id']]);
-            if ($stmt->fetch()) {
-                throw new \Exception('El email ya está en uso por otro usuario.');
-            }
-
-            // Actualizar email
-            $stmt = $pdo->prepare("UPDATE {$table} SET email = ? WHERE id = ?");
-            $stmt->execute([$email, $user['id']]);
-
-            // Actualizar sesión
-            $_SESSION[$sessionKey]['email'] = $email;
-
-            $pdo->commit();
-            flash('success', 'Email actualizado correctamente.');
-            header('Location: /musedock/profile');
-            exit;
-
-        } catch (\Exception $e) {
-            $pdo->rollBack();
-            flash('error', 'Error al actualizar el email: ' . $e->getMessage());
-            header('Location: /musedock/profile');
-            exit;
-        }
-    }
-
-    /**
-     * Actualiza la contraseña del usuario
-     */
-    public function updatePassword()
-    {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            flash('error', 'Método no permitido.');
-            header('Location: /musedock/profile');
-            exit;
-        }
-
-        $user = SessionSecurity::getAuthenticatedUser();
-
-        if (!$user) {
-            flash('error', 'Debes iniciar sesión.');
-            header('Location: /musedock/login');
-            exit;
-        }
-
-        $currentPassword = $_POST['current_password'] ?? '';
-        $newPassword = $_POST['new_password'] ?? '';
-        $confirmPassword = $_POST['confirm_password'] ?? '';
-
-        if (empty($currentPassword) || empty($newPassword) || empty($confirmPassword)) {
-            flash('error', 'Todos los campos de contraseña son obligatorios.');
-            header('Location: /musedock/profile');
-            exit;
-        }
-
-        $table = $this->getTableByUserType($user['type']);
-
-        if (!$table) {
-            flash('error', 'Tipo de usuario no válido.');
-            header('Location: /musedock/login');
-            exit;
-        }
-
-        $pdo = Database::connect();
-
-        try {
-            // Verificar contraseña actual
-            $stmt = $pdo->prepare("SELECT password FROM {$table} WHERE id = ?");
-            $stmt->execute([$user['id']]);
-            $userRecord = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            if (!password_verify($currentPassword, $userRecord['password'])) {
-                throw new \Exception('La contraseña actual es incorrecta.');
-            }
-
-            // Validar nueva contraseña
-            if (strlen($newPassword) < 6) {
-                throw new \Exception('La nueva contraseña debe tener al menos 6 caracteres.');
-            }
-
-            if ($newPassword !== $confirmPassword) {
-                throw new \Exception('Las contraseñas no coinciden.');
-            }
-
-            $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
-
-            // Actualizar contraseña
-            $stmt = $pdo->prepare("UPDATE {$table} SET password = ? WHERE id = ?");
-            $stmt->execute([$hashedPassword, $user['id']]);
-
-            flash('success', 'Contraseña actualizada correctamente.');
-            header('Location: /musedock/profile');
-            exit;
-
-        } catch (\Exception $e) {
-            flash('error', 'Error al actualizar la contraseña: ' . $e->getMessage());
-            header('Location: /musedock/profile');
-            exit;
-        }
+            $q=$db->prepare('SELECT * FROM super_admins WHERE id=? FOR UPDATE');$q->execute([$actor['id']]);$row=$q->fetch(\PDO::FETCH_ASSOC);if(!$row||!password_verify($current,$row['password']))throw new \InvalidArgumentException('panel.error.current_password');
+            if(!$passwordOnly)foreach(['admins','users','super_admins'] as $table){$q=$db->prepare('SELECT 1 FROM '.$table.' WHERE LOWER(email)=? AND id<>?');$q->execute([strtolower(trim($value)),$table==='super_admins'?$actor['id']:0]);if($q->fetchColumn())throw new \InvalidArgumentException('panel.error.email');}
+            $column=$passwordOnly?'password':'email';$value=$passwordOnly?password_hash($value,PASSWORD_DEFAULT):strtolower(trim($value));
+            $db->prepare('UPDATE super_admins SET '.$column.'=? WHERE id=?')->execute([$value,$actor['id']]);\Screenart\Musedock\Services\Panel\PanelAccountSecurity::revoke($db,null,$row,'super_admin');$db->commit();
+            \Screenart\Musedock\Services\Panel\PanelAccountSecurity::emailChanged(null,$row['email'],$passwordOnly);unset($_SESSION['super_admin']);flash('success','Cuenta actualizada.');header('Location: /musedock/login');exit;
+        }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();flash('error',$e instanceof \InvalidArgumentException?__($e->getMessage()):__('panel.error.save'));header('Location: /musedock/profile');exit;}
     }
 
     /**

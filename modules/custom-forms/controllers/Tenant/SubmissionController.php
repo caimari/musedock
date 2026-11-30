@@ -9,6 +9,7 @@ use Screenart\Musedock\Traits\RequiresPermission;
 use CustomForms\Models\Form;
 use CustomForms\Models\FormSubmission;
 use CustomForms\Models\FormSetting;
+use CustomForms\Models\FormAttachment;
 
 /**
  * SubmissionController - Tenant
@@ -36,10 +37,15 @@ class SubmissionController
 
         $forms = Form::getByTenant($tenantId, false);
 
-        return View::renderModule('custom-forms', 'tenant/submissions/index', [
-            'title' => __forms('submission.submissions'),
-            'forms' => $forms
-        ]);
+        // No hay vista general de envíos: con un solo formulario se va directo a sus envíos,
+        // con varios a la lista de formularios (cada uno tiene su bandeja de entrada)
+        if (count($forms) === 1) {
+            $only = reset($forms);
+            header('Location: ' . route('tenant.custom-forms.submissions', ['formId' => is_object($only) ? $only->id : $only['id']]));
+            exit;
+        }
+        header('Location: ' . route('tenant.custom-forms.index'));
+        exit;
     }
 
     /**
@@ -137,7 +143,9 @@ class SubmissionController
         return View::renderModule('custom-forms', 'tenant/submissions/view', [
             'title' => __forms('submission.view'),
             'form' => $form,
-            'submission' => $submission
+            'submission' => $submission,
+            // La vista recorre los campos del formulario (antes no se pasaban: la ficha salía vacía)
+            'fields' => $form->fields()
         ]);
     }
 
@@ -275,6 +283,9 @@ class SubmissionController
                 if (is_array($value)) {
                     $value = implode(', ', $value);
                 }
+                if ($field->field_type === 'file' && FormAttachment::isReference($value)) {
+                    $value = FormAttachment::downloadUrl((int) $submission->id, (string) $field->field_name, false);
+                }
                 $row[] = $value;
             }
 
@@ -283,6 +294,54 @@ class SubmissionController
 
         fclose($output);
         exit;
+    }
+
+    /**
+     * Descarga el adjunto de un campo de un envío (auditoría 2026-11-30).
+     * Exige sesión (área del panel), permiso de ver envíos y que el envío sea de un formulario
+     * de este sitio. El fichero se resuelve desde el propio envío, nunca desde la URL.
+     */
+    public function file($submissionId, $fieldName)
+    {
+        SessionSecurity::startSession();
+        $this->checkPermission('custom_forms.submissions.view');
+        $tenantId = TenantManager::currentTenantId();
+
+        $submission = FormSubmission::find((int) $submissionId);
+        $form = $submission ? $submission->form() : null;
+
+        if ($tenantId === null || !$submission || !$form || $form->tenant_id === null
+            || (int) $form->tenant_id !== (int) $tenantId) {
+            http_response_code(404);
+            echo 'No encontrado';
+            exit;
+        }
+
+        $this->sendAttachment($submission, $form, (string) $fieldName);
+    }
+
+    /** Busca el adjunto del campo en el envío y lo manda como descarga (404 si no hay) */
+    private function sendAttachment(FormSubmission $submission, Form $form, string $fieldName): void
+    {
+        $fieldName = rawurldecode($fieldName);
+        $isFileField = false;
+        foreach ($form->fields() as $field) {
+            if ((string) $field->field_name === $fieldName && $field->field_type === 'file') {
+                $isFileField = true;
+                break;
+            }
+        }
+        $value = ($submission->data ?? [])[$fieldName] ?? null;
+        $path = $isFileField ? FormAttachment::resolvePath($form, $value) : null;
+
+        if ($path === null) {
+            http_response_code(404);
+            echo 'No encontrado';
+            exit;
+        }
+
+        $ext = FormAttachment::extension($value);
+        FormAttachment::send($path, 'envio-' . (int) $submission->id . '-' . $fieldName . ($ext !== '' ? '.' . $ext : ''));
     }
 
     /**

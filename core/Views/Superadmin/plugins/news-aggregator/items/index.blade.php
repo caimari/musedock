@@ -3,7 +3,7 @@
 @section('title', 'Noticias - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'items', 'tenantId' => $tenantId ?? 0, 'tenants' => $tenants ?? []])
@@ -39,10 +39,11 @@
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label">Tipo</label>
+                        <label class="form-label">Cotejo</label>
                         <select name="verified" class="form-select" onchange="this.form.submit()">
                             <option value="">Todas</option>
-                            <option value="1" {{ !empty($filters['verified']) ? 'selected' : '' }}>Verificadas</option>
+                            <option value="1" {{ ($filters['verified'] ?? '') === 'confirmed' ? 'selected' : '' }}>Confirmadas (2+ medios)</option>
+                            <option value="single" {{ ($filters['verified'] ?? '') === 'single' ? 'selected' : '' }}>Sin confirmar (1 medio)</option>
                         </select>
                     </div>
                     <div class="col-md-2">
@@ -149,13 +150,17 @@
                                             <a href="/musedock/news-aggregator/items/{{ $bestItem->id }}?tenant={{ $tenantId }}">
                                                 <strong>{{ mb_strimwidth($bestItem->original_title ?? '', 0, 80, '...') }}</strong>
                                             </a>
-                                            @if(($item->processing_type ?? 'direct') === 'verified' && $sourceCount <= 1)
-                                                <span class="badge text-dark ms-1" style="font-size:0.6em; vertical-align: middle; background-color:#d0e8ff;">
-                                                    <i class="bi bi-shield-check"></i> Verificada
+                                            @php
+                                                $confirmations = (int) ($bestItem->confirmations ?? 1);
+                                                $confirmedOutlets = json_decode($bestItem->confirmed_outlets ?? '[]', true) ?: [];
+                                            @endphp
+                                            @if($confirmations >= 2)
+                                                <span class="badge bg-success ms-1" style="font-size:0.6em; vertical-align: middle;" title="La cuentan {{ $confirmations }} periódicos distintos">
+                                                    <i class="bi bi-shield-fill-check"></i> Confirmada · {{ $confirmations }} medios
                                                 </span>
-                                            @elseif($isGroup && $sourceCount > 1)
-                                                <span class="badge {{ $sourceCount >= 3 ? 'bg-success' : 'text-dark' }} ms-1" style="font-size:0.6em; vertical-align: middle;{{ $sourceCount < 3 ? ' background-color:#d0e8ff;' : '' }}">
-                                                    <i class="bi bi-shield-fill-check"></i> {{ $sourceCount }} fuentes
+                                            @else
+                                                <span class="badge bg-warning text-dark ms-1" style="font-size:0.6em; vertical-align: middle;" title="Solo la cuenta un periódico: puede ser una exclusiva suya. Busca una segunda fuente antes de escribir; no la reescribas.">
+                                                    <i class="bi bi-exclamation-triangle"></i> Sin confirmar
                                                 </span>
                                             @endif
                                             @if(!empty($bestItem->rewritten_title))
@@ -170,8 +175,33 @@
                                                     <span class="badge bg-light text-muted border" style="font-size:0.65em;">{{ trim($kw) }}</span>
                                                 @endforeach
                                             @endif
-                                            {{-- Fuentes verificadas expandibles --}}
-                                            @if($isGroup && $sourceCount > 1)
+                                            {{-- Periódicos que cuentan la misma historia (cotejo entre medios) --}}
+                                            @if(count($confirmedOutlets) >= 2)
+                                                <div class="mt-2">
+                                                    <a href="javascript:void(0)" class="text-decoration-none small" onclick="document.getElementById('outlets-{{ $bestItem->id }}').classList.toggle('d-none')">
+                                                        <span class="badge text-dark" style="background-color:#d1e7dd;"><i class="bi bi-newspaper"></i> Ver los {{ count($confirmedOutlets) }} periódicos</span>
+                                                        <i class="bi bi-chevron-down ms-1" style="font-size:0.7em;"></i>
+                                                    </a>
+                                                    <div id="outlets-{{ $bestItem->id }}" class="d-none mt-2 border rounded p-2" style="background:#f8f9fa; font-size:0.8em;">
+                                                        @foreach($confirmedOutlets as $o)
+                                                            <div class="mb-1 {{ !$loop->last ? 'pb-1 border-bottom' : '' }}">
+                                                                <strong>{{ $o['outlet'] ?? '' }}</strong>
+                                                                @if(!empty($o['feed']))
+                                                                    <span class="text-muted">({{ $o['feed'] }})</span>
+                                                                @endif
+                                                                —
+                                                                @if(!empty($o['url']) && preg_match('#^https?://#i', $o['url']))
+                                                                    <a href="{{ $o['url'] }}" target="_blank" rel="noopener noreferrer">{{ mb_strimwidth($o['title'] ?? '', 0, 90, '...') }}</a>
+                                                                @else
+                                                                    {{ mb_strimwidth($o['title'] ?? '', 0, 90, '...') }}
+                                                                @endif
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endif
+                                            {{-- Agrupación antigua por cluster (capturas anteriores al cotejo) --}}
+                                            @if($isGroup && $sourceCount > 1 && count($confirmedOutlets) < 2)
                                                 <div class="mt-2">
                                                     <a href="javascript:void(0)" class="text-decoration-none small" onclick="document.getElementById('cluster-{{ $bestItem->id }}').classList.toggle('d-none')">
                                                         <span class="badge text-dark" style="background-color:#d0e8ff;"><i class="bi bi-shield-check"></i> {{ $sourceCount }} fuentes verificadas</span>
@@ -208,12 +238,8 @@
                                         </td>
                                         <td>
                                             <small>{{ $bestItem->source_name ?? '-' }}</small>
-                                            @if($isGroup && $sourceCount > 1)
-                                                <br><span class="badge {{ $sourceCount >= 3 ? 'bg-success' : 'text-dark' }}" style="font-size:0.6em;{{ $sourceCount < 3 ? ' background-color:#d0e8ff;' : '' }}">
-                                                    <i class="bi bi-shield-check"></i> {{ $sourceCount }} fuentes
-                                                </span>
-                                            @elseif(($item->processing_type ?? 'direct') === 'verified')
-                                                <br><span class="badge text-dark" style="font-size:0.6em; background-color:#d0e8ff;"><i class="bi bi-shield-check"></i> Verificada</span>
+                                            @if(!empty($bestItem->feed_name))
+                                                <br><small class="text-muted">{{ $bestItem->feed_name }}</small>
                                             @endif
                                         </td>
                                         <td>

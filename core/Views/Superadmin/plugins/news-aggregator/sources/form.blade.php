@@ -3,7 +3,7 @@
 @section('title', ($action === 'edit' ? 'Editar' : 'Añadir') . ' Fuente - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'sources', 'tenantId' => $tenantId ?? 0, 'tenants' => $tenants ?? []])
@@ -55,19 +55,31 @@
                         <label class="form-label fw-bold mb-2">Tipo de procesamiento</label>
                         <input type="hidden" name="processing_type" id="processing_type" value="{{ $currentProcessing }}">
                         <div class="row g-3">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <div class="card h-100 cursor-pointer processing-card {{ $currentProcessing === 'direct' ? 'border-primary bg-primary bg-opacity-10' : 'border-secondary' }}"
                                      data-type="direct" onclick="selectProcessingType('direct')">
                                     <div class="card-body">
                                         <div class="d-flex align-items-center mb-2">
                                             <i class="bi bi-arrow-right-circle fs-4 me-2 {{ $currentProcessing === 'direct' ? 'text-primary' : 'text-secondary' }}"></i>
-                                            <h6 class="mb-0">Fuente directa</h6>
+                                            <h6 class="mb-0">Fuente directa (cantera)</h6>
                                         </div>
-                                        <p class="text-muted small mb-0">1 feed RSS, procesado individualmente. La IA reescribe cada noticia por separado.</p>
+                                        <p class="text-muted small mb-0">Cada noticia entra como idea. Se marca «Sin confirmar» hasta que otro periódico del medio cuente lo mismo.</p>
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
+                                <div class="card h-100 cursor-pointer processing-card {{ $currentProcessing === 'reference' ? 'border-primary bg-primary bg-opacity-10' : 'border-secondary' }}"
+                                     data-type="reference" onclick="selectProcessingType('reference')">
+                                    <div class="card-body">
+                                        <div class="d-flex align-items-center mb-2">
+                                            <i class="bi bi-search fs-4 me-2 {{ $currentProcessing === 'reference' ? 'text-primary' : 'text-secondary' }}"></i>
+                                            <h6 class="mb-0">De consulta</h6>
+                                        </div>
+                                        <p class="text-muted small mb-0">Varios periódicos que NO crean ideas: solo sirven para confirmar las noticias de las demás fuentes.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
                                 <div class="card h-100 cursor-pointer processing-card {{ $currentProcessing === 'verified' ? 'border-primary bg-primary bg-opacity-10' : 'border-secondary' }}"
                                      data-type="verified" onclick="selectProcessingType('verified')">
                                     <div class="card-body">
@@ -75,7 +87,7 @@
                                             <i class="bi bi-shield-check fs-4 me-2 {{ $currentProcessing === 'verified' ? 'text-primary' : 'text-secondary' }}"></i>
                                             <h6 class="mb-0">Fuente verificada</h6>
                                         </div>
-                                        <p class="text-muted small mb-0">2-5 feeds de medios distintos. Solo procesa cuando 2+ medios cubren la misma noticia.</p>
+                                        <p class="text-muted small mb-0">Varios periódicos. La idea solo entra cuando 2+ periódicos distintos del medio (de cualquier fuente) cuentan la misma noticia.</p>
                                     </div>
                                 </div>
                             </div>
@@ -94,7 +106,7 @@
                     </div>
 
                     {{-- Feeds múltiples (fuente verificada) --}}
-                    <div id="feeds-section" style="{{ $currentProcessing !== 'verified' || $currentType !== 'rss' ? 'display:none' : '' }}">
+                    <div id="feeds-section" style="{{ !in_array($currentProcessing, ['verified', 'reference'], true) || $currentType !== 'rss' ? 'display:none' : '' }}">
                         <div class="card border bg-light mb-3">
                             <div class="card-body">
                                 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -418,7 +430,7 @@ document.addEventListener('DOMContentLoaded', function() {
         processingSection.style.display = isRss ? '' : 'none';
 
         // URL field — para RSS verificada se oculta (usan feeds individuales)
-        if (isRss && processingType === 'verified') {
+        if (isRss && (processingType === 'verified' || processingType === 'reference')) {
             fieldUrl.style.display = 'none';
             urlInput.required = false;
         } else if (config.url.show) {
@@ -433,7 +445,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         // Feeds section (solo RSS verificada)
-        feedsSection.style.display = (isRss && processingType === 'verified') ? '' : 'none';
+        feedsSection.style.display = (isRss && (processingType === 'verified' || processingType === 'reference')) ? '' : 'none';
 
         // API Key field
         if (config.apikey.show) {
@@ -493,7 +505,7 @@ function selectProcessingType(type) {
     const urlInput = document.getElementById('url');
     const feedsSection = document.getElementById('feeds-section');
 
-    if (type === 'verified') {
+    if (type === 'verified' || type === 'reference') {
         fieldUrl.style.display = 'none';
         urlInput.required = false;
         feedsSection.style.display = '';

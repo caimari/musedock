@@ -1,15 +1,22 @@
-<a class="btn btn-outline-primary mb-3" href="/musedock/news-aggregator/pending">{{ detectLanguage() === 'en' ? 'Global pending inbox' : 'Bandeja global de pendientes' }}</a>
-{{-- News Aggregator Superadmin - Navigation --}}
-<div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
-    <div>
-        <h2><i class="bi bi-newspaper"></i> News Aggregator</h2>
-        <p class="text-muted mb-0">Panel centralizado de gestión multi-tenant</p>
+<link rel="stylesheet" href="/assets/css/news-aggregator-panel.css?v={{ filemtime(APP_ROOT . '/public/assets/css/news-aggregator-panel.css') }}">
+@php $naEnglish = detectLanguage() === 'en'; @endphp
+<header class="na-header">
+    <div class="na-heading">
+        <span class="na-brand-icon" aria-hidden="true"><i class="bi bi-newspaper"></i></span>
+        <div>
+            <h2>News Aggregator</h2>
+            <p>{{ $naEnglish ? 'Sources, tips and editorial work across your publications' : 'Fuentes, avisos y trabajo editorial de tus medios' }}</p>
+        </div>
     </div>
-    <a class="btn btn-outline-primary" href="/musedock/settings/mcp?resource=plugin%3Anews-aggregator"><i class="bi bi-robot me-1"></i>Conexiones MCP</a>
-</div>
+    <div class="na-header-actions">
+        <a class="btn btn-outline-secondary {{ ($activeTab ?? '') === 'guide' ? 'is-current' : '' }}" href="/musedock/news-aggregator/guide" @if(($activeTab ?? '') === 'guide') aria-current="page" @endif><i class="bi bi-book" aria-hidden="true"></i>{{ $naEnglish ? 'Guide' : 'Guía' }}</a>
+        <a class="btn btn-outline-primary {{ ($activeTab ?? '') === 'pending' ? 'is-current' : '' }}" href="/musedock/news-aggregator/pending" @if(($activeTab ?? '') === 'pending') aria-current="page" @endif><i class="bi bi-inbox" aria-hidden="true"></i>{{ $naEnglish ? 'Global pending inbox' : 'Bandeja global de pendientes' }}</a>
+        <a class="btn btn-outline-primary" href="/musedock/settings/mcp?resource=plugin%3Anews-aggregator"><i class="bi bi-robot" aria-hidden="true"></i>{{ $naEnglish ? 'MCP connections' : 'Conexiones MCP' }}</a>
+    </div>
+</header>
 
-@if(!empty($tenantId))
-<ul class="nav nav-pills mb-4">
+@if(!empty($tenantId) && empty($globalInbox))
+<ul class="nav nav-pills na-tabs">
     <li class="nav-item">
         <a class="nav-link {{ ($activeTab ?? '') === 'dashboard' ? 'active' : '' }}" href="/musedock/news-aggregator?tenant={{ $tenantId }}">
             <i class="bi bi-speedometer2"></i> Dashboard
@@ -38,4 +45,6 @@
 </ul>
 @endif
 
+@if(empty($hideTenantSelector))
 @include('plugins.news-aggregator._tenant_selector', ['tenants' => $tenants ?? [], 'tenantId' => $tenantId ?? 0])
+@endif

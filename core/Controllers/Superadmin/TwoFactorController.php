@@ -94,10 +94,17 @@ class TwoFactorController
             exit;
         }
 
+        if (TwoFactorAuth::isEnabled($authUser['id'], $authUser['type'])) {
+            header('Location: /musedock/security/2fa');
+            exit;
+        }
+
         // Generar secreto temporal (se guardará al confirmar)
         $secret = TwoFactorAuth::generateSecret();
         $_SESSION['2fa_temp_secret'] = $secret;
         $_SESSION['2fa_user_type'] = $authUser['type'];
+        $_SESSION['2fa_setup_user_id'] = $authUser['id'];
+        $_SESSION['2fa_setup_expires'] = time() + 300;
 
         // Generar códigos de recuperación
         $recoveryCodes = TwoFactorAuth::generateRecoveryCodes();
@@ -134,12 +141,18 @@ class TwoFactorController
             exit;
         }
 
+        if (TwoFactorAuth::isEnabled($authUser['id'], $authUser['type'])) {
+            header('Location: /musedock/security/2fa');
+            exit;
+        }
+
         $code = trim($_POST['code'] ?? '');
         $secret = $_SESSION['2fa_temp_secret'] ?? null;
         $recoveryCodes = $_SESSION['2fa_temp_recovery_codes'] ?? [];
         $userType = $_SESSION['2fa_user_type'] ?? $authUser['type'];
 
-        if (!$secret) {
+        if (!$secret || (int)($_SESSION['2fa_setup_user_id'] ?? 0) !== (int)$authUser['id']
+            || $userType !== $authUser['type'] || (int)($_SESSION['2fa_setup_expires'] ?? 0) < time()) {
             flash('error', 'Sesión expirada. Inicia el proceso de nuevo.');
             header('Location: /musedock/security/2fa');
             exit;
@@ -159,7 +172,7 @@ class TwoFactorController
             // Limpiar datos temporales
             unset($_SESSION['2fa_temp_secret']);
             unset($_SESSION['2fa_temp_recovery_codes']);
-            unset($_SESSION['2fa_user_type']);
+            unset($_SESSION['2fa_user_type'], $_SESSION['2fa_setup_user_id'], $_SESSION['2fa_setup_expires']);
 
             flash('success', 'Autenticación de dos factores activada correctamente.');
         } else {
@@ -194,6 +207,12 @@ class TwoFactorController
         $password = $_POST['password'] ?? '';
         if (!$this->verifyPassword($authUser['id'], $password, $authUser['table'])) {
             flash('error', 'Contraseña incorrecta.');
+            header('Location: /musedock/security/2fa');
+            exit;
+        }
+
+        if (!$this->confirmCurrentFactor($authUser)) {
+            flash('error', 'Código de verificación incorrecto.');
             header('Location: /musedock/security/2fa');
             exit;
         }
@@ -237,6 +256,13 @@ class TwoFactorController
             exit;
         }
 
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        if (!$this->verifyPassword($authUser['id'], $password, $authUser['table']) || !$this->confirmCurrentFactor($authUser)) {
+            flash('error', 'Contraseña o código de verificación incorrectos.');
+            header('Location: /musedock/security/2fa');
+            exit;
+        }
+
         // Generar nuevos códigos
         $recoveryCodes = TwoFactorAuth::generateRecoveryCodes();
         $secret = TwoFactorAuth::getSecret($authUser['id'], $authUser['type']);
@@ -264,7 +290,7 @@ class TwoFactorController
         SessionSecurity::startSession();
 
         // Verificar que hay un login pendiente de 2FA
-        if (!isset($_SESSION['2fa_pending_user_id'])) {
+        if (!$this->pendingLogin()) {
             header('Location: /musedock/login');
             exit;
         }
@@ -288,11 +314,21 @@ class TwoFactorController
             exit;
         }
 
-        $userId = $_SESSION['2fa_pending_user_id'] ?? null;
-        $userType = $_SESSION['2fa_pending_user_type'] ?? 'user';
-        $userData = $_SESSION['2fa_pending_user_data'] ?? [];
-
-        if (!$userId) {
+        $pending = $this->pendingLogin();
+        if (!$pending) {
+            header('Location: /musedock/login');
+            exit;
+        }
+        $userId = $pending['id'];
+        $userType = $pending['type'];
+        $userData = $pending['data'];
+        $identifier = '2fa|' . $userType . '|' . $userId . '|' . \Screenart\Musedock\Security\IPHelper::getRealIP();
+        $accountKey = '2fa|' . $userType . '|' . $userId;
+        $limit = \Screenart\Musedock\Security\RateLimiter::checkDual($identifier, $accountKey);
+        $_SESSION['2fa_pending_attempts'] = (int)($_SESSION['2fa_pending_attempts'] ?? 0) + 1;
+        if (!$limit['allowed'] || $_SESSION['2fa_pending_attempts'] > 5) {
+            $this->clearPendingLogin();
+            flash('error', 'Demasiados códigos incorrectos. Vuelve a iniciar sesión.');
             header('Location: /musedock/login');
             exit;
         }
@@ -314,26 +350,83 @@ class TwoFactorController
         }
 
         if ($verified) {
+            \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $accountKey);
+            $remember = !empty($_SESSION['2fa_pending_remember']);
             // Completar login según el tipo de usuario
             $this->completeLogin($userType, $userData);
+            $_SESSION['last_active'] = time();
+            SessionSecurity::regenerate();
+            // Superadmin 2FA always requires a fresh second factor after session expiry.
+            if ($remember && $userType !== 'super_admin') {
+                SessionSecurity::rememberMe($userId, $userType);
+                $_SESSION['persistent'] = true;
+            }
 
             // Actualizar último uso de 2FA
             $this->updateLastUsed($userId, $userType);
 
             // Limpiar datos temporales
-            unset($_SESSION['2fa_pending_user_id']);
-            unset($_SESSION['2fa_pending_user_type']);
-            unset($_SESSION['2fa_pending_user_data']);
+            $this->clearPendingLogin();
 
             flash('success', 'Bienvenido al panel de administración.');
             header('Location: /musedock/dashboard');
             exit;
         }
 
+        \Screenart\Musedock\Security\RateLimiter::incrementDual($identifier, $accountKey);
         \Screenart\Musedock\Security\SecurityEventLog::log('twofa_failed');
         flash('error', 'Código incorrecto. Inténtalo de nuevo.');
         header('Location: /musedock/login/2fa');
         exit;
+    }
+
+    private function confirmCurrentFactor(array $authUser): bool
+    {
+        $code = is_string($_POST['code'] ?? null) ? trim($_POST['code']) : '';
+        $key = '2fa-manage|' . $authUser['type'] . '|' . $authUser['id'];
+        $identifier = $key . '|' . \Screenart\Musedock\Security\IPHelper::getRealIP();
+        if (!\Screenart\Musedock\Security\RateLimiter::checkDual($identifier, $key)['allowed']) return false;
+        $secret = TwoFactorAuth::getSecret($authUser['id'], $authUser['type']);
+        $valid = ($secret && TwoFactorAuth::verifyCode($secret, $code))
+            || ($code !== '' && TwoFactorAuth::verifyRecoveryCode($authUser['id'], $code, $authUser['type']));
+        if ($valid) \Screenart\Musedock\Security\RateLimiter::clearDual($identifier, $key);
+        else \Screenart\Musedock\Security\RateLimiter::incrementDual($identifier, $key);
+        return $valid;
+    }
+
+    private function clearPendingLogin(): void
+    {
+        foreach (['user_id', 'user_type', 'user_data', 'expires', 'attempts', 'remember'] as $key) {
+            unset($_SESSION['2fa_pending_' . $key]);
+        }
+    }
+
+    private function pendingLogin(): ?array
+    {
+        $id = $_SESSION['2fa_pending_user_id'] ?? null;
+        $type = $_SESSION['2fa_pending_user_type'] ?? null;
+        $data = $_SESSION['2fa_pending_user_data'] ?? null;
+        $tables = ['super_admin' => 'super_admins', 'admin' => 'admins', 'user' => 'users'];
+        if (!$id || !is_string($type) || !isset($tables[$type]) || !is_array($data)
+            || (int)($_SESSION['2fa_pending_expires'] ?? 0) < time()
+            || (int)($_SESSION['2fa_pending_attempts'] ?? 0) >= 5
+            || !empty($GLOBALS['tenant']['id'])) {
+            $this->clearPendingLogin();
+            return null;
+        }
+        $q = \Screenart\Musedock\Database::connect()->prepare('SELECT * FROM ' . $tables[$type] . ' WHERE id=?');
+        $q->execute([(int)$id]);
+        $row = $q->fetch(\PDO::FETCH_ASSOC);
+        if (!$row || empty($row['two_factor_enabled'])
+            || (int)($row['auth_version'] ?? 0) !== (int)($data['auth_version'] ?? 0)
+            || !hash_equals((string)($data['credential_stamp'] ?? ''), hash('sha256', (string)($row['password'] ?? '')))
+            || (isset($data['email']) && strcasecmp($data['email'], $row['email']) !== 0)
+            || ($type !== 'super_admin' && $row['tenant_id'] !== null)
+            || ($type === 'admin' && !\Screenart\Musedock\Services\Panel\PanelAccounts::active($row))) {
+            $this->clearPendingLogin();
+            return null;
+        }
+        return ['id' => (int)$id, 'type' => $type, 'data' => $data];
     }
 
     /**
@@ -343,6 +436,7 @@ class TwoFactorController
     {
         switch ($userType) {
             case 'super_admin':
+                $userData['two_factor_verified'] = true;
                 $_SESSION['super_admin'] = $userData;
                 break;
             case 'user':

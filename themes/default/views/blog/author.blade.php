@@ -9,10 +9,13 @@
     {{ $author->bio ? mb_substr(strip_tags($author->bio), 0, 160) : site_setting('site_description', '') }}
 @endsection
 
+{{-- Un archivo sin artículos no se indexa (thin content) --}}
+@section('robots', ((int) ($pagination['total_posts'] ?? 1)) === 0 ? 'noindex, follow' : '')
+
 @section('content')
 @php
     $blogLayout = themeOption('blog.blog_layout', 'grid');
-    $allowedLayouts = ['grid', 'list', 'magazine', 'minimal', 'newspaper', 'fashion', 'mosaic'];
+    $allowedLayouts = ['grid', 'list', 'magazine', 'minimal', 'newspaper', 'fashion', 'mosaic', 'technical', 'urban', 'forum', 'atelier', 'score', 'notebook','frame','production','dispatch','cinematheque','journal'];
     if (!in_array($blogLayout, $allowedLayouts)) {
         $blogLayout = 'grid';
     }
@@ -36,18 +39,15 @@
     $authorInitial = strtoupper(mb_substr($author->name, 0, 1));
 @endphp
 
-<div class="container pt-3 pb-5">
-    {{-- Breadcrumb --}}
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb mb-3" style="background: transparent; padding-left: 0;">
-            <li class="breadcrumb-item"><a href="/" style="color: #333;">{{ __('common.home') }}</a></li>
-            @if(blog_prefix() !== '')
-            <li class="breadcrumb-item"><a href="{{ blog_url() }}" style="color: #333;">{{ blog_section_title() }}</a></li>
-            @endif
-            <li class="breadcrumb-item active" aria-current="page" style="color: #666;">{{ $author->name }}</li>
-        </ol>
-    </nav>
-
+@php
+$editorialBreadcrumb=[
+            'breadcrumbEnglish'=>detectLanguage()==='en', 'breadcrumbTitle'=>null,
+            'breadcrumbSectionLabel'=>$author->name, 'breadcrumbSectionUrl'=>blog_url(),
+            'breadcrumbParents'=>blog_prefix() !== '' ? [['url'=>blog_url(), 'label'=>blog_section_title()]] : []
+        ];
+@endphp
+<div class="container md-editorial-section pt-3 pb-5">
+@include('partials.editorial-breadcrumb-slot', ['breadcrumbSlot'=>'top','breadcrumbData'=>$editorialBreadcrumb])
     {{-- Author Header --}}
     <div class="author-header text-center mb-5 pb-4 border-bottom">
         {{-- Avatar --}}
@@ -107,6 +107,8 @@
         'pagination' => $pagination ?? [],
         'categories' => $categories ?? [],
         'is_home' => false,
+        'hide_hero' => true,
+        'editorialBreadcrumb' => $editorialBreadcrumb,
     ])
 </div>
 

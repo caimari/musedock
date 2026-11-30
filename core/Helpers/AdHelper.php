@@ -57,6 +57,7 @@ class AdHelper
      */
     public static function renderSlot(string $slotSlug, array $options = []): string
     {
+        if (\Screenart\Musedock\Services\BlogPreview::$rendering) return '';
         $tenantId = function_exists('tenant_id') ? tenant_id() : null;
         $ad = self::getActiveAd($slotSlug, $tenantId);
 
@@ -106,6 +107,7 @@ class AdHelper
      */
     public static function injectInArticle(string $htmlContent, ?int $tenantId = null): string
     {
+        if (\Screenart\Musedock\Services\BlogPreview::$rendering) return $htmlContent;
         $ad = self::getActiveAd('in-article', $tenantId);
         if (!$ad) return $htmlContent;
 

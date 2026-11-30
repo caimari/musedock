@@ -451,7 +451,13 @@ document.addEventListener('DOMContentLoaded', function() {
       cancelButtonText: '{{ __("common.cancel") }}'
     }).then((result) => {
       if (result.isConfirmed) {
-        window.location.href = "{{ route('settings.advanced.clearOpcache') }}";
+        // Auditoría 2026-11-30: la ruta es POST con CSRF
+        var f = document.createElement('form');
+        f.method = 'POST';
+        f.action = "{{ route('settings.advanced.clearOpcache') }}";
+        f.innerHTML = '{!! csrf_field() !!}';
+        document.body.appendChild(f);
+        f.submit();
       }
     });
   });
@@ -471,7 +477,13 @@ document.addEventListener('DOMContentLoaded', function() {
       cancelButtonText: '{{ __("common.cancel") }}'
     }).then((result) => {
       if (result.isConfirmed) {
-        window.location.href = "{{ route('settings.advanced.clearBladeCache') }}";
+        // Auditoría 2026-11-30: la ruta es POST con CSRF
+        var f = document.createElement('form');
+        f.method = 'POST';
+        f.action = "{{ route('settings.advanced.clearBladeCache') }}";
+        f.innerHTML = '{!! csrf_field() !!}';
+        document.body.appendChild(f);
+        f.submit();
       }
     });
   });

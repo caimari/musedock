@@ -17,6 +17,8 @@ final class CategoryTranslation
     /** @var array<string, array<int, object|false>> idioma => categoría => fila (false = sin traducción) */
     private static array $cache = [];
 
+    public static function clearCache(): void { self::$cache=[]; }
+
     /** Idioma al que traducir en esta petición; null si no hay que traducir nada. */
     public static function activeLocale(): ?string
     {

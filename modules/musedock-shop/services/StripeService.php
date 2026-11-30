@@ -170,6 +170,27 @@ class StripeService
             'client_reference_id' => $order->order_number,
         ];
 
+        // Auditoría 2026-11-30: el descuento del cupón se guardaba en el pedido pero no llegaba a
+        // Stripe (se cobraba el precio entero). Se crea en Stripe un cupón de un solo uso por el
+        // importe exacto descontado del pedido y se aplica a la sesión.
+        $discountAmount = (int) ($order->discount_amount ?? 0);
+        if ($discountAmount > 0) {
+            $stripeCoupon = $this->stripe->coupons->create([
+                'amount_off' => $discountAmount,
+                'currency' => strtolower((string) $order->currency),
+                'duration' => 'once',
+                'max_redemptions' => 1,
+                'name' => mb_substr('Descuento pedido ' . $order->order_number, 0, 40),
+                'metadata' => [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'tenant_id' => $this->tenantId,
+                    'shop_coupon_id' => $order->coupon_id,
+                ],
+            ]);
+            $sessionData['discounts'] = [['coupon' => $stripeCoupon->id]];
+        }
+
         // Add tax if configured
         $taxRate = shop_setting('default_tax_rate', 0);
         if ($taxRate > 0) {

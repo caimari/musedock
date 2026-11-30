@@ -229,10 +229,93 @@ function render_instagram_gallery_html(
     }
 
     $html .= '</div>'; // .instagram-gallery-posts
+    if ($layout === 'carousel') {
+        $chevron = static fn (string $d) => '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="' . $d . '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        $html .= '<button type="button" class="ig-nav ig-nav-prev" aria-label="Anterior">' . $chevron('M10 3 5 8l5 5') . '</button>';
+        $html .= '<button type="button" class="ig-nav ig-nav-next" aria-label="Siguiente">' . $chevron('M6 3l5 5-5 5') . '</button>';
+    }
     $html .= '</div>'; // .instagram-gallery
 
     // Return CSS + HTML
-    return "<style>{$css}</style>\n{$html}";
+    return "<style>{$css}</style>\n{$html}" . ($layout === 'carousel' ? instagram_carousel_script() : '');
+}
+
+/**
+ * 2026-11-30: comportamiento del carrusel (una vez por página): flechas que se atenúan en los
+ * extremos, avance continuo con el ratón encima de una flecha, clic = una tarjeta, arrastrar con
+ * el ratón y deslizar con el dedo. Un arrastre no abre el enlace de la tarjeta.
+ */
+function instagram_carousel_script(): string
+{
+    static $done = false;
+    if ($done) {
+        return '';
+    }
+    $done = true;
+
+    return <<<'HTML'
+<script>
+(function () {
+  if (window.__igCarousel) return; window.__igCarousel = true;
+  function init(g) {
+    if (g.dataset.igReady) return;
+    var p = g.querySelector('.instagram-gallery-posts'), prev = g.querySelector('.ig-nav-prev'), next = g.querySelector('.ig-nav-next');
+    if (!p || !prev || !next) return;
+    g.dataset.igReady = '1';
+    var raf = 0, dir = 0, drag = null, moved = false;
+    function max() { return p.scrollWidth - p.clientWidth; }
+    function step() {
+      var it = p.querySelector('.instagram-post');
+      return it ? it.getBoundingClientRect().width + (parseFloat(getComputedStyle(p).columnGap) || 0) : p.clientWidth * 0.8;
+    }
+    function update() {
+      var m = max();
+      g.classList.toggle('ig-has-nav', m > 2);
+      prev.disabled = p.scrollLeft <= 2;
+      next.disabled = p.scrollLeft >= m - 2;
+    }
+    function free(on) { p.classList.toggle('ig-free', on); }
+    function loop() {
+      if (!dir) return;
+      p.scrollLeft += dir * 3.5;
+      update();
+      if ((dir < 0 && p.scrollLeft <= 0) || (dir > 0 && p.scrollLeft >= max())) { stop(); return; }
+      raf = requestAnimationFrame(loop);
+    }
+    function start(d) { if (matchMedia('(hover: none)').matches) return; dir = d; free(true); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
+    function stop() { dir = 0; cancelAnimationFrame(raf); free(false); }
+    [[prev, -1], [next, 1]].forEach(function (b) {
+      b[0].addEventListener('mouseenter', function () { start(b[1]); });
+      b[0].addEventListener('mouseleave', stop);
+      b[0].addEventListener('click', function () { stop(); p.scrollBy({ left: b[1] * step(), behavior: 'smooth' }); });
+    });
+    p.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { x: e.clientX, left: p.scrollLeft }; moved = false;
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      if (!moved && Math.abs(dx) > 5) { moved = true; free(true); p.classList.add('ig-dragging'); }
+      if (moved) { p.scrollLeft = drag.left - dx; update(); }
+    });
+    window.addEventListener('pointerup', function () {
+      if (!drag) return;
+      drag = null; p.classList.remove('ig-dragging'); free(false);
+    });
+    p.addEventListener('click', function (e) { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+    p.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    p.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    window.addEventListener('load', update);
+    update();
+  }
+  function all() { document.querySelectorAll('.instagram-gallery-carousel').forEach(init); }
+  if (document.readyState !== 'loading') all(); else document.addEventListener('DOMContentLoaded', all);
+  window.addEventListener('load', all);
+})();
+</script>
+HTML;
 }
 
 /**
@@ -481,19 +564,71 @@ function generate_instagram_gallery_css(
 ";
     } elseif ($layout === 'carousel') {
         $css .= "
+/* !important: el tema quita el desplazamiento a todo lo del pie y la cabecera (footer * { overflow: visible !important }) y el carrusel se salía de su columna */
+#{$galleryId} {
+    position: relative;
+    overflow: hidden !important;
+    max-width: 100%;
+}
+
 #{$galleryId} .instagram-gallery-posts {
     display: flex;
-    overflow-x: auto;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
     scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
     gap: var(--instagram-gap);
-    padding-bottom: 10px;
+    padding-bottom: 0;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
 }
+
+#{$galleryId} .instagram-gallery-posts::-webkit-scrollbar { display: none; }
+#{$galleryId} .instagram-gallery-posts.ig-free { scroll-snap-type: none; scroll-behavior: auto; }
+#{$galleryId} .instagram-gallery-posts.ig-dragging { cursor: grabbing; }
+#{$galleryId} .instagram-gallery-posts img { -webkit-user-drag: none; pointer-events: none; }
 
 #{$galleryId} .instagram-post {
     flex: 0 0 calc((100% - (var(--instagram-columns) - 1) * var(--instagram-gap)) / var(--instagram-columns));
+    min-width: 0;
     scroll-snap-align: start;
+}
+
+#{$galleryId} .ig-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 3;
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .94);
+    color: #111;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .18);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-50%) scale(.9);
+    transition: opacity .2s ease, transform .2s ease, background-color .2s ease, color .2s ease;
+}
+
+#{$galleryId}.ig-has-nav .ig-nav { display: flex; }
+#{$galleryId}:hover .ig-nav, #{$galleryId} .ig-nav:focus-visible { opacity: 1; transform: translateY(-50%) scale(1); }
+#{$galleryId} .ig-nav:hover { background: #111; color: #fff; }
+#{$galleryId} .ig-nav:disabled { opacity: 0 !important; pointer-events: none; }
+#{$galleryId} .ig-nav-prev { left: 8px; }
+#{$galleryId} .ig-nav-next { right: 8px; }
+
+@media (hover: none) {
+    #{$galleryId} .ig-nav { opacity: 1; transform: translateY(-50%) scale(1); }
 }
 
 @media (max-width: 768px) {

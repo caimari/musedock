@@ -20,13 +20,15 @@ final class Members
         // Deliberate allowlist. Sensitive and legacy metadata never leave the private area.
         return ['name'=>(string)$m['display_name'],'member_type'=>(string)$m['member_type']];
     }
-    public static function login(string $identifier,string $password): ?array {
+    public static function login(string $identifier,string $password,bool $remember=false): ?array {
         if(session_status()!==PHP_SESSION_ACTIVE)\Screenart\Musedock\Security\SessionSecurity::startSession();
         $m=Forms::query('SELECT * FROM md_members WHERE tenant_id=? AND (email=? OR username=?)',[Forms::tenant(),strtolower($identifier),$identifier])->fetch(PDO::FETCH_ASSOC);
         if(!$m){password_verify($password,'$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.');return null;}
         if(!Passwords::verify($password,$m['password_hash'])||$m['status']!=='approved')return null;
         if(password_needs_rehash($m['password_hash'],PASSWORD_DEFAULT)||str_starts_with($m['password_hash'],'$P$')||str_starts_with($m['password_hash'],'$wp$'))Forms::query('UPDATE md_members SET password_hash=? WHERE id=? AND tenant_id=?',[password_hash($password,PASSWORD_DEFAULT),$m['id'],Forms::tenant()]);
-        session_regenerate_id(true);$_SESSION['md_members'][Forms::tenant()]=['id'=>(int)$m['id'],'version'=>(int)$m['session_version'],'expires'=>time()+7200];return $m;
+        session_regenerate_id(true);$_SESSION['md_members'][Forms::tenant()]=['id'=>(int)$m['id'],'version'=>(int)$m['session_version'],'expires'=>time()+($remember?86400:7200)];
+        if($remember&&!headers_sent()){$_SESSION['persistent']=true;setcookie(session_name(),session_id(),['expires'=>time()+86400,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);}
+        return $m;
     }
     /** Existing tenants retain registration unless explicitly closed by their administrator. */
     public static function registrationEnabled(): bool {

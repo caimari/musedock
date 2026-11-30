@@ -33,7 +33,7 @@ final class Editor
             $p['seo_description']=['type'=>'string','maxLength'=>155,'description'=>'Meta descripción: 155 caracteres como máximo, con la idea principal al principio.'];
             $p['seo_keywords']=['type'=>'string','maxLength'=>255,'description'=>'Palabras clave separadas por comas (de 4 a 8).'];
             $p['base_locale']=['type'=>'string','description'=>'Idioma ORIGINAL del artículo (código de 2 letras habilitado en el CMS). Un contenido = un artículo: los demás idiomas se añaden con save_translation sobre este mismo post_id, nunca con otro create_post.'];
-            $p['status']['enum']=['draft','published']; $p['visibility']['enum']=['public','private','password'];
+            $p['status']['enum']=['draft','pending','published']; $p['visibility']['enum']=['public','private','password'];
             $p['post_type']['enum']=['post','brief','docs'];
             $p['template']['enum']=['template-sidebar-right','page','template-sidebar-left'];
             $p['robots_directive']['enum']=['index,follow','noindex,follow','index,nofollow','noindex,nofollow'];
@@ -42,6 +42,7 @@ final class Editor
         if (in_array($tool,['publish_post','schedule_post'],true)) $p['published_at']=$s;
         if (str_contains($tool,'category') || str_contains($tool,'tag')) {
             foreach (['name','slug','description','color'] as $f) $p[$f]=$s;
+            $p['translations']=['type'=>'object','description'=>'Names/descriptions keyed by active secondary locale; one term, unchanged slug. Empty name removes that translation. Proper names normally stay unchanged.','additionalProperties'=>['type'=>'object','properties'=>['name'=>['type'=>'string','maxLength'=>str_contains($tool,'category')?255:100],'description'=>['type'=>'string','maxLength'=>20000]],'required'=>['name'],'additionalProperties'=>false]];
             if (str_starts_with($tool,'update_')) $p['taxonomy_id']=$id;
             if (str_contains($tool,'category')) { $p['parent_id']=['type'=>'integer','minimum'=>0]; foreach (['seo_title','seo_description','seo_keywords','image'] as $f) $p[$f]=$s; $p['order']=['type'=>'integer','minimum'=>0,'maximum'=>100000]; }
         }
@@ -145,7 +146,7 @@ final class Editor
         if (isset($args['title']) && trim($f['title'])==='') throw new RuntimeException('El título no puede estar vacío.');
         if (isset($args['content'])) $f['content']=SafeHtml::clean($args['content']);
         foreach (['featured_image','seo_image','twitter_image','hero_image','canonical_url'] as $key) if (isset($args[$key])) $f[$key]=$this->url($args[$key]);
-        foreach (['status'=>['draft','published'],'visibility'=>['public','private','password'],'post_type'=>['post','brief','docs'],'template'=>['template-sidebar-right','page','template-sidebar-left'],'robots_directive'=>['index,follow','noindex,follow','index,nofollow','noindex,nofollow']] as $key=>$values) if (isset($args[$key])) { if (!in_array($args[$key],$values,true)) throw new RuntimeException('Opción no válida.'); $f[$key]=$args[$key]; }
+        foreach (['status'=>['draft','pending','published'],'visibility'=>['public','private','password'],'post_type'=>['post','brief','docs'],'template'=>['template-sidebar-right','page','template-sidebar-left'],'robots_directive'=>['index,follow','noindex,follow','index,nofollow','noindex,nofollow']] as $key=>$values) if (isset($args[$key])) { if (!in_array($args[$key],$values,true)) throw new RuntimeException('Opción no válida.'); $f[$key]=$args[$key]; }
         foreach (['hide_featured_image','featured','allow_comments','show_hero','hide_title'] as $key) if (isset($args[$key])) $f[$key]=$args[$key]?1:0;
         if (isset($args['base_locale'])) $f['base_locale']=$this->locale($args['base_locale']);
         if (isset($args['slug'])) { if (!preg_match('/^[a-z0-9][a-z0-9-]{0,199}$/D',$args['slug'])) throw new RuntimeException('Slug no válido.'); $f['slug']=$args['slug']; }
@@ -193,6 +194,8 @@ final class Editor
                 $termPlan=$termService->prepare($site,[$termKind==='tags'?'tag_names':'category_names'=>[$fields['name']],'create_missing_terms'=>true]);
                 $fields['name']=$termPlan[$termKind==='tags'?'tag_ids':'category_ids'][0]['name'];
             }
+            $taxonomyTranslations=array_key_exists('translations',$args)?\Screenart\Musedock\Services\TaxonomyTranslations::normalize($termKind,$site?:null,$args['translations']):null;
+            if($source && $taxonomyTranslations!==null) $source['translations']=\Screenart\Musedock\Services\TaxonomyTranslations::readMany($termKind,[(int)$source['id']],$site?:null)[(int)$source['id']]??[];
             $existingTerm=!$source?$termService->find($site,$termKind,$fields['name']):null;
             if ($source && isset($fields['name'])) { $collision=$termService->find($site,$termKind,$fields['name']); if ($collision && (int)$collision['id']!==(int)$source['id']) throw new RuntimeException('Ya existe un término equivalente en este sitio.'); }
             if (!$source) $fields['slug']=$fields['slug']??substr($this->slug($fields['name']),0,$table==='blog_tags'?150:180);
@@ -205,7 +208,7 @@ final class Editor
                 $fields['parent_id']=$fields['parent_id']?:null;
             }
             if (!$existingTerm && isset($fields['slug']) && $this->q("SELECT id FROM {$table} WHERE COALESCE(tenant_id,0)=? AND slug=? AND id<>?",[$site,$fields['slug'],$source['id']??0])) throw new RuntimeException('Slug de taxonomía duplicado.');
-            if (!$fields) throw new RuntimeException('No hay cambios.');
+            if (!$fields && $taxonomyTranslations === null) throw new RuntimeException('No hay cambios.');
         } elseif ($tool==='moderate_comment') {
             $source=$this->object('blog_comments',$args['comment_id'],$site); $this->post((int)$source['post_id'],$site);
             unset($source['author_email'],$source['ip_address'],$source['user_agent']); $fields=['status'=>$args['status']];
@@ -222,7 +225,9 @@ final class Editor
             if (array_key_exists('slug',$args)) {
                 if (!trim($args['slug'])) throw new RuntimeException('El slug traducido no puede estar vacío.');
                 $fields['translation_slug']=$this->slug($args['slug']);
-                $prefix=$post['post_type']==='docs'?'docs':($this->q("SELECT prefix FROM slugs WHERE module='blog' AND reference_id=? AND COALESCE(tenant_id,0)=? AND locale IS NULL",[$post['id'],$site])[0]['prefix']??'blog');
+                // La traducción hereda el prefijo del artículo base, también cuando es NULL (sitios sin /blog/).
+                $__baseSlug=$this->q("SELECT prefix FROM slugs WHERE module='blog' AND reference_id=? AND COALESCE(tenant_id,0)=? AND locale IS NULL",[$post['id'],$site])[0]??null;
+                $prefix=$post['post_type']==='docs'?'docs':($__baseSlug!==null?$__baseSlug['prefix']:'blog');
                 foreach ($this->q("SELECT module,reference_id,locale FROM slugs WHERE COALESCE(tenant_id,0)=? AND COALESCE(prefix,'')=? AND slug=?",[$site,$prefix??'',$fields['translation_slug']]) as $collision) {
                     if ($collision['module']!=='blog' || (int)$collision['reference_id']!==(int)$post['id'] || $collision['locale']!==$locale) throw new RuntimeException('El slug traducido ya está en uso en este sitio.');
                 }
@@ -234,7 +239,7 @@ final class Editor
             if (trim($fields['title'])==='' || trim($fields['content'])==='') throw new RuntimeException('La traducción necesita título y contenido.');
         } elseif (in_array($tool,['upload_image','generate_image'],true)) $fields=(new Media($this->content))->plan($tool,$site,$args);
         else throw new RuntimeException('Operación no autorizada.');
-        return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$tax,'source'=>$source,'result_status'=>$tool==='schedule_post'?'scheduled':($fields['status']??'saved')];
+        return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$tax,'source'=>$source,'translations'=>$taxonomyTranslations??null,'result_status'=>$tool==='schedule_post'?'scheduled':($fields['status']??'saved')];
     }
     private function quote(string $name): string { return $this->content->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?'`'.$name.'`':'"'.$name.'"'; }
     private function insert(string $table,array $row): int
@@ -259,12 +264,13 @@ final class Editor
             $current=$this->plan($tool,$auth['resource'],$auth['client'],$args);
             if (!hash_equals(Policy::fingerprint($plan),Policy::fingerprint($current))) throw new RuntimeException('El contenido ha cambiado; prepara otra solicitud.');
             $f=$plan['fields']; $source=$plan['source']; $id=0;
+            if (in_array($tool,['create_post','update_post','publish_post','schedule_post','set_featured_image'],true) && ($f['status']??$source['status']??'draft')==='published') $f['review_note']=null;
             if (in_array($tool,['create_post','update_post','set_featured_image','publish_post','schedule_post'],true)) {
                 if (isset($f['password_change'])) { unset($f['password_change']);$f['password']=$args['password_hash']??password_hash($args['password'],PASSWORD_DEFAULT); }
                 if (($f['visibility']??$source['visibility']??'public')!=='password') $f['password']=null;
                 $f['updated_at']=$now;
                 if (($f['status']??$source['status']??'draft')==='published' && ((array_key_exists('published_at',$f) && $f['published_at']===null) || (empty($f['published_at']) && empty($source['published_at'])))) $f['published_at']=$now;
-                if ($source) { $id=(int)$source['id']; $this->update('blog_posts',$id,$f); }
+                if ($source) { $id=(int)$source['id']; $this->update('blog_posts',$id,$f); \Screenart\Musedock\Services\BlogPreview::statusChanged($id,$f['status']??null); }
                 else {
                     $slug=$f['slug']??$this->slug($f['title']); $base=$slug; $n=1;
                     while ($this->q('SELECT id FROM blog_posts WHERE COALESCE(tenant_id,0)=? AND slug=?',[$site,$slug])) $slug=$base.'-'.++$n;
@@ -299,6 +305,7 @@ final class Editor
                     $existing=$termsService->find($site,$table==='blog_tags'?'tags':'categories',$f['name']);
                     $id=$existing?(int)$existing['id']:$this->insert($table,$f+['tenant_id'=>$site?:null,'created_at'=>$now]);
                 }
+                if(($plan['translations']??null)!==null) \Screenart\Musedock\Services\TaxonomyTranslations::save($table==='blog_tags'?'tags':'categories',$id,$site?:null,$plan['translations']);
             } elseif ($tool==='moderate_comment') {
                 $id=(int)$source['id'];
                 if ($f['status']==='delete') $db->prepare('DELETE FROM blog_comments WHERE id=?')->execute([$id]);
@@ -319,11 +326,13 @@ final class Editor
             }
             if ($onSaved) $onSaved($id);
             $db->commit();
+            if($site>0&&in_array($tool,['create_post','update_post'],true)) \Screenart\Musedock\Services\Panel\PostReview::afterSaved((int)$site,$id,$source['status']??null,$f['status']??$source['status']??'draft');
             $cache=\Screenart\Musedock\Cache\HtmlCache::class;
             {
                 $cache::invalidateByTag('blog',$site?:null);$cache::invalidateByTag('blog-list',$site?:null);$cache::invalidate('/',$site?:null);
                 if (in_array($tool,['create_post','update_post','set_featured_image','publish_post','schedule_post'],true)) { if ($source) $cache::onPostSaved($source,$site?:null,false); $cache::onPostSaved($this->post($id,$site),$site?:null,false); }
             }
+            if (in_array($tool,['create_category','update_category','create_tag','update_tag'],true)) $cache::onTaxonomySaved($site?:null);
             if ($tool==='save_translation') {
                 $cache::onPostSaved($this->post($id,$site),$site?:null,false);
                 try { foreach (\Screenart\Musedock\Services\LanguageUrl::postPaths((object)$this->post($id,$site)) as $path) $cache::invalidate($path,$site?:null); } catch (\Throwable $ignored) {}
@@ -334,7 +343,14 @@ final class Editor
                 $route=$this->q("SELECT slug,prefix FROM slugs WHERE module='blog' AND reference_id=? AND COALESCE(tenant_id,0)=? AND locale=? ORDER BY id LIMIT 1",[$id,$site,$args['locale']])[0]??null;
                 $translationResult=['locale'=>$args['locale'],'slug'=>$route['slug']??$source['post']['slug']];
                 if ($route) {
+                    // Idioma principal DEL MEDIO (no del dominio desde el que se llama al MCP): force_lang > default_lang > language.
                     $default=function_exists('site_default_language')?site_default_language():'es';
+                    if ($site) {
+                        $__k=$this->quote('key');
+                        $__langRows=$this->q("SELECT {$__k} AS k,value FROM tenant_settings WHERE tenant_id=? AND {$__k} IN ('force_lang','default_lang','language')",[$site]);
+                        $__lang=array_column($__langRows,'value','k');
+                        $default=(string)(($__lang['force_lang']??'')?:(($__lang['default_lang']??'')?:(($__lang['language']??'')?:'es')));
+                    }
                     $path=($args['locale']===$default?'':'/'.$args['locale']).'/'.(!empty($route['prefix'])?trim($route['prefix'],'/').'/':'').$route['slug'];
                     $host=$site?($this->q('SELECT domain FROM tenants WHERE id=?',[$site])[0]['domain']??null):parse_url($auth['resource']['url'],PHP_URL_HOST);
                     if ($host) $translationResult['public_url']='https://'.$host.$path;

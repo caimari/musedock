@@ -276,16 +276,7 @@ CREATE TABLE IF NOT EXISTS {$moduleLower}_items (
 ];
 
 foreach (\$perms as \$perm) {
-    \$existing = Database::query("SELECT COUNT(*) FROM permissions WHERE name = :name", [
-        'name' => \$perm['name']
-    ])->fetchColumn();
-    
-    if (!\$existing) {
-        Database::table('permissions')->insert([
-            'name' => \$perm['name'],
-            'description' => \$perm['description']
-        ]);
-    }
+    \Screenart\Musedock\Services\Panel\PermissionCatalog::ensure(Database::connect(), \$perm['name'], \$perm['name'], \$perm['description']);
 }
 
 echo "Módulo $moduleUpper instalado correctamente";

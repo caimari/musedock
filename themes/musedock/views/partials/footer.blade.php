@@ -240,32 +240,37 @@ $footerBottomBorderColor = themeOption('footer.footer_bottom_border_color', '#e5
                 $__privacyUrl = function_exists('legal_page_url')
                   ? legal_page_url(['privacy', 'privacidad', 'politica-de-privacidad', 'politica-privacidad'], 'privacy')
                   : '/p/privacy';
+                // Textos del boletín en el idioma de la página
+                $__nlEn = (function_exists('detectLanguage') ? detectLanguage() : 'es') === 'en';
               @endphp
               <h2 class="ziph-footrwidget_title">Newsletter</h2>
               <div class="ziph-ftrform_warp">
                 <form action="{{ url('/newsletter/subscribe') }}" method="POST" class="wpcf7-form">
                   {!! csrf_field() !!}
                   <input type="hidden" name="_page_url" value="{{ $_SERVER['REQUEST_URI'] ?? '/' }}">
+                  {{-- Antispam sin captcha (hora de carga firmada + campo trampa) --}}
+                  <input type="hidden" name="_ft" value="{{ form_time_token() }}">
+                  <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>
                   <div class="ziph-input_single ziph-m-0">
-                    <input size="40" class="wpcf7-form-control wpcf7-text" placeholder="Tu nombre (opcional)" value="" type="text" name="name">
+                    <input size="40" class="wpcf7-form-control wpcf7-text" placeholder="{{ $__nlEn ? 'Your name (optional)' : 'Tu nombre (opcional)' }}" value="" type="text" name="name">
                   </div>
                   <div class="ziph-input_single ziph-m-0">
-                    <input size="40" class="wpcf7-form-control wpcf7-email wpcf7-validates-as-required wpcf7-text wpcf7-validates-as-email" aria-required="true" aria-invalid="false" placeholder="Tu email" value="" type="email" name="email" required>
+                    <input size="40" class="wpcf7-form-control wpcf7-email wpcf7-validates-as-required wpcf7-text wpcf7-validates-as-email" aria-required="true" aria-invalid="false" placeholder="{{ $__nlEn ? 'Your email' : 'Tu email' }}" value="" type="email" name="email" required>
                   </div>
                   <div class="ziph-input_single ziph-m-0" style="margin-top:10px;">
                     <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.4;color:#ddd;">
                       <input type="checkbox" name="newsletter_consent" value="1" required>
-                      <span>Acepto recibir comunicaciones y la <a class="ziph-privacy-link" href="{{ $__privacyUrl }}" target="_blank" rel="noopener noreferrer">Política de Privacidad</a>.</span>
+                      <span>{{ $__nlEn ? 'I agree to receive communications and accept the' : 'Acepto recibir comunicaciones y la' }} <a class="ziph-privacy-link" href="{{ $__privacyUrl }}" target="_blank" rel="noopener noreferrer">{{ $__nlEn ? 'Privacy Policy' : 'Política de Privacidad' }}</a>.</span>
                     </label>
                   </div>
                   <small style="display:block;color:#c9d3ef;line-height:1.4;margin:8px 0 12px;">
-                    Solo quedarás suscrito cuando confirmes el email (doble opt-in).
+                    {{ $__nlEn ? 'You will only be subscribed once you confirm your email (double opt-in).' : 'Solo quedarás suscrito cuando confirmes el email (doble opt-in).' }}
                   </small>
-                  <p><input class="wpcf7-form-control wpcf7-submit has-spinner ziph-submit-btn" type="submit" value="Suscribirme"><span class="wpcf7-spinner"></span></p>
+                  <p><input class="wpcf7-form-control wpcf7-submit has-spinner ziph-submit-btn" type="submit" value="{{ $__nlEn ? 'Subscribe' : 'Suscribirme' }}"><span class="wpcf7-spinner"></span></p>
                 </form>
               </div>
               <p style="margin-top:12px;">
-                <a href="{{ url('/contact') }}" style="display:inline-block;color:#fff;text-decoration:underline;">Ir al formulario de contacto</a>
+                <a href="{{ url('/contact') }}" style="display:inline-block;color:#fff;text-decoration:underline;">{{ $__nlEn ? 'Go to the contact form' : 'Ir al formulario de contacto' }}</a>
               </p>
             </div>
             <div class="clear"></div>

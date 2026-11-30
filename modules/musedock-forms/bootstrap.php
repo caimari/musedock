@@ -8,4 +8,4 @@ if(function_exists('add_filter'))add_filter('the_content',static function($html)
     },$html);
 },15);
 require_once __DIR__.'/../module-menu-helper.php';
-register_module_admin_menu(['module_slug'=>'musedock-forms','menu_slug'=>'musedock-forms','title'=>'MuseDock Forms','superadmin_url'=>'/musedock/modules','tenant_url'=>'/md-forms/manage','icon'=>'bi-ui-checks','icon_type'=>'bi','order'=>62,'permission'=>'custom_forms.manage']);
+register_module_admin_menu(['module_slug'=>'musedock-forms','menu_slug'=>'musedock-forms','title'=>'MuseDock Forms','superadmin_url'=>'/musedock/modules','tenant_url'=>'/md-forms/manage','icon'=>'bi-ui-checks','icon_type'=>'bi','order'=>62,'show_in_superadmin'=>false,'permission'=>'custom_forms.manage']);

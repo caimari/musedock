@@ -41,10 +41,9 @@ class CartController
             $refParts = parse_url((string) $redirect);
             $sameHost = !empty($refParts['host']) && strcasecmp($refParts['host'], (string) ($_SERVER['HTTP_HOST'] ?? '')) === 0;
             $redirect = $sameHost ? (($refParts['path'] ?? '/shop/cart') . (isset($refParts['query']) ? '?' . $refParts['query'] : '')) : '/shop/cart';
-            if (!preg_match('#^/(?![/\\\\])#', $redirect)) {
-                $redirect = '/shop/cart';
-            }
         }
+        // Auditoría 2026-11-30: helper común (rechaza "/%09/evil.com", "//", "\" y controles)
+        $redirect = safe_internal_path(is_string($redirect) ? $redirect : '', '/shop/cart');
         header("Location: {$redirect}");
         exit;
     }

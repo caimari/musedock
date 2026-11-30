@@ -139,6 +139,10 @@
             <label class="form-label">Confirma tu contraseña</label>
             <input type="password" name="password" class="form-control" required placeholder="Tu contraseña actual">
           </div>
+          <div class="mb-3">
+            <label class="form-label">Código de autenticación o recuperación</label>
+            <input type="text" name="code" class="form-control" required autocomplete="one-time-code" maxlength="9">
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -165,6 +169,14 @@
             <strong>Atención:</strong> Los códigos de recuperación actuales dejarán de funcionar.
           </div>
           <p>Se generarán 10 nuevos códigos de recuperación. Asegúrate de guardarlos en un lugar seguro.</p>
+          <div class="mb-3">
+            <label class="form-label">Confirma tu contraseña</label>
+            <input type="password" name="password" class="form-control" required autocomplete="current-password">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Código de autenticación o recuperación</label>
+            <input type="text" name="code" class="form-control" required autocomplete="one-time-code" maxlength="9">
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>

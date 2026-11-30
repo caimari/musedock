@@ -77,6 +77,11 @@ Route::get('/musedock/custom-forms/submissions/{id}', 'CustomForms\Controllers\S
     ->name('custom-forms.submissions.view')
     ->middleware('superadmin');
 
+// Descarga de adjuntos (almacenamiento privado; auditoría 2026-11-30)
+Route::get('/musedock/custom-forms/submissions/{id}/file/{field}', 'CustomForms\Controllers\Superadmin\SubmissionController@file')
+    ->name('custom-forms.submissions.file')
+    ->middleware('superadmin');
+
 Route::put('/musedock/custom-forms/submissions/{id}', 'CustomForms\Controllers\Superadmin\SubmissionController@update')
     ->name('custom-forms.submissions.update')
     ->middleware('superadmin');
@@ -143,11 +148,21 @@ Route::get('/admin/custom-forms/fields/{fieldId}', 'CustomForms\Controllers\Tena
     ->name('tenant.custom-forms.fields.get');
 
 // Submissions
+// «Envíos» del menú y destino de las redirecciones del controlador (la ruta no existía: 404)
+Route::get('/admin/custom-forms/submissions', 'CustomForms\Controllers\Tenant\SubmissionController@index')
+    ->name('tenant.custom-forms.submissions.index');
+
 Route::get('/admin/custom-forms/{formId}/submissions', 'CustomForms\Controllers\Tenant\SubmissionController@list')
     ->name('tenant.custom-forms.submissions');
 
 Route::get('/admin/custom-forms/submissions/{id}', 'CustomForms\Controllers\Tenant\SubmissionController@view')
     ->name('tenant.custom-forms.submissions.view');
+
+// Descarga de adjuntos (almacenamiento privado; auditoría 2026-11-30). Además de la sesión
+// del área del panel, el controlador exige permiso de ver envíos y que el envío sea de este sitio.
+Route::get('/admin/custom-forms/submissions/{id}/file/{field}', 'CustomForms\Controllers\Tenant\SubmissionController@file')
+    ->name('tenant.custom-forms.submissions.file')
+    ->middleware('auth');
 
 Route::delete('/admin/custom-forms/submissions/{id}', 'CustomForms\Controllers\Tenant\SubmissionController@delete')
     ->name('tenant.custom-forms.submissions.delete');

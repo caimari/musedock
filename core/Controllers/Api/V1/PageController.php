@@ -96,78 +96,7 @@ class PageController
     // =========================================================================
     public function store()
     {
-        ApiKeyAuth::requirePermission('pages.create');
-
-        $input = ApiKeyAuth::getJsonInput();
-        $tenantId = ApiKeyAuth::resolveTenantId();
-        if (!$tenantId) {
-            ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'tenant_id is required.');
-        }
-
-        if (empty($input['title'])) {
-            ApiKeyAuth::respond(422, 'VALIDATION_ERROR', 'title is required.');
-        }
-
-        $pdo = Database::connect();
-        $slug = $this->slugify(ContentPolicy::plain($input['title']));
-        $slug = $this->ensureUniqueSlug($slug, $tenantId, $pdo);
-
-        $status = $input['status'] ?? 'draft';
-        if (!in_array($status, ['draft', 'published'])) $status = 'draft';
-
-        [$status, $publishNotice] = ContentPolicy::resolveStatus('pages', $status);
-
-        $publishedAt = $input['published_at'] ?? null;
-        if ($status === 'published' && !$publishedAt) {
-            $publishedAt = date('Y-m-d H:i:s');
-        }
-        if ($status === 'draft') {
-            $publishedAt = null;
-        }
-
-        // Convertir una página en portada cambia el sitio en vivo
-        $isHomepage = !empty($input['is_homepage']) && ContentPolicy::canPublish('pages') ? 1 : 0;
-
-        $pageData = [
-            'tenant_id'       => $tenantId,
-            'user_id'         => 0,
-            'user_type'       => 'admin',
-            'title'           => ContentPolicy::plain($input['title']),
-            'slug'            => $slug,
-            'content'         => ContentPolicy::html($input['content'] ?? ''),
-            'status'          => $status,
-            'visibility'      => in_array($input['visibility'] ?? 'public', ['public', 'private'], true) ? ($input['visibility'] ?? 'public') : 'public',
-            'published_at'    => $publishedAt,
-            'base_locale'     => $input['base_locale'] ?? 'es',
-            'is_homepage'     => $isHomepage,
-            'hide_title'      => !empty($input['hide_title']) ? 1 : 0,
-            'seo_title'       => ContentPolicy::plain($input['seo_title'] ?? null),
-            'seo_description' => ContentPolicy::plain($input['seo_description'] ?? null),
-        ];
-
-        $page = Page::create($pageData);
-
-        // Register slug
-        try {
-            $prefix = $this->getPagePrefix($tenantId, $pdo);
-            $pdo->prepare("INSERT INTO slugs (module, reference_id, slug, tenant_id, prefix) VALUES (?, ?, ?, ?, ?)")
-                ->execute(['pages', $page->id, $slug, $tenantId, $prefix ?: null]);
-        } catch (\Exception $e) {
-            error_log("API: Error creating page slug: " . $e->getMessage());
-        }
-
-        $pageArray = [
-            'id'         => (int) $page->id,
-            'tenant_id'  => $tenantId,
-            'title'      => $page->title,
-            'slug'       => $slug,
-            'status'     => $status,
-            'created_at' => $page->created_at,
-        ];
-        $pageArray['url'] = $this->buildPageUrl($pageArray);
-
-        http_response_code(201);
-        echo json_encode(array_filter(['success' => true, 'page' => $pageArray, 'notice' => $publishNotice], fn($v) => $v !== null), JSON_UNESCAPED_UNICODE);
+        return $this->editorialMutation('create',null);
     }
 
     // =========================================================================
@@ -175,72 +104,7 @@ class PageController
     // =========================================================================
     public function update(int $id)
     {
-        ApiKeyAuth::requirePermission('pages.update');
-
-        $input = ApiKeyAuth::getJsonInput();
-        $pdo = Database::connect();
-
-        $stmt = $pdo->prepare("SELECT * FROM pages WHERE id = ? LIMIT 1");
-        $stmt->execute([$id]);
-        $pageRow = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-        if (!$pageRow) {
-            ApiKeyAuth::respond(404, 'NOT_FOUND', 'Page not found.');
-        }
-        $this->enforceTenantAccess($pageRow);
-
-        $page = new Page($pageRow);
-        $updateData = [];
-        $allowedFields = ['title', 'content', 'status', 'visibility', 'seo_title', 'seo_description', 'published_at', 'hide_title', 'is_homepage'];
-
-        foreach ($allowedFields as $field) {
-            if (array_key_exists($field, $input)) {
-                $updateData[$field] = $input[$field];
-            }
-        }
-
-        ContentPolicy::assertCanModifyLive('pages', $pageRow['status'] ?? null);
-
-        $publishNotice = null;
-        if (isset($updateData['status'])) {
-            if (!in_array($updateData['status'], ['draft', 'published'])) {
-                $updateData['status'] = 'draft';
-            }
-            [$updateData['status'], $publishNotice] = ContentPolicy::resolveStatus('pages', $updateData['status']);
-            if ($updateData['status'] === 'published' && empty($pageRow['published_at']) && !array_key_exists('published_at', $updateData)) {
-                $updateData['published_at'] = date('Y-m-d H:i:s');
-            }
-        }
-        foreach (['title', 'seo_title', 'seo_description'] as $plainField) {
-            if (array_key_exists($plainField, $updateData)) {
-                $updateData[$plainField] = ContentPolicy::plain($updateData[$plainField]);
-            }
-        }
-        if (array_key_exists('content', $updateData)) {
-            $updateData['content'] = ContentPolicy::html($updateData['content']);
-        }
-        if (isset($updateData['visibility']) && !in_array($updateData['visibility'], ['public', 'private'], true)) {
-            unset($updateData['visibility']);
-        }
-        if (isset($updateData['hide_title'])) {
-            $updateData['hide_title'] = $updateData['hide_title'] ? 1 : 0;
-        }
-        if (isset($updateData['is_homepage'])) {
-            if ($updateData['is_homepage'] && !ContentPolicy::canPublish('pages')) {
-                ApiKeyAuth::respond(403, 'PUBLISH_PERMISSION_REQUIRED', "Setting the homepage requires the 'pages.publish' permission.");
-            }
-            $updateData['is_homepage'] = $updateData['is_homepage'] ? 1 : 0;
-        }
-
-        if (!empty($updateData)) {
-            $page->update($updateData);
-        }
-
-        echo json_encode(array_filter([
-            'success' => true,
-            'page'    => ['id' => (int) $page->id, 'title' => $page->title, 'slug' => $page->slug, 'status' => $page->status],
-            'notice'  => $publishNotice,
-        ], fn($v) => $v !== null), JSON_UNESCAPED_UNICODE);
+        return $this->editorialMutation('update',$id);
     }
 
     // =========================================================================
@@ -248,26 +112,32 @@ class PageController
     // =========================================================================
     public function destroy(int $id)
     {
-        ApiKeyAuth::requirePermission('pages.delete');
-
-        $pdo = Database::connect();
-        $stmt = $pdo->prepare("SELECT id, tenant_id, title FROM pages WHERE id = ? AND status != 'trash' LIMIT 1");
-        $stmt->execute([$id]);
-        $page = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-        if (!$page) {
-            ApiKeyAuth::respond(404, 'NOT_FOUND', 'Page not found.');
-        }
-        $this->enforceTenantAccess($page);
-
-        $pdo->prepare("UPDATE pages SET status = 'trash' WHERE id = ?")->execute([$id]);
-
-        echo json_encode(['success' => true, 'message' => 'Page deleted.'], JSON_UNESCAPED_UNICODE);
+        return $this->editorialMutation('archive',$id);
     }
 
     // =========================================================================
     // Helpers
     // =========================================================================
+
+    private function editorialMutation(string $action,?int $id): void
+    {
+        ApiKeyAuth::requirePermission('pages.'.match($action){'create'=>'create','archive'=>'delete',default=>'update'});
+        $site=ApiKeyAuth::resolveTenantId();if(!$site)ApiKeyAuth::respond(422,'VALIDATION_ERROR','tenant_id is required.');
+        $input=ApiKeyAuth::getJsonInput();$service=new \Screenart\Musedock\Services\Editorial\EditorialService(Database::connect());
+        try{
+            if($id!==null){$current=$service->get('page',$site,$id);$input['id']=$id;$input['expected_revision']=$input['expected_revision']??$current['revision'];}
+            if($action==='create'&&!isset($input['slug']))$input['slug']=$this->slugify(ContentPolicy::plain($input['title']??''));
+            if(($input['status']??'')==='trash')ApiKeyAuth::requirePermission('pages.delete');
+            $notice=null;
+            if(isset($input['status']))[$input['status'],$notice]=ContentPolicy::resolveStatus('pages',$input['status']);
+            $requestKey='page-api:'.hash('sha256',ApiKeyAuth::key()->id.':'.$action.':'.($input['idempotency_key']??bin2hex(random_bytes(16))));
+            $result=$service->recover('page',$action,$site,$input,$requestKey);
+            if($result){if($result['status']==='published')ApiKeyAuth::requirePermission('pages.publish');}
+            else{$plan=$service->plan('page',$action,$site,$input);if($service->requiresPublish($plan))ApiKeyAuth::requirePermission('pages.publish');$result=$service->execute($plan,(int)(ApiKeyAuth::key()->user_id??0),$requestKey);}
+            $page=$service->get('page',$site,$result['id']);$page['url']=$this->buildPageUrl($page);
+            http_response_code($action==='create'?201:200);echo json_encode(['success'=>true,'page'=>$page,'notice'=>$notice],JSON_UNESCAPED_UNICODE);
+        }catch(\Screenart\Musedock\Services\Mcp\ApiAbort $e){throw $e;}catch(\PDOException $e){ApiKeyAuth::respond(500,'EDITORIAL_STORAGE','No se pudo guardar el contenido editorial.');}catch(\RuntimeException $e){ApiKeyAuth::respond(422,'VALIDATION_ERROR',$e->getMessage());}
+    }
 
     private function enforceTenantAccess(array $row): void
     {
@@ -320,19 +190,7 @@ class PageController
 
     private function buildPageUrl(array $page): string
     {
-        $tenantId = (int) ($page['tenant_id'] ?? 0);
-        $slug = $page['slug'] ?? '';
-        $pdo = Database::connect();
-
-        $stmt = $pdo->prepare("SELECT domain FROM tenants WHERE id = ? LIMIT 1");
-        $stmt->execute([$tenantId]);
-        $tenant = $stmt->fetch(\PDO::FETCH_ASSOC);
-        $domain = $tenant['domain'] ?? ($_SERVER['HTTP_HOST'] ?? 'localhost');
-
-        $prefix = $this->getPagePrefix($tenantId, $pdo);
-        if ($prefix) {
-            return "https://{$domain}/{$prefix}/{$slug}";
-        }
-        return "https://{$domain}/{$slug}";
+        $service=new \Screenart\Musedock\Services\Editorial\EditorialService(Database::connect());
+        $site=(int)($page['tenant_id']??0);return $service->baseUrl($site).$service->path('page',$site,$page);
     }
 }

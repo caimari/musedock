@@ -47,7 +47,7 @@
                     <div class="card-footer bg-transparent">
                         <small class="text-muted">
                             {{ __forms('submission.last_submission') }}:
-                            {{ $form->last_submission_at ? date('d/m/Y H:i', strtotime($form->last_submission_at)) : __forms('submission.none') }}
+                            {{ $form->last_submission_at ? user_datetime($form->last_submission_at, 'd/m/Y H:i') : __forms('submission.none') }}
                         </small>
                     </div>
                 </div>

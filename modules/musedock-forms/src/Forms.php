@@ -61,6 +61,11 @@ final class Forms
     public static function noCache(): void { header('Cache-Control: private, no-store, max-age=0');header('X-Robots-Tag: noindex, nofollow');header('X-Content-Type-Options: nosniff');header('Referrer-Policy: strict-origin-when-cross-origin'); }
     public static function page(string $title,string $body,int $status=200): string {
         self::noCache();http_response_code($status);
+        // Fuera de un iframe, las páginas de socios y organizadores se muestran con la plantilla del sitio (cabecera y pie).
+        $uri=(string)parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH);
+        if(($_SERVER['HTTP_SEC_FETCH_DEST']??'')!=='iframe'&&(str_starts_with($uri,'/members')||str_starts_with($uri,'/organizer'))&&class_exists(\Screenart\Musedock\View::class)){
+            try{return \Screenart\Musedock\View::renderTheme('members/page',['title'=>$title,'__body'=>$body,'__narrow'=>in_array(rtrim($uri,'/'),['/members/login','/members/register','/members/reset','/members/reset-password'],true)]);}catch(\Throwable $e){error_log('members themed page: '.$e->getMessage());}
+        }
         return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title).'</title><link rel="stylesheet" href="/assets/modules/musedock-forms/forms.css"></head><body><main class="md-app"><h1>'.self::e($title).'</h1>'.$body.'</main><script src="/assets/modules/musedock-forms/frame.js" defer></script></body></html>';
     }
     public static function csrf(): void {
@@ -74,6 +79,11 @@ final class Forms
         \Screenart\Musedock\Security\RateLimiter::increment($key,15);
     }
     public static function admin(): void {
+        // Sitio principal (sin tenant): los formularios pertenecen a cada sitio, así que se explica en vez de dar un 500.
+        if((int)(tenant_id()??0)<1){
+            echo self::page('MuseDock Forms','<p>Los formularios se gestionan desde cada sitio (tenant), no desde el sitio principal. Entra en el panel del sitio y abre <strong>MuseDock Forms</strong> en su menú.</p><p><a href="/" target="_top">Volver al inicio</a></p>',404);
+            exit;
+        }
         if(!userCan('custom_forms.manage')){http_response_code(403);throw new \RuntimeException('Sin permiso para gestionar formularios y socios');}
         $auth=\Screenart\Musedock\Security\SessionSecurity::getAuthenticatedUser();
         if(!$auth || (int)($auth['tenant_id']??0)!==self::tenant()){http_response_code(403);throw new \RuntimeException('Administrador de otro tenant');}

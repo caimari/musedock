@@ -6,6 +6,7 @@ use Screenart\Musedock\View;
 use Blog\Models\BlogCategory;
 use Blog\Requests\BlogCategoryRequest;
 use Screenart\Musedock\Database;
+use Screenart\Musedock\Cache\HtmlCache;
 use Screenart\Musedock\Helpers\FileUploadValidator;
 use Screenart\Musedock\Traits\RequiresPermission;
 
@@ -225,6 +226,7 @@ class BlogCategoryController
 
         $data = self::processFormData($data);
 
+        $data['tenant_id'] = $targetTenantId;
         $errors = BlogCategoryRequest::validate($data);
 
         if (!empty($errors)) {
@@ -234,9 +236,12 @@ class BlogCategoryController
         }
 
         // Creamos la categoría
+        $pdo = Database::connect();
+        $pdo->beginTransaction();
         try {
             $category = BlogCategory::create($data);
         } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ($this->isUniqueViolation($e)) {
                 $this->flashDuplicateSlug();
                 header("Location: /musedock/blog/categories/create");
@@ -258,6 +263,10 @@ class BlogCategoryController
         } catch (\Exception $e) {
             error_log("ERROR AL ACTUALIZAR TENANT_ID EN STORE: " . $e->getMessage());
         }
+
+        if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('categories', (int)$category->id, $targetTenantId ? (int)$targetTenantId : null, $_POST['translations']);
+        $pdo->commit();
+        HtmlCache::onTaxonomySaved($targetTenantId);
 
         flash('success', __('blog.category.success_created'));
         header("Location: /musedock/blog/categories/{$category->id}/edit");
@@ -393,6 +402,7 @@ class BlogCategoryController
 
         // Validación (usar datos procesados para validar el slug real)
         $validationData = self::processFormData($data);
+        $validationData['tenant_id'] = $category->tenant_id;
         $errors = BlogCategoryRequest::validate($validationData, $id);
         if (!empty($errors)) {
             $_SESSION['_old_input'] = $rawData;
@@ -413,6 +423,7 @@ class BlogCategoryController
 
             // Actualizar datos principales
             $category->update($data);
+            if (isset($_POST['translations'])) \Screenart\Musedock\Services\TaxonomyTranslations::save('categories', (int)$category->id, $category->tenant_id ? (int)$category->tenant_id : null, $_POST['translations']);
 
             // Preservar tenant_id original
             if ($originalTenantId) {
@@ -439,6 +450,7 @@ class BlogCategoryController
             exit;
         }
 
+        HtmlCache::onTaxonomySaved($originalTenantId ? (int)$originalTenantId : null);
         flash('success', __('blog.category.success_updated'));
         header("Location: /musedock/blog/categories/{$id}/edit");
         exit;

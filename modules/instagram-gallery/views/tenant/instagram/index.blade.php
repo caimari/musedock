@@ -1,6 +1,6 @@
 @extends('layouts::app')
 
-@section('title', 'Instagram Gallery')
+@section('title', 'Redes sociales')
 
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
@@ -37,16 +37,20 @@
                 </div>
                 <div>
                     <h3 class="mb-0" style="font-size:1.25rem;font-weight:700;">
-                        Social Publisher
+                        Redes sociales
                         <i class="bi bi-instagram" style="color:#dc2743;font-size:1rem;"></i>
                         <i class="bi bi-facebook" style="color:#1877f2;font-size:1rem;"></i>
                     </h3>
-                    <p class="text-muted mb-0" style="font-size:0.85rem;">Conecta cuentas de Instagram (y opcionalmente la Página de Facebook vinculada) para mostrar el feed en la web y publicar posts del blog en ambas redes.</p>
+                    <p class="text-muted mb-0" style="font-size:0.85rem;">Cada cuenta es una pareja: Instagram + su Página de Facebook. Sirve para dos cosas: <strong>publicar artículos</strong> en ambas redes (siempre con aprobación) y <strong>mostrar tu Instagram en la web</strong> (botón «Galería web» de cada cuenta).</p>
                 </div>
             </div>
+            <div class="d-flex gap-2 flex-wrap justify-content-end">
+            <a href="/{{ $basePath }}/social-publisher/queue" class="btn btn-outline-primary"><i class="bi bi-calendar2-check"></i> Publicaciones</a>
+            <a href="/{{ $basePath }}/social-publisher/guide" class="btn btn-outline-secondary"><i class="bi bi-book"></i> Guía</a>
             <button type="button" class="btn btn-primary" id="btnAddAccount" style="background:linear-gradient(135deg,#f09433,#dc2743,#bc1888);border:none;">
                 <i class="bi bi-plus-circle"></i> Añadir cuenta
             </button>
+            </div>
         </div>
 
         {{-- FLASH MESSAGES --}}
@@ -89,6 +93,13 @@
             @php
                 $__fbLinked = !empty($c->facebook_page_id) && !empty($c->facebook_page_token);
                 $__fbEnabled = $__fbLinked && !empty($c->facebook_enabled);
+                $__readOnly = $basePath !== 'musedock' && $c->isShared();
+                $__siteCount = 0;
+                if ($basePath === 'musedock') {
+                    $__q = \Screenart\Musedock\Database::connect()->prepare('SELECT COUNT(*) FROM social_account_sites WHERE connection_id = ?');
+                    $__q->execute([$c->id]);
+                    $__siteCount = (int) $__q->fetchColumn();
+                }
             @endphp
             <div class="ig-card" data-connection-id="{{ $c->id }}">
                 <div class="ig-card-head">
@@ -109,10 +120,16 @@
                             @endif
                         </div>
                     </div>
+                    @if($__readOnly)
+                    <span class="badge bg-light text-dark border">Cuenta compartida: la gestiona el administrador de la plataforma</span>
+                    @else
                     <div class="ig-btns">
+                        @if($basePath === 'musedock')
+                        <a href="/musedock/social-publisher/{{ $c->id }}/sites" class="btn {{ $__siteCount ? 'btn-outline-dark' : 'btn-dark' }}"><i class="bi bi-globe2"></i> Sitios ({{ $__siteCount }})</a>
+                        @endif
                         <button type="button" class="btn btn-outline-primary" onclick="syncConnection({{ $c->id }})"><i class="bi bi-arrow-repeat"></i> Sincronizar</button>
                         <a href="/{{ $basePath }}/social-publisher/{{ $c->id }}/posts" class="btn btn-outline-secondary"><i class="bi bi-grid-3x3"></i> Posts</a>
-                        <a href="/{{ $basePath }}/social-publisher/{{ $c->id }}/gallery" class="btn btn-outline-success"><i class="bi bi-code-square"></i> Shortcode</a>
+                        <a href="/{{ $basePath }}/social-publisher/{{ $c->id }}/gallery" class="btn btn-outline-success"><i class="bi bi-grid-3x3-gap"></i> Galería web</a>
                         <a href="/{{ $basePath }}/social-publisher/connect?connection_id={{ $c->id }}" class="btn btn-outline-warning" title="Reautorizar Instagram"><i class="bi bi-shield-check"></i> Reautorizar IG</a>
                         @if(!$__fbLinked)
                             <a href="/{{ $basePath }}/social-publisher/facebook/connect?connection_id={{ $c->id }}" class="btn btn-outline-primary" style="background:#1877f2;color:#fff;border-color:#1877f2;" title="Vincular Página de Facebook"><i class="bi bi-facebook"></i> Vincular FB</a>
@@ -123,6 +140,7 @@
                         <button type="button" class="btn btn-outline-info btn-edit-hashtags" data-connection-id="{{ $c->id }}" title="Hashtags predefinidos"><i class="bi bi-hash"></i> Hashtags</button>
                         <button type="button" class="btn btn-outline-danger" onclick="confirmDisconnect({{ $c->id }}, '{{ addslashes($c->username) }}')"><i class="bi bi-trash"></i></button>
                     </div>
+                    @endif
                 </div>
                 <div class="ig-card-body" style="display:none;">
                     {{-- Datos de credenciales para recuperar en el modal de edición --}}
@@ -130,12 +148,15 @@
                         $__credsData = [
                             'id' => $c->id,
                             'app_id' => $c->app_id ?? '',
-                            'app_secret' => $c->app_secret ?? '',
+                            'has_secret' => !empty($c->app_secret),
+                            'fb_app_id' => $c->fb_app_id ?? '',
+                            'fb_config_id' => $c->fb_config_id ?? '',
+                            'has_fb_secret' => !empty($c->fb_app_secret),
                             'redirect_uri' => $c->redirect_uri ?: $__defaultRedirect,
                             'hashtags_preset' => $c->hashtags_preset ?? '',
                         ];
                     @endphp
-                    <script type="application/json" class="ig-creds-data">{!! json_encode($__credsData, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+                    <script type="application/json" class="ig-creds-data">{!! json_encode(!empty($__readOnly) ? [] : $__credsData, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
                 </div>
             </div>
         @endforeach
@@ -163,12 +184,15 @@
                         $__credsData = [
                             'id' => $c->id,
                             'app_id' => $c->app_id ?? '',
-                            'app_secret' => $c->app_secret ?? '',
+                            'has_secret' => !empty($c->app_secret),
+                            'fb_app_id' => $c->fb_app_id ?? '',
+                            'fb_config_id' => $c->fb_config_id ?? '',
+                            'has_fb_secret' => !empty($c->fb_app_secret),
                             'redirect_uri' => $c->redirect_uri ?: $__defaultRedirect,
                             'hashtags_preset' => $c->hashtags_preset ?? '',
                         ];
                     @endphp
-                    <script type="application/json" class="ig-creds-data">{!! json_encode($__credsData, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+                    <script type="application/json" class="ig-creds-data">{!! json_encode(!empty($__readOnly) ? [] : $__credsData, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
                 </div>
             </div>
         @endforeach
@@ -261,7 +285,7 @@
      * al guardar redirige al OAuth. Si isNew=false edita una existente y
      * al guardar solo cierra y refresca.
      */
-    function openCredentialsModal({ isNew, connectionId, appId, appSecret, redirectUri }) {
+    function openCredentialsModal({ isNew, connectionId, appId, appSecret, redirectUri, hasSecret, fbAppId, fbConfigId, hasFbSecret }) {
         const title = isNew ? '<i class="bi bi-plus-circle"></i> Añadir cuenta de Instagram'
                              : '<i class="bi bi-key"></i> Editar credenciales';
         const subtitle = isNew
@@ -277,7 +301,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label"><strong>Clave secreta de la aplicación de Instagram</strong></label>
-                    <input type="password" class="form-control" id="swal-app-secret" placeholder="Pulsa «Mostrar» en Meta y pega aquí" value="${escapeAttr(appSecret || '')}">
+                    <input type="password" class="form-control" id="swal-app-secret" autocomplete="new-password" placeholder="${hasSecret ? 'Guardada. Déjala vacía para no cambiarla' : 'Pulsa «Mostrar» en Meta y pega aquí (vacía si es la misma app que otra cuenta ya conectada)'}" value="${escapeAttr(appSecret || '')}">
                 </div>
                 <div class="mb-3">
                     <label class="form-label"><strong>Valid OAuth Redirect URI</strong></label>
@@ -287,6 +311,18 @@
                     </div>
                     <small class="text-muted">Pega exactamente esta URL en Meta → «Valid OAuth Redirect URIs».</small>
                 </div>
+                <details class="mb-3" ${fbAppId ? 'open' : ''}>
+                    <summary style="cursor:pointer;font-weight:600;"><i class="bi bi-facebook" style="color:#1877f2;"></i> Facebook (para publicar en la Página)</summary>
+                    <div style="padding-top:10px;">
+                        <label class="form-label">Identificador de la app (Configuración → Básica; <strong>no</strong> es el de Instagram)</label>
+                        <input type="text" class="form-control mb-2" id="swal-fb-app-id" value="${escapeAttr(fbAppId || '')}">
+                        <label class="form-label">Clave secreta de la app</label>
+                        <input type="password" class="form-control mb-2" id="swal-fb-secret" autocomplete="new-password" placeholder="${hasFbSecret ? 'Guardada. Déjala vacía para no cambiarla' : ''}">
+                        <label class="form-label">Identificador de configuración (solo «Inicio de sesión con Facebook para empresas»)</label>
+                        <input type="text" class="form-control mb-2" id="swal-fb-config" value="${escapeAttr(fbConfigId || '')}">
+                        <small class="text-muted">En Meta, añade esta URL como redirección válida de OAuth: <code>${window.location.origin}/${adminPath}/social-publisher/facebook/callback</code></small>
+                    </div>
+                </details>
                 <div id="swal-message" style="min-height:24px;font-size:0.85rem;"></div>
             </div>
         `;
@@ -315,12 +351,37 @@
                     });
                 });
             },
+            // «Probar» deja el formulario abierto y enseña el resultado dentro
+            preDeny: async () => {
+                const box = document.getElementById('swal-message');
+                box.textContent = 'Probando…';
+                const fd = new FormData();
+                fd.append('app_id', document.getElementById('swal-app-id').value.trim());
+                fd.append('app_secret', document.getElementById('swal-app-secret').value.trim());
+                fd.append('redirect_uri', document.getElementById('swal-redirect').value.trim());
+                fd.append('_csrf', csrf());
+                if (!isNew) fd.append('connection_id', connectionId);
+                try {
+                    const res = await fetch(`/${adminPath}/social-publisher/credentials/test`, {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf() },
+                        body: fd
+                    });
+                    const data = await res.json();
+                    box.style.color = data.ok ? '#198754' : '#dc3545';
+                    box.textContent = data.message;
+                } catch (err) {
+                    box.style.color = '#dc3545';
+                    box.textContent = 'Error de red: ' + err.message;
+                }
+                return false;
+            },
             preConfirm: async () => {
                 const appId = document.getElementById('swal-app-id').value.trim();
                 const appSecret = document.getElementById('swal-app-secret').value.trim();
                 const redirect = document.getElementById('swal-redirect').value.trim();
-                if (!appId || !appSecret) {
-                    Swal.showValidationMessage('Rellena App ID y App Secret.');
+                if (!appId) {
+                    Swal.showValidationMessage('Rellena el identificador de la app.');
                     return false;
                 }
                 // Guardar
@@ -328,6 +389,9 @@
                 fd.append('app_id', appId);
                 fd.append('app_secret', appSecret);
                 fd.append('redirect_uri', redirect);
+                fd.append('fb_app_id', document.getElementById('swal-fb-app-id').value.trim());
+                fd.append('fb_app_secret', document.getElementById('swal-fb-secret').value.trim());
+                fd.append('fb_config_id', document.getElementById('swal-fb-config').value.trim());
                 fd.append('_csrf', csrf());
                 if (!isNew) fd.append('connection_id', connectionId);
 
@@ -362,55 +426,12 @@
                     Swal.fire({ icon: 'success', title: 'Credenciales actualizadas', timer: 1500, showConfirmButton: false })
                         .then(() => window.location.reload());
                 }
-            } else if (result.isDenied) {
-                // Probar — reabrimos el modal con el resultado en su sitio
-                testCredentials(connectionId, isNew);
             }
         });
     }
 
-    /**
-     * Test standalone: se dispara desde el botón «Probar» del modal (isDenied
-     * de SweetAlert). Lee los valores actuales, pregunta al backend y reabre
-     * el modal con el resultado dentro de swal-message.
-     */
-    async function testCredentials(connectionId, isNew) {
-        // Recuperar los valores que había en el modal antes de cerrar
-        const appId = document.getElementById('swal-app-id')?.value?.trim() || '';
-        const appSecret = document.getElementById('swal-app-secret')?.value?.trim() || '';
-        const redirect = document.getElementById('swal-redirect')?.value?.trim() || '';
-
-        Swal.fire({ title: 'Probando credenciales contra Instagram…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-        const fd = new FormData();
-        fd.append('app_id', appId);
-        fd.append('app_secret', appSecret);
-        fd.append('redirect_uri', redirect);
-        fd.append('_csrf', csrf());
-        if (!isNew) fd.append('connection_id', connectionId);
-
-        try {
-            const res = await fetch(`/${adminPath}/social-publisher/credentials/test`, {
-                method: 'POST', credentials: 'same-origin',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf() },
-                body: fd
-            });
-            const data = await res.json();
-            await Swal.fire({
-                icon: data.ok ? 'success' : 'error',
-                title: data.ok ? 'Credenciales válidas' : 'Credenciales inválidas',
-                text: data.message,
-                confirmButtonText: 'Volver al formulario',
-            });
-        } catch (err) {
-            await Swal.fire({ icon: 'error', title: 'Error de red', text: err.message });
-        }
-        // Reabrir el modal con los mismos valores
-        openCredentialsModal({ isNew, connectionId, appId, appSecret, redirectUri: redirect });
-    }
-
     function escapeAttr(s) {
-        return String(s).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
     // --- Botón principal: Añadir cuenta ---
@@ -430,7 +451,9 @@
             isNew: false,
             connectionId: id,
             appId: data.app_id,
-            appSecret: data.app_secret,
+            appSecret: '',
+            hasSecret: data.has_secret,
+            fbAppId: data.fb_app_id, fbConfigId: data.fb_config_id, hasFbSecret: data.has_fb_secret,
             redirectUri: data.redirect_uri,
         });
     });
@@ -562,7 +585,7 @@
         const pageName = btn.dataset.pageName || 'la Página';
         Swal.fire({
             title: 'Desvincular Facebook',
-            html: `<p>Se va a desvincular la Página <strong>${pageName}</strong> de esta cuenta.</p><p>La conexión de Instagram y los posts se mantienen. Podrás volver a vincular otra página (o la misma) cuando quieras.</p>`,
+            html: `<p>Se va a desvincular la Página <strong>${escapeAttr(pageName)}</strong> de esta cuenta.</p><p>La conexión de Instagram y los posts se mantienen. Podrás volver a vincular otra página (o la misma) cuando quieras.</p>`,
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Sí, desvincular',
@@ -582,17 +605,21 @@
 
     // --- Picker de página de Facebook (si OAuth devolvió varias) ---
     // Detectamos `?fb_pick=N` en la URL y leemos las páginas candidatas de una etiqueta HTML inyectada.
+    @php
+        // Solo identificador y nombre: los permisos de las Páginas no salen del servidor
+        $__fbPages = json_encode(array_map(fn ($p) => ['id' => (string) $p['id'], 'name' => (string) $p['name'], 'category' => (string) ($p['category'] ?? '')], $_SESSION['fb_pending']['pages'] ?? []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    @endphp
     @if(!empty($_SESSION['fb_pending']) && !empty($_GET['fb_pick']))
     (function(){
-        const pages = @json($_SESSION['fb_pending']['pages'] ?? []);
+        const pages = {!! $__fbPages !!};
         const connectionId = {{ (int)($_SESSION['fb_pending']['connection_id'] ?? 0) }};
         if (!pages.length || !connectionId) return;
 
         const optionsHtml = pages.map(p => `
             <label style="display:block;padding:10px;border:1px solid #e9ecef;border-radius:6px;margin-bottom:6px;cursor:pointer;">
-                <input type="radio" name="fb-page" value="${p.id}" style="margin-right:8px;">
-                <strong>${p.name}</strong>
-                ${p.category ? ` <small class="text-muted">(${p.category})</small>` : ''}
+                <input type="radio" name="fb-page" value="${escapeAttr(p.id)}" style="margin-right:8px;">
+                <strong>${escapeAttr(p.name)}</strong>
+                ${p.category ? ` <small class="text-muted">(${escapeAttr(p.category)})</small>` : ''}
             </label>
         `).join('');
 

@@ -8,6 +8,7 @@ use Screenart\Musedock\Traits\RequiresPermission;
 use CustomForms\Models\Form;
 use CustomForms\Models\FormSubmission;
 use CustomForms\Models\FormSetting;
+use CustomForms\Models\FormAttachment;
 
 /**
  * SubmissionController - Superadmin
@@ -112,7 +113,9 @@ class SubmissionController
         return View::renderModule('custom-forms', 'superadmin/submissions/view', [
             'title' => __forms('submission.view'),
             'form' => $form,
-            'submission' => $submission
+            'submission' => $submission,
+            // La vista recorre los campos del formulario (no se pasaban)
+            'fields' => $form ? $form->fields() : []
         ]);
     }
 
@@ -345,6 +348,9 @@ class SubmissionController
                 if (is_array($value)) {
                     $value = implode(', ', $value);
                 }
+                if ($field->field_type === 'file' && FormAttachment::isReference($value)) {
+                    $value = FormAttachment::downloadUrl((int) $submission->id, (string) $field->field_name, true);
+                }
                 $row[] = $value;
             }
 
@@ -353,6 +359,41 @@ class SubmissionController
 
         fclose($output);
         exit;
+    }
+
+    /**
+     * Descarga el adjunto de un campo de un envío (auditoría 2026-11-30).
+     * Ruta con middleware superadmin + permiso de ver envíos; el fichero se resuelve desde el envío.
+     */
+    public function file($submissionId, $fieldName)
+    {
+        SessionSecurity::startSession();
+        $this->checkPermission('custom_forms.submissions.view');
+
+        $submission = FormSubmission::find((int) $submissionId);
+        $form = $submission ? $submission->form() : null;
+        $fieldName = rawurldecode((string) $fieldName);
+
+        $isFileField = false;
+        if ($form) {
+            foreach ($form->fields() as $field) {
+                if ((string) $field->field_name === $fieldName && $field->field_type === 'file') {
+                    $isFileField = true;
+                    break;
+                }
+            }
+        }
+        $value = $submission ? (($submission->data ?? [])[$fieldName] ?? null) : null;
+        $path = ($form && $isFileField) ? FormAttachment::resolvePath($form, $value) : null;
+
+        if ($path === null) {
+            http_response_code(404);
+            echo 'No encontrado';
+            exit;
+        }
+
+        $ext = FormAttachment::extension($value);
+        FormAttachment::send($path, 'envio-' . (int) $submission->id . '-' . $fieldName . ($ext !== '' ? '.' . $ext : ''));
     }
 
     /**

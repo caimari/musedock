@@ -288,30 +288,30 @@ class WpGalleryImporter
     {
         try {
             $url = $img['url'];
-            $filename = basename(parse_url($url, PHP_URL_PATH));
-            if (empty($filename) || $filename === '/') return false;
+            $sourceName = basename((string)parse_url($url, PHP_URL_PATH));
+            if (empty($sourceName) || $sourceName === '/') return false;
 
-            // Download
+            // A remote filename is never a safe executable extension or proof of image content.
+            $imgData = $this->fetchUrl($url);
+            if ($imgData === null) return false;
+            $imageInfo = @getimagesizefromstring($imgData);
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($imgData);
+            $extensions = ['image/jpeg'=>'jpg','image/png'=>'png','image/gif'=>'gif','image/webp'=>'webp','image/avif'=>'avif'];
+            if (!$imageInfo || !isset($extensions[$mime]) || ($imageInfo['mime'] ?? '') !== $mime
+                || $imageInfo[0] < 1 || $imageInfo[1] < 1 || $imageInfo[0] * $imageInfo[1] > 40000000) return false;
+            $filename = hash('sha256', $url) . '.' . $extensions[$mime];
             $mediaDir = APP_ROOT . '/public/media/file/galleries/tenant-' . ($this->tenantId ?? 0);
             if (!is_dir($mediaDir)) mkdir($mediaDir, 0775, true);
 
             $localPath = $mediaDir . '/' . $filename;
 
-            // Skip if already downloaded
-            if (!file_exists($localPath)) {
-                $imgData = $this->fetchUrl($url);
-                if (!$imgData || strlen($imgData) < 500) return false;
-                file_put_contents($localPath, $imgData);
-            }
-
-            $imageInfo = @getimagesize($localPath);
-            $width = $imageInfo[0] ?? 0;
-            $height = $imageInfo[1] ?? 0;
-            $mime = $imageInfo['mime'] ?? 'image/jpeg';
-            $size = filesize($localPath);
+            if (file_put_contents($localPath, $imgData, LOCK_EX) !== strlen($imgData)) return false;
+            $width = $imageInfo[0];
+            $height = $imageInfo[1];
+            $size = strlen($imgData);
 
             // Generate title from filename or provided title
-            $title = $img['title'] ?: str_replace(['-', '_', 'scaled'], [' ', ' ', ''], pathinfo($filename, PATHINFO_FILENAME));
+            $title = $img['title'] ?: str_replace(['-', '_', 'scaled'], [' ', ' ', ''], pathinfo($sourceName, PATHINFO_FILENAME));
             $title = ucwords(trim($title));
             $alt = $img['alt'] ?: $title;
 
@@ -340,22 +340,6 @@ class WpGalleryImporter
 
     private function fetchUrl(string $url): ?string
     {
-        // Auditoría 2026-10-05: solo http(s) hacia IPs públicas (nada de red interna ni file://)
-        if (!preg_match('#^https?://#i', (string) $url) || \Screenart\Musedock\Security\UrlGuard::resolvePublicIp((string) $url) === null) { return null; }
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS); // Auditoría 2026-10-05
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 5,
-            CURLOPT_TIMEOUT => 30,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; MuseDock-Importer/1.0)',
-        ]);
-        $result = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        return ($httpCode >= 200 && $httpCode < 400 && $result) ? $result : null;
+        return \Screenart\Musedock\Security\UrlGuard::fetch($url, 10 * 1024 * 1024, 30, 5);
     }
 }

@@ -25,9 +25,13 @@
             <div class="card-body">
               <div class="mb-3">
                 <label for="stripe_secret_key" class="form-label">{{ __('shop.settings_page.stripe_secret_key') }}</label>
+                {{-- El secreto nunca vuelve al navegador (auditoría 2026-11-30): vacío = se conserva --}}
                 <input type="password" class="form-control" id="stripe_secret_key" name="stripe_secret_key"
-                       value="{{ e($shopSettings['stripe_secret_key']) }}" placeholder="sk_live_...">
+                       value="" autocomplete="new-password" placeholder="{{ $shopSettings['stripe_secret_key_mask'] !== '' ? 'Guardada ' . $shopSettings['stripe_secret_key_mask'] . ' (déjalo vacío para conservarla)' : 'sk_live_...' }}">
                 <small class="text-muted">Se encuentra en tu Dashboard de Stripe > Developers > API keys</small>
+                @if($shopSettings['stripe_secret_key_mask'] !== '')
+                <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="clear_stripe_secret_key" value="1" id="clear_stripe_secret_key"><label class="form-check-label" for="clear_stripe_secret_key">Borrar la clave guardada</label></div>
+                @endif
               </div>
               <div class="mb-3">
                 <label for="stripe_publishable_key" class="form-label">{{ __('shop.settings_page.stripe_publishable_key') }}</label>
@@ -37,7 +41,10 @@
               <div class="mb-3">
                 <label for="stripe_webhook_secret" class="form-label">{{ __('shop.settings_page.stripe_webhook_secret') }}</label>
                 <input type="password" class="form-control" id="stripe_webhook_secret" name="stripe_webhook_secret"
-                       value="{{ e($shopSettings['stripe_webhook_secret']) }}" placeholder="whsec_...">
+                       value="" autocomplete="new-password" placeholder="{{ $shopSettings['stripe_webhook_secret_mask'] !== '' ? 'Guardado ' . $shopSettings['stripe_webhook_secret_mask'] . ' (déjalo vacío para conservarlo)' : 'whsec_...' }}">
+                @if($shopSettings['stripe_webhook_secret_mask'] !== '')
+                <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="clear_stripe_webhook_secret" value="1" id="clear_stripe_webhook_secret"><label class="form-check-label" for="clear_stripe_webhook_secret">Borrar el secreto guardado</label></div>
+                @endif
                 <small class="text-muted">
                   Webhook endpoint: <code>https://{{ $_SERVER['HTTP_HOST'] ?? 'tu-dominio.com' }}/shop/webhook/stripe</code>
                 </small>

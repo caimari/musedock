@@ -63,6 +63,7 @@ class FeedController
                     LEFT JOIN admins a ON p.user_id = a.id AND p.user_type = 'admin'
                     WHERE p.status = 'published'
                       AND p.visibility = 'public'
+                      AND p.deleted_at IS NULL
                       AND p.tenant_id = ?
                     ORDER BY p.published_at DESC
                     LIMIT {$postsPerRss}
@@ -76,6 +77,7 @@ class FeedController
                     LEFT JOIN admins a ON p.user_id = a.id AND p.user_type = 'admin'
                     WHERE p.status = 'published'
                       AND p.visibility = 'public'
+                      AND p.deleted_at IS NULL
                       AND p.tenant_id IS NULL
                     ORDER BY p.published_at DESC
                     LIMIT {$postsPerRss}
@@ -88,7 +90,7 @@ class FeedController
             // Información del sitio (tenant-aware)
             $siteName = site_setting('site_name', '');
             $siteDescription = site_setting('site_description', '');
-            $siteLanguage = site_setting('default_lang', site_setting('language', 'es'));
+            $siteLanguage = function_exists('detectLanguage') ? detectLanguage() : site_setting('default_lang', site_setting('language', 'es'));
             $siteUrl = $this->getSiteUrl();
 
             // Fallback: si no tiene site_name, usar nombre del tenant
@@ -123,8 +125,17 @@ class FeedController
      */
     private function generateRssXml($posts, $siteName, $siteDescription, $siteUrl, $siteLanguage, $tenantId)
     {
+        $ids=array_map(static fn($p)=>(int)$p->id,$posts);
+        if ($ids && ($locale=\Screenart\Musedock\Services\TagTranslation::activeLocale())) {
+            $q=Database::connect()->prepare('SELECT DISTINCT tag_id FROM blog_post_tags WHERE post_id IN ('.implode(',',array_fill(0,count($ids),'?')).')');
+            $q->execute($ids); \Screenart\Musedock\Services\TagTranslation::forLocale($q->fetchAll(\PDO::FETCH_COLUMN),$locale);
+        }
+        if($ids && ($locale=\Screenart\Musedock\Services\CategoryTranslation::activeLocale())) {
+            $q=Database::connect()->prepare('SELECT DISTINCT category_id FROM blog_post_categories WHERE post_id IN ('.implode(',',array_fill(0,count($ids),'?')).')');
+            $q->execute($ids); \Screenart\Musedock\Services\CategoryTranslation::forLocale($q->fetchAll(\PDO::FETCH_COLUMN),$locale);
+        }
         $buildDate = date('r');
-        $feedUrl = $siteUrl . '/feed.xml';
+        $feedUrl = $siteUrl . ($siteLanguage !== site_default_language() ? '/' . rawurlencode($siteLanguage) : '') . '/feed.xml';
 
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         $xml .= '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">' . "\n";
@@ -202,6 +213,7 @@ class FeedController
 
             // Agregar categorías
             $categories = $this->getPostCategories($post->id);
+            \Screenart\Musedock\Services\CategoryTranslation::apply($categories);
             foreach ($categories as $category) {
                 $catName = trim($category->name);
                 if ($catName !== '') {
@@ -211,6 +223,7 @@ class FeedController
 
             // Agregar etiquetas
             $tags = $this->getPostTags($post->id);
+            \Screenart\Musedock\Services\TagTranslation::apply($tags);
             foreach ($tags as $tag) {
                 $tagName = trim($tag->name);
                 if ($tagName !== '') {
@@ -511,7 +524,8 @@ class FeedController
     private function getCacheFile($tenantId)
     {
         $tenantId = $tenantId ?? 'global';
-        return self::CACHE_DIR . "/feed_{$tenantId}.xml";
+        $locale = preg_replace('/[^a-zA-Z0-9_-]/', '', function_exists('detectLanguage') ? detectLanguage() : 'es');
+        return self::CACHE_DIR . "/feed_{$tenantId}_{$locale}.xml";
     }
 
     /**

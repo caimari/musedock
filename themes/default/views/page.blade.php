@@ -31,6 +31,7 @@
 
 {{-- Añadir más metas SEO si es necesario (imagen, canónica, robots, twitter) --}}
 @section('extra_head')
+@if(empty($__editorialSeo))
     @if(!empty($translation->canonical_url))
         <link rel="canonical" href="{{ $translation->canonical_url }}" />
     @endif
@@ -66,13 +67,20 @@
     @elseif(!empty($translation->seo_image))
         <meta name="twitter:image" content="{{ $translation->seo_image }}">
     @endif
+
+@endif
 @endsection
 
 
 @section('content')
+@php
+$__legalSlug=(string)($page->slug??$translation->slug??'');
+$__isLegalDocument=!isset($post) && (!empty($isDefaultLegalPage) || \Screenart\Musedock\Services\DefaultLegalPagesService::isLegalPageSlug($__legalSlug) || in_array($__legalSlug,['legal-notice','privacy-policy','terms-of-use'],true));
+@endphp
+
 
 {{-- El slider/cabecera solo se muestra para páginas, no para posts de blog --}}
-@if(!isset($post) && isset($customizations))
+@if(!$__isLegalDocument && !isset($post) && isset($customizations))
     {{-- Verificar si se debe mostrar la cabecera para esta página --}}
     @if($customizations->show_slider === true || $customizations->show_slider === 1 || $customizations->show_slider === "1")
     @php
@@ -113,7 +121,9 @@
                 <div class="row">
                     <div class="col-xl-12">
                         <div class="hero-cap text-center">
-                            <h2>{{ !empty($customizations->slider_title) ? $customizations->slider_title : ($translation->title ?? '') }}</h2>
+                            @php $__heroTag = (!empty($customizations->hide_title) && empty($page->is_homepage)) ? 'h1' : 'h2'; @endphp
+                            {{-- Si la página oculta su título, el de la cabecera es el h1 (el que lee Google) --}}
+                            <{!! $__heroTag !!}>{{ !empty($customizations->slider_title) ? $customizations->slider_title : ($translation->title ?? '') }}</{!! $__heroTag !!}>
                             @if(!empty($customizations->slider_content))
                             <div class="hero-subtitle mt-3">
                                 {!! $customizations->slider_content !!}
@@ -222,6 +232,9 @@
     {!! $fullWidthSliderHtml !!}
 @endif
 
+@if($__isLegalDocument)
+    @include('partials.legal-document')
+@else
 <div class="{{ isset($post) ? 'container py-4' : ((isset($customizations) ? $customizations->container_class : null) ?? 'container pb-4 page-container') }} has-slider-content">
     <article class="{{ isset($post) ? 'blog-post-single' : ((isset($customizations) ? $customizations->content_class : null) ?? 'page-content-wrapper') }}">
         @if(isset($post))
@@ -270,5 +283,7 @@
         @endif
     </article>
 </div>
+
+@endif
 
 @endsection

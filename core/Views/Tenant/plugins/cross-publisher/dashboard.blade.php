@@ -126,7 +126,7 @@
                                     <tbody>
                                         @foreach($recentQueue as $item)
                                             <tr>
-                                                <td>{{ \Illuminate\Support\Str::limit($item->post_title ?? '', 40) }}</td>
+                                                <td>{{ mb_strimwidth((string) ($item->post_title ?? ''), 0, 43, '...') }}</td>
                                                 <td>{{ $item->target_tenant_name ?? '' }}</td>
                                                 <td>
                                                     @php

@@ -15,6 +15,7 @@ use Modules\InstagramGallery\Models\InstagramPost;
 use Modules\InstagramGallery\Models\InstagramSetting;
 
 // Load dependencies
+require_once __DIR__ . '/services/load.php';
 require_once __DIR__ . '/models/InstagramConnection.php';
 require_once __DIR__ . '/models/InstagramPost.php';
 require_once __DIR__ . '/models/InstagramSetting.php';
@@ -89,7 +90,7 @@ if (function_exists('register_module_admin_menu')) {
     register_module_admin_menu([
         'module_slug' => 'instagram-gallery',
         'menu_slug' => 'social-publisher',
-        'title' => 'Social Publisher',
+        'title' => 'Redes sociales',
         'superadmin_url' => '/musedock/social-publisher',
         'tenant_url' => '{admin_path}/social-publisher',
         'parent_slug' => 'modules',

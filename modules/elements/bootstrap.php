@@ -118,9 +118,10 @@ add_filter('the_content', function ($content) {
 // ============================================================================
 
 $publicDirs = [
-    __DIR__ . '/../../../public/modules/elements/css',
-    __DIR__ . '/../../../public/modules/elements/js',
-    __DIR__ . '/../../../public/modules/elements/images',
+    // httpdocs/public/modules/… (antes subía un nivel de más y creaba carpetas fuera del proyecto)
+    __DIR__ . '/../../public/modules/elements/css',
+    __DIR__ . '/../../public/modules/elements/js',
+    __DIR__ . '/../../public/modules/elements/images',
 ];
 
 foreach ($publicDirs as $dir) {

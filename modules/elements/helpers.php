@@ -135,6 +135,16 @@ if (!function_exists('render_element_shortcode')) {
             // Find element by ID or slug
             if ($id) {
                 $element = Element::find($id);
+                // Auditoría 2026-11-30: por id solo valen elementos del tenant actual o globales (NULL/0),
+                // mismo criterio que findBySlug(); antes [element id="N"] mostraba elementos de otro tenant
+                if ($element) {
+                    $elTenant = $element->tenant_id;
+                    $isGlobal = $elTenant === null || (int) $elTenant === 0;
+                    $isOwn = $tenantId !== null && (int) $elTenant === (int) $tenantId;
+                    if (!$isGlobal && !$isOwn) {
+                        $element = null;
+                    }
+                }
             } elseif ($slug) {
                 $element = Element::findBySlug($slug, $tenantId);
             }

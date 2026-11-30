@@ -108,7 +108,7 @@ class MediaServeController
             $realPath = realpath($fullPath);
             $realMediaRoot = realpath($mediaRoot);
 
-            if (!$realPath || strpos($realPath, $realMediaRoot) !== 0) {
+            if (!$realPath || !$realMediaRoot || !\Screenart\Musedock\Helpers\PathValidator::isWithinDirectory($realPath, $realMediaRoot)) {
                 Logger::warning('MediaServe: Intento de acceso a archivo fuera del directorio', [
                     'requested_path' => $path,
                     'full_path' => $fullPath,
@@ -146,10 +146,12 @@ class MediaServeController
 
             // Headers de seguridad
             header('X-Content-Type-Options: nosniff');
+            // Uploads are untrusted documents even when an old file was labelled as an image.
+            header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
 
             // Para imágenes, permitir inline; para otros, forzar descarga
             $isImage = strpos($mimeType, 'image/') === 0;
-            $filename = basename($realPath);
+            $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($realPath));
 
             if ($isImage) {
                 header('Content-Disposition: inline; filename="' . $filename . '"');
@@ -365,9 +367,15 @@ class MediaServeController
         try {
             $media = Media::find((int)$id);
 
-            // Auditoría 2026-10-05: en un tenant solo se sirven sus medios o los globales
+            // Auditoría 2026-10-05: en un tenant solo se sirven sus medios o los globales.
+            // Auditoría 2026-11-30: en el dominio principal (sin tenant) solo los globales; antes servía
+            // los de cualquier tenant recorriendo el id secuencial. Nada del sitio principal enlaza a
+            // /media/id/ (ni contenidos, ni ajustes, ni temas; en los logs solo hay sondeos).
             $currentTenantId = function_exists('tenant_id') ? tenant_id() : null;
-            if (!$media || ($currentTenantId !== null && $media->tenant_id !== null && (int) $media->tenant_id !== (int) $currentTenantId)) {
+            $mediaTenantId = $media ? (int) ($media->tenant_id ?? 0) : 0;
+            if (!$media
+                || ($currentTenantId === null && $mediaTenantId !== 0)
+                || ($currentTenantId !== null && $mediaTenantId !== 0 && $mediaTenantId !== (int) $currentTenantId)) {
                 return $this->notFound('Archivo no encontrado');
             }
 
@@ -428,7 +436,9 @@ class MediaServeController
      */
     private function generateMissingVariant(string $sourceFile, string $targetFile, int $maxSide): ?string
     {
-        if (!function_exists('imagewebp') || !is_file($sourceFile)) {
+        $root = APP_ROOT . '/storage/app/media';
+        if (!function_exists('imagewebp') || !is_file($sourceFile)
+            || !\Screenart\Musedock\Helpers\PathValidator::isWithinDirectory($sourceFile, $root)) {
             return null;
         }
         $info = @getimagesize($sourceFile);
@@ -441,6 +451,7 @@ class MediaServeController
         }
 
         $dir = dirname($targetFile);
+        if (is_dir($dir) && !\Screenart\Musedock\Helpers\PathValidator::isWithinDirectory($dir, $root)) return null;
         if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
             return null;
         }
@@ -522,6 +533,10 @@ class MediaServeController
      */
     private function serveLocalFile(string $filePath): void
     {
+        if (!is_file($filePath) || !\Screenart\Musedock\Helpers\PathValidator::isWithinDirectory($filePath, APP_ROOT . '/storage/app/media')) {
+            $this->notFound();
+            return;
+        }
         // Limpiar headers de no-cache de PHP/sesión
         header_remove('Pragma');
         header_remove('Expires');
@@ -538,6 +553,7 @@ class MediaServeController
         header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $lastModified) . ' GMT');
         header('ETag: "' . md5($filePath . $lastModified) . '"');
         header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
 
         // 304 Not Modified
         if (isset($_SERVER['HTTP_IF_MODIFIED_SINCE'])) {
@@ -558,10 +574,10 @@ class MediaServeController
     private function sanitizePath(string $path): string
     {
         // Decodificar URL
-        $path = urldecode($path);
-
-        // Remover caracteres peligrosos
-        $path = str_replace(['..', "\0", "\n", "\r"], '', $path);
+        $path = rawurldecode($path);
+        if (preg_match('/[\x00-\x1f\x7f]/', $path) || preg_match('#(^|[/\\\\])\.\.?([/\\\\]|$)#', $path)) {
+            return '';
+        }
 
         // Normalizar separadores
         $path = str_replace('\\', '/', $path);

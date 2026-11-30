@@ -36,6 +36,10 @@ class NewsletterCampaignService
     private static function audienceOf(array $data, string $fallback = 'all'): string
     {
         $a = (string) ($data['audience'] ?? $fallback);
+        // «site:N» = solo quien eligió ese medio (listas de red, NewsletterNetwork)
+        if (preg_match('/^site:\d+$/', $a)) {
+            return $a;
+        }
         return isset(self::AUDIENCES[$a]) ? $a : 'all';
     }
 
@@ -171,7 +175,13 @@ class NewsletterCampaignService
                 }
 
                 // Público: todos, solo la lista de espera o solo el newsletter
-                $subSql .= self::audienceSql((string) ($campaign['audience'] ?? 'all'));
+                $audience = (string) ($campaign['audience'] ?? 'all');
+                if ($campaign['tenant_id'] !== null && NewsletterNetwork::isOwner((int) $campaign['tenant_id'])) {
+                    // Lista de red: solo quien eligió el medio de la campaña («todos» = quien eligió toda la red)
+                    $subSql .= NewsletterNetwork::audienceSql((int) $campaign['tenant_id'], $audience, $params);
+                } else {
+                    $subSql .= self::audienceSql(str_starts_with($audience, 'site:') ? 'all' : $audience);
+                }
 
                 $subSql .= " ORDER BY id ASC";
                 $subStmt = $pdo->prepare($subSql);
@@ -281,11 +291,13 @@ class NewsletterCampaignService
             self::markCampaignSendingIfNeeded($pdo, $campaignId, (string)$row['campaign_status']);
 
             $unsubscribeToken = (string)($row['unsubscribe_token'] ?? '');
+            $isNetworkList = $row['tenant_id'] !== null && NewsletterNetwork::isOwner((int) $row['tenant_id']);
             $html = self::renderHtmlWithTracking(
                 (string)$row['html_content'],
                 (string)$row['text_content'],
                 (string)$row['track_token'],
-                $unsubscribeToken
+                $unsubscribeToken,
+                $isNetworkList
             );
 
             $text = trim((string)$row['text_content']);
@@ -293,6 +305,9 @@ class NewsletterCampaignService
                 $text = trim(preg_replace('/\s+/', ' ', strip_tags($html)) ?: '');
             }
             if ($unsubscribeToken !== '') {
+                if ($isNetworkList) {
+                    $text .= "\n\nElegir mis medios: " . self::absoluteUrl('/newsletter/preferences/' . urlencode($unsubscribeToken));
+                }
                 $text .= "\n\nBaja de newsletter: " . self::absoluteUrl('/newsletter/unsubscribe/' . urlencode($unsubscribeToken));
             }
 
@@ -440,6 +455,56 @@ class NewsletterCampaignService
         return $row ?: null;
     }
 
+    /**
+     * Auditoría 2026-11-30: firma de los enlaces de clic (HMAC-SHA256 con clave derivada de APP_KEY, como BlogPreview).
+     * Devuelve null si no hay APP_KEY utilizable (el enlace sale sin firma y el endpoint aplica la regla de correos antiguos).
+     */
+    public static function clickSignature(string $token, string $url): ?string
+    {
+        $appKey = (string) \Screenart\Musedock\Env::get('APP_KEY', '');
+        if (strlen($appKey) < 16) {
+            return null;
+        }
+        $key = hash_hmac('sha256', 'newsletter-click-v1', $appKey, true);
+        return hash_hmac('sha256', $token . "\n" . $url, $key);
+    }
+
+    public static function isValidClickSignature(string $token, string $url, string $sig): bool
+    {
+        if ($sig === '' || !preg_match('/^[a-f0-9]{64}$/', $sig)) {
+            return false;
+        }
+        $expected = self::clickSignature($token, $url);
+        return $expected !== null && hash_equals($expected, $sig);
+    }
+
+    /**
+     * Correos ya enviados sin firma: la url solo se acepta si el token existe y la url aparece tal cual
+     * en el HTML de su campaña (es decir, la puso quien redactó la campaña, no un tercero).
+     */
+    public static function urlBelongsToTrackedCampaign(string $token, string $url): bool
+    {
+        if ($token === '' || $url === '') {
+            return false;
+        }
+        try {
+            $pdo = Database::connect();
+            $stmt = $pdo->prepare("SELECT c.html_content
+                FROM newsletter_campaign_deliveries d
+                JOIN newsletter_campaigns c ON c.id = d.campaign_id
+                WHERE d.track_token = ? LIMIT 1");
+            $stmt->execute([$token]);
+            $html = $stmt->fetchColumn();
+        } catch (\Throwable $e) {
+            return false;
+        }
+        if (!is_string($html) || $html === '') {
+            return false;
+        }
+        return strpos($html, $url) !== false
+            || strpos($html, htmlspecialchars($url, ENT_QUOTES, 'UTF-8')) !== false;
+    }
+
     private static function campaignIdByTrackToken(string $token): ?int
     {
         $pdo = Database::connect();
@@ -463,7 +528,7 @@ class NewsletterCampaignService
         }
     }
 
-    private static function renderHtmlWithTracking(string $html, string $textFallback, string $trackToken, string $unsubscribeToken): string
+    private static function renderHtmlWithTracking(string $html, string $textFallback, string $trackToken, string $unsubscribeToken, bool $networkList = false): string
     {
         $html = trim($html);
         if ($html === '') {
@@ -478,6 +543,10 @@ class NewsletterCampaignService
         if ($unsubscribeToken !== '') {
             $unsubscribeUrl = self::absoluteUrl('/newsletter/unsubscribe/' . urlencode($unsubscribeToken));
             $footer .= "<hr style='margin-top:24px;border:none;border-top:1px solid #eee;'>";
+            if ($networkList) {
+                $prefsUrl = self::absoluteUrl('/newsletter/preferences/' . urlencode($unsubscribeToken));
+                $footer .= "<p style='font-size:12px;color:#666;'>Elige qué medios quieres recibir: <a href='" . htmlspecialchars($prefsUrl) . "'>mis medios</a></p>";
+            }
             $footer .= "<p style='font-size:12px;color:#666;'>Si no deseas recibir más emails, puedes darte de baja aquí: ";
             $footer .= "<a href='" . htmlspecialchars($unsubscribeUrl) . "'>" . htmlspecialchars($unsubscribeUrl) . "</a></p>";
         }
@@ -504,6 +573,11 @@ class NewsletterCampaignService
                 }
 
                 $tracked = self::absoluteUrl('/newsletter/track/click/' . urlencode($trackToken) . '?url=' . rawurlencode($href));
+                // Auditoría 2026-11-30: firma HMAC del par (token, url) para que /newsletter/track/click no sea un open redirect
+                $sig = self::clickSignature($trackToken, $href);
+                if ($sig !== null) {
+                    $tracked .= '&sig=' . $sig;
+                }
                 return '<a ' . $before . 'href=' . $quote . htmlspecialchars($tracked, ENT_QUOTES, 'UTF-8') . $quote . $after . '>';
             },
             $html

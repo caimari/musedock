@@ -46,7 +46,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'success',
-            title: {!! json_encode(session('success')) !!},
+            title: {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -65,7 +65,7 @@
         document.addEventListener('DOMContentLoaded', function () {
           Swal.fire({
             icon: 'error',
-            title: {!! json_encode(session('error')) !!},
+            title: {!! json_encode(session('error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!},
             toast: true,
             position: 'top-end',
             showConfirmButton: false,
@@ -202,6 +202,16 @@
           {{-- Card SEO --}}
           @include('partials._seo_fields', ['Page' => $post])
 
+          {{-- Fuente original (artículo derivado de una entrevista o noticia de otro sitio) --}}
+          <div class="card mb-4">
+            <div class="card-header"><strong>Fuente original - Opcional</strong></div>
+            <div class="card-body">
+              <label for="source_url" class="form-label">URL de la pieza original</label>
+              <input type="url" class="form-control" id="source_url" name="source_url" maxlength="500" value="{{ old('source_url', $post->source_url ?? '') }}" placeholder="https://festival.com/interviews/entrevista">
+              <small class="text-muted">Si este artículo está basado en otra pieza (p. ej. la entrevista completa en la web del festival), pon aquí su URL: se declara a Google como fuente. A diferencia de la URL canónica, este artículo sigue indexándose como propio.</small>
+            </div>
+          </div>
+
         </div> {{-- Fin .col-md-9 --}}
 
         {{-- Sidebar derecha --}}
@@ -215,6 +225,7 @@
                 <label class="form-label">{{ __('blog.post.status') }}</label>
                 <select class="form-select @error('status') is-invalid @enderror" name="status" id="status-select">
                   <option value="draft" @selected(old('status', $post->status) === 'draft')>{{ __('blog.post.draft') }}</option>
+                  <option value="pending" @selected(old('status', $post->status) === 'pending')>{{ __('panel.review.pending') }}</option>
                   <option value="published" @selected(old('status', $post->status) === 'published')>{{ __('blog.post.published') }}</option>
                 </select>
                 @error('status')
@@ -281,6 +292,12 @@
             </div>
           </div>
 
+          {{-- Card Enlace de vista previa --}}
+          @include('Blog::partials._preview_link', ['post' => $post, 'previewAction' => '/musedock/blog/posts/' . (int) $post->id . '/preview-link'])
+          @if(($post->status ?? '') === 'published' && function_exists('instagram_has_publishable_connection') && instagram_has_publishable_connection((int) ($post->tenant_id ?? 0) ?: null) && userCan('instagram.edit'))
+          <div class="card mb-3"><div class="card-body d-grid"><a class="btn btn-outline-danger" href="/musedock/social-publisher/compose?post_id={{ (int) $post->id }}" target="_blank" rel="noopener"><i class="bi bi-megaphone"></i> Publicar en redes</a></div></div>
+          @endif
+
           {{-- Card Imagen Destacada --}}
           <div class="card mb-4">
             <div class="card-header"><strong>{{ __('blog.post.featured_image') }}</strong></div>
@@ -344,6 +361,12 @@
                 <label class="form-check-label" for="featured">
                   {{ __('blog.post.featured_this_post') }}
                 </label>
+              </div>
+              <div class="form-check form-switch mb-3">
+                <input type="hidden" name="hero_primary_control" value="1">
+                <input class="form-check-input" type="checkbox" value="1" id="hero_primary" name="hero_primary" @checked(old('hero_primary', \Screenart\Musedock\Services\BlogHeroService::selectedId($post->tenant_id ? (int)$post->tenant_id : null) === (int)$post->id))>
+                <label class="form-check-label" for="hero_primary">{{ __('blog.post.hero_primary') }}</label>
+                <small class="text-muted d-block">{{ __('blog.post.hero_primary_help') }}</small>
               </div>
 
               {{-- {{ __('blog.post.allow_comments') }} --}}

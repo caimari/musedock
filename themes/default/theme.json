@@ -360,7 +360,7 @@
             "centered": "Logo centrado + menús a izquierda/derecha",
             "logo-above": "Logo centrado arriba + menú debajo",
             "logo-above-left": "Logo izquierda arriba + menú debajo",
-"banner": "Logo bandera + menú derecha",
+            "banner": "Logo bandera + menú derecha",
             "filmconnect": "Logo + Tabs (Logo arriba + menu en pestañas)",
             "classic": "Clásico (Menú arriba + logo debajo)",
             "aca": "Paper Card (Logo + menú flotante con hojas)",
@@ -374,7 +374,8 @@
           "default": "full",
           "options": {
             "full": "Ancho completo (fondo ocupa todo el viewport)",
-            "boxed": "Contenido alineado (fondo limitado al ancho del contenido)"
+            "boxed": "Contenido alineado (fondo limitado al ancho del contenido)",
+            "boxed_inner": "Contenido alineado en páginas interiores (la portada a ancho completo)"
           },
           "description": "Define si el header ocupa todo el ancho o se ajusta al contenido"
         },
@@ -536,10 +537,11 @@
           "default": "modal",
           "options": {
             "modal": "Modal overlay (se abre encima de la página)",
-            "page": "Página de búsqueda (redirige a /search)"
+            "page": "Página de búsqueda (redirige a /search)",
+            "inline": "Campo de búsqueda visible en la cabecera"
           },
           "depends_on": "header.header_search_enabled=1",
-          "description": "Elige si la lupa abre un modal o redirige a /search"
+          "description": "Elige entre campo visible sin modal, lupa con modal o enlace a la página de búsqueda"
         },
         "header_social_enabled": {
           "type": "toggle",
@@ -704,6 +706,37 @@
         }
       }
     },
+    "buttons": {
+      "type": "section",
+      "label": "Botones",
+      "options": {
+        "button_bg_color": {
+          "type": "color",
+          "label": "Fondo",
+          "default": "#f1f3f5"
+        },
+        "button_text_color": {
+          "type": "color",
+          "label": "Texto",
+          "default": "#111111"
+        },
+        "button_border_color": {
+          "type": "color",
+          "label": "Borde",
+          "default": "#d1d5db"
+        },
+        "button_hover_color": {
+          "type": "color",
+          "label": "Fondo al pasar el ratón",
+          "default": "#e5e7eb"
+        },
+        "button_focus_color": {
+          "type": "color",
+          "label": "Foco de teclado",
+          "default": "#64748b"
+        }
+      }
+    },
     "blog": {
       "type": "section",
       "label": "Blog / Listado de entradas",
@@ -720,7 +753,18 @@
             "minimal": "Minimalista (solo texto, sin imagenes)",
             "newspaper": "Periodico (1 grande + 2 laterales + lista)",
             "fashion": "Fashion (imagenes circulares, estilo elegante)",
-            "mosaic": "Mosaico (cajas cuadradas en cuadricula uniforme)"
+            "mosaic": "Mosaico (cajas cuadradas en cuadricula uniforme)",
+            "technical": "Revista técnica (destacado compacto + tarjetas)",
+            "urban": "Revista urbana (destacado, breves y archivo)",
+            "forum": "Foro editorial (cultura, sociedad e ideas)",
+            "atelier": "Atelier (revista de arte y autoría)",
+            "score": "Partitura (revista musical)",
+            "notebook": "Cuaderno (historias y conversaciones)",
+            "frame": "Encuadre (revista documental)",
+            "production": "Productora (presentación y actividad)",
+            "dispatch": "Diario (titulares y archivo sin imágenes)",
+            "cinematheque": "Cinemateca (cine y catálogo)",
+            "journal": "Diario ilustrado (portada enmarcada y rejilla)"
           },
           "description": "Selecciona el diseno del listado de entradas del blog en la portada y paginas de archivo"
         },
@@ -730,6 +774,17 @@
           "default": false,
           "depends_on": "blog.blog_layout=newspaper",
           "description": "Muestra el titulo, categorias, autor y fecha superpuestos sobre la imagen en los posts grandes de portada"
+        },
+        "post_taxonomy_style": {
+          "type": "select",
+          "label": "Estilo de categorías y etiquetas al pie del artículo",
+          "default": "classic",
+          "options": {
+            "classic": "Clásico (etiquetas de colores)",
+            "editorial": "Editorial (panel suave y temas discretos)",
+            "minimal": "Minimalista (enlaces de texto)"
+          },
+          "description": "Personaliza el bloque bajo cada artículo. Editorial y Minimalista usan los colores y la tipografía del sitio."
         },
         "comment_button_bg": {
           "type": "color",
@@ -815,7 +870,12 @@
           "type": "select",
           "label": "Orden del buscador",
           "default": "1",
-          "options": { "1": "1", "2": "2", "3": "3", "4": "4" }
+          "options": {
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          }
         },
         "blog_sidebar_related_posts": {
           "type": "toggle",
@@ -837,7 +897,12 @@
           "type": "select",
           "label": "Orden de posts relacionados",
           "default": "2",
-          "options": { "1": "1", "2": "2", "3": "3", "4": "4" }
+          "options": {
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          }
         },
         "blog_sidebar_tags": {
           "type": "toggle",
@@ -848,7 +913,12 @@
           "type": "select",
           "label": "Orden de etiquetas",
           "default": "3",
-          "options": { "1": "1", "2": "2", "3": "3", "4": "4" }
+          "options": {
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          }
         },
         "blog_sidebar_categories": {
           "type": "toggle",
@@ -859,7 +929,23 @@
           "type": "select",
           "label": "Orden de categorias",
           "default": "4",
-          "options": { "1": "1", "2": "2", "3": "3", "4": "4" }
+          "options": {
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          }
+        },
+        "breadcrumb_position": {
+          "type": "select",
+          "label": "Posición de la miga de pan",
+          "default": "bottom",
+          "options": {
+            "bottom": "Abajo, antes de la paginación",
+            "top": "Arriba, antes del contenido",
+            "hidden": "Oculta"
+          },
+          "description": "Ubicación en categorías, etiquetas, autores y colecciones. Abajo por defecto; las descripciones se mantienen arriba."
         },
         "blog_pagination_style": {
           "type": "select",
@@ -898,7 +984,8 @@
           "default": "full",
           "options": {
             "full": "Ancho completo (fondo ocupa todo el viewport)",
-            "boxed": "Contenido alineado (fondo limitado al ancho del contenido)"
+            "boxed": "Contenido alineado (fondo limitado al ancho del contenido)",
+            "boxed_inner": "Contenido alineado en páginas interiores (la portada a ancho completo)"
           },
           "description": "Define si el footer ocupa todo el ancho o se ajusta al contenido"
         },

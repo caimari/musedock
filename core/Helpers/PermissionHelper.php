@@ -48,6 +48,21 @@ class PermissionHelper
 
         try {
             $pdo = Database::connect();
+            if (!in_array($userType,['admin','user'],true)) return false;
+            // Catalog definitions are global; the actual identity still belongs to one site.
+            $identityKey='identity:'.$userType.':'.$userId.':'.($tenantId??'global');
+            if(!array_key_exists($identityKey,self::$permissionCache)) {
+                $table=$userType==='admin'?'admins':'users';
+                $q=$pdo->prepare('SELECT 1 FROM '.$table.' WHERE id=? AND '.($tenantId===null?'tenant_id IS NULL':'tenant_id=?'));
+                $q->execute($tenantId===null?[$userId]:[$userId,$tenantId]);self::$permissionCache[$identityKey]=(bool)$q->fetchColumn();
+            }
+            if(!self::$permissionCache[$identityKey])return self::$permissionCache[$cacheKey]=false;
+
+            if ($userType==='admin' && $tenantId!==null && self::isTenantAdministrator($userId,$tenantId)) {
+                $q=$pdo->prepare('SELECT scope FROM permissions WHERE slug=? AND tenant_id IS NULL ORDER BY id LIMIT 1');$q->execute([$permissionSlug]);
+                if (\Screenart\Musedock\Services\Panel\PermissionCatalog::scope($permissionSlug)==='tenant' && $q->fetchColumn()!=='superadmin') return self::$permissionCache[$cacheKey]=true;
+            }
+
 
             // SEGURIDAD: antes se buscaba "SELECT id FROM super_admins WHERE id = ?", lo que
             // daba todos los permisos a cualquier admin/user cuyo ID coincidiera con el de un
@@ -88,12 +103,14 @@ class PermissionHelper
                     INNER JOIN role_permissions rp ON rp.permission_id = p.id
                     INNER JOIN user_roles ur ON ur.role_id = rp.role_id
                     WHERE ur.user_id = ?
-                    AND (ur.user_type = ? OR ur.user_type IS NULL)
+                    AND (ur.user_type = ? OR (ur.user_type IS NULL AND ? = 'admin'))
+                    AND ur.tenant_id IS NULL
+                    AND EXISTS(SELECT 1 FROM roles r WHERE r.id=ur.role_id AND r.tenant_id IS NULL)
                     AND p.slug = ?
                     AND p.tenant_id IS NULL
                     LIMIT 1
                 ");
-                $stmt->execute([$userId, $userType, $permissionSlug]);
+                $stmt->execute([$userId, $userType, $userType, $permissionSlug]);
             } else {
                 $stmt = $pdo->prepare("
                     SELECT p.id
@@ -101,12 +118,14 @@ class PermissionHelper
                     INNER JOIN role_permissions rp ON rp.permission_id = p.id
                     INNER JOIN user_roles ur ON ur.role_id = rp.role_id
                     WHERE ur.user_id = ?
-                    AND (ur.user_type = ? OR ur.user_type IS NULL)
+                    AND (ur.user_type = ? OR (ur.user_type IS NULL AND ? = 'admin'))
+                    AND (ur.tenant_id = ? OR ur.tenant_id IS NULL)
+                    AND EXISTS (SELECT 1 FROM roles r WHERE r.id=ur.role_id AND (r.tenant_id=? OR r.tenant_id IS NULL))
                     AND p.slug = ?
                     AND (p.tenant_id = ? OR p.tenant_id IS NULL)
                     LIMIT 1
                 ");
-                $stmt->execute([$userId, $userType, $permissionSlug, $tenantId]);
+                $stmt->execute([$userId, $userType, $userType, $tenantId, $tenantId, $permissionSlug, $tenantId]);
             }
 
             $result = (bool) $stmt->fetch();
@@ -118,6 +137,14 @@ class PermissionHelper
             error_log("PermissionHelper::userCan error: " . $e->getMessage());
             return false;
         }
+    }
+
+    /** Administrative authority is bound to the actual panel identity and its site. */
+    public static function isTenantAdministrator(int $id,int $tenant): bool
+    {
+        $key='administrator:'.$id.':'.$tenant;
+        if(array_key_exists($key,self::$permissionCache))return self::$permissionCache[$key];
+        return self::$permissionCache[$key]=\Screenart\Musedock\Services\Panel\PermissionCatalog::administrator($id,$tenant);
     }
 
     /**
@@ -268,7 +295,9 @@ class PermissionHelper
                 INNER JOIN role_permissions rp ON rp.permission_id = p.id
                 INNER JOIN user_roles ur ON ur.role_id = rp.role_id
                 WHERE ur.user_id = ?
-                AND ur.user_type = 'super_admin'
+                AND ur.user_type IN ('super_admin','superadmin')
+                AND ur.tenant_id IS NULL
+                AND EXISTS(SELECT 1 FROM roles r WHERE r.id=ur.role_id AND r.tenant_id IS NULL)
                 AND p.slug = ?
                 AND p.tenant_id IS NULL
                 LIMIT 1
@@ -293,83 +322,17 @@ class PermissionHelper
      * @param int|null $tenantId
      * @return array Array de permission slugs
      */
-    public static function getUserPermissions(int $userId, ?int $tenantId = null): array
+    public static function getUserPermissions(int $userId, ?int $tenantId = null,string $userType='admin'): array
     {
-        try {
-            $pdo = Database::connect();
-
-            // Verificar si es super admin buscando solo en super_admins
-            // La tabla users NO tiene columna 'type', así que no la verificamos
-            $stmt = $pdo->prepare("
-                SELECT id FROM super_admins WHERE id = ? LIMIT 1
-            ");
-            $stmt->execute([$userId]);
-            $isSuperAdmin = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-            if ($isSuperAdmin) {
-                return ['*']; // Todos los permisos
-            }
-
-            $permissions = [];
-
-            // 1. Permisos directos - Compatible con MySQL y PostgreSQL
-            if ($tenantId === null) {
-                $stmt = $pdo->prepare("
-                    SELECT permission_slug
-                    FROM user_permissions
-                    WHERE user_id = ?
-                    AND tenant_id IS NULL
-                ");
-                $stmt->execute([$userId]);
-            } else {
-                $stmt = $pdo->prepare("
-                    SELECT permission_slug
-                    FROM user_permissions
-                    WHERE user_id = ?
-                    AND (tenant_id = ? OR tenant_id IS NULL)
-                ");
-                $stmt->execute([$userId, $tenantId]);
-            }
-
-            while ($row = $stmt->fetch(\PDO::FETCH_ASSOC)) {
-                $permissions[] = $row['permission_slug'];
-            }
-
-            // 2. Permisos de roles (compatibilidad) - Compatible con MySQL y PostgreSQL
-            if ($tenantId === null) {
-                $stmt = $pdo->prepare("
-                    SELECT DISTINCT p.slug
-                    FROM permissions p
-                    INNER JOIN role_permissions rp ON rp.permission_id = p.id
-                    INNER JOIN user_roles ur ON ur.role_id = rp.role_id
-                    WHERE ur.user_id = ?
-                    AND p.tenant_id IS NULL
-                ");
-                $stmt->execute([$userId]);
-            } else {
-                $stmt = $pdo->prepare("
-                    SELECT DISTINCT p.slug
-                    FROM permissions p
-                    INNER JOIN role_permissions rp ON rp.permission_id = p.id
-                    INNER JOIN user_roles ur ON ur.role_id = rp.role_id
-                    WHERE ur.user_id = ?
-                    AND (p.tenant_id = ? OR p.tenant_id IS NULL)
-                ");
-                $stmt->execute([$userId, $tenantId]);
-            }
-
-            while ($row = $stmt->fetch(\PDO::FETCH_ASSOC)) {
-                if (!in_array($row['slug'], $permissions)) {
-                    $permissions[] = $row['slug'];
-                }
-            }
-
-            return $permissions;
-
-        } catch (\Exception $e) {
-            error_log("PermissionHelper::getUserPermissions error: " . $e->getMessage());
-            return [];
+        if($userType==='super_admin' && self::isSuperAdminRoot($userId))return ['*'];
+        $out=[];
+        $slugs=Database::connect()->query('SELECT DISTINCT slug FROM permissions WHERE slug IS NOT NULL ORDER BY slug')->fetchAll(\PDO::FETCH_COLUMN);
+        if($userType==='admin') {
+            $q=Database::connect()->prepare('SELECT permission_slug FROM user_permissions WHERE user_id=? AND '.($tenantId===null?'tenant_id IS NULL':'(tenant_id=? OR tenant_id IS NULL)'));$q->execute($tenantId===null?[$userId]:[$userId,$tenantId]);
+            $slugs=array_unique(array_merge($slugs,$q->fetchAll(\PDO::FETCH_COLUMN)));
         }
+        foreach($slugs as $slug)if($userType==='super_admin'?self::superAdminCan($userId,$slug):self::userCan($userId,$slug,$tenantId,$userType))$out[]=$slug;
+        sort($out);return $out;
     }
 
     /**

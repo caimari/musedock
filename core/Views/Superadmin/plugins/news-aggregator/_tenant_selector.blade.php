@@ -1,11 +1,11 @@
 {{-- News Aggregator - Tenant Selector --}}
 @if(!empty($tenants))
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-body py-2">
-        <form method="GET" class="d-flex align-items-center gap-3 flex-wrap">
-            <label class="form-label mb-0 fw-bold text-nowrap"><i class="bi bi-globe me-1"></i> Tenant:</label>
-            <select name="tenant" class="form-select form-select-sm" style="width: auto; min-width: 300px;" onchange="this.form.submit()">
-                <option value="">-- Seleccionar tenant --</option>
+<div class="card na-site-selector">
+    <div class="card-body">
+        <form method="GET" class="na-site-selector-form">
+            <label for="na-tenant-select"><i class="bi bi-globe me-1"></i> {{ detectLanguage() === 'en' ? 'Publication' : 'Medio' }}</label>
+            <select name="tenant" id="na-tenant-select" class="form-select" onchange="this.form.submit()">
+                <option value="">{{ detectLanguage() === 'en' ? 'Select a publication' : 'Seleccionar un medio' }}</option>
                 @foreach($tenants as $t)
                     <option value="{{ $t->id }}" {{ ($tenantId ?? 0) == $t->id ? 'selected' : '' }}>
                         {{ $t->domain }} {{ !empty($t->name) && $t->name !== $t->domain ? '(' . $t->name . ')' : '' }}
@@ -25,7 +25,7 @@
                     </span>
                 @endif
                 <a href="/musedock/news-aggregator" class="btn btn-sm btn-outline-secondary">
-                    <i class="bi bi-x-circle"></i> Ver todos
+                    <i class="bi bi-x-circle"></i> {{ detectLanguage() === 'en' ? 'View all' : 'Ver todos' }}
                 </a>
             @endif
         </form>

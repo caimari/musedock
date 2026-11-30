@@ -20,6 +20,10 @@
     "custom_forms.manage"
   ],
   "changelog": {
+    "pendiente (auditoría 2026-11-30)": [
+      "Seguridad: el acceso de administradores desde /members/login aplica antes RateLimiter::checkDual (mismo identificador que el login del panel) y suma incrementDual al fallar; comparte el bloqueo por cuenta del panel.",
+      "Seguridad: límite por cuenta en el login de socios (10 fallos / 15 min desde cualquier IP), además del límite por IP."
+    ],
     "1.0.0": [
       "Implementación propia para CMS, datos y acceso aislados por tenant."
     ]

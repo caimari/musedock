@@ -18,7 +18,13 @@ class CsrfController
         header('Cache-Control: no-store, no-cache, must-revalidate');
         header('Pragma: no-cache');
 
-        echo json_encode(['token' => csrf_token()]);
+        $out = ['token' => csrf_token()];
+        // Hora de carga firmada para el antispam de formularios (custom-forms): en una página
+        // cacheada la del HTML es vieja; el layout la sustituye por esta.
+        if (function_exists('form_time_token')) {
+            $out['ft'] = form_time_token();
+        }
+        echo json_encode($out);
         exit;
     }
 }

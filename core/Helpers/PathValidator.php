@@ -24,7 +24,8 @@ class PathValidator
             return false;
         }
 
-        return strpos($realPath, $realAllowedDir) === 0;
+        return $realPath === $realAllowedDir
+            || str_starts_with($realPath, rtrim($realAllowedDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -36,8 +37,10 @@ class PathValidator
      */
     public static function isValidFilename(string $filename, array $allowedExtensions = []): bool
     {
-        // Remover path si existe
-        $filename = basename($filename);
+        // Reject paths instead of silently authorizing a different basename.
+        if ($filename !== basename($filename) || str_contains($filename, '\\') || in_array($filename, ['.', '..'], true)) {
+            return false;
+        }
 
         // Validar caracteres permitidos
         if (!preg_match('/^[a-zA-Z0-9._-]+$/', $filename)) {

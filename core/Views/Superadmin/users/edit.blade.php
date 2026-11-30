@@ -11,7 +11,8 @@
     @include('partials.alerts-sweetalert2')
     
     <form method="POST" action="/musedock/users/{{ is_object($user) ? $user->id : $user['id'] }}/update?type={{ $type }}">
-        {!! csrf_field() !!}
+        {!! csrf_field() !!}<input type="hidden" name="roles_present" value="1">@if($type==='admin')<input type="hidden" name="permissions_present" value="1">@endif
+        @if($type==='superadmin'&&(int)(is_object($user)?$user->id:$user['id'])===(int)(\Screenart\Musedock\Security\SessionSecurity::getAuthenticatedUser()['id']??0))<label for="current_password">{{ __('panel.field.current_password') }}</label><input class="form-control mb-3" name="current_password" id="current_password" type="password" autocomplete="current-password">@endif
         <div class="mb-3">
             <label for="name" class="form-label">Nombre</label>
             <input type="text" name="name" id="name" value="{{ is_object($user) ? $user->name : $user['name'] }}" class="form-control" required>
@@ -50,7 +51,7 @@
         @if ($type !== 'superadmin')
             <div class="mb-3">
                 <label for="tenant_id" class="form-label">Tenant</label>
-                <select name="tenant_id" id="tenant_id" class="form-control">
+                <select disabled name="tenant_id" id="tenant_id" class="form-control">
                     <option value="">Global (CMS Principal)</option>
                     @foreach ($tenants as $tenant)
                         @php

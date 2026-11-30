@@ -73,7 +73,9 @@
 
                         @if($__hdrSearchEnabled)
                             @php $__searchMode = themeOption('header.header_search_mode', 'modal'); @endphp
-                            @if($__searchMode === 'page')
+                            @if($__searchMode === 'inline')
+                            @include('partials._header-search', ['headerSearchEnabled'=>true])
+                        @elseif($__searchMode === 'page')
                             <a href="{{ url('/search') }}" class="hdr-float-search" aria-label="Buscar">
                                 <i class="fas fa-search"></i>
                             </a>

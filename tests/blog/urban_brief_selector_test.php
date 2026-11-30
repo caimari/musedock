@@ -1,0 +1,7 @@
+<?php
+require dirname(__DIR__).'/editorial/bootstrap.php';require APP_ROOT.'/modules/blog/services/UrbanBriefSelector.php';
+$db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$db->exec('CREATE TABLE blog_posts(id INTEGER,tenant_id INTEGER,title TEXT,slug TEXT,excerpt TEXT,published_at TEXT,status TEXT,visibility TEXT,deleted_at TEXT,post_type TEXT);CREATE TABLE blog_post_views(post_id INTEGER,tenant_id INTEGER,viewed_at TEXT)');
+$q=$db->prepare('INSERT INTO blog_posts VALUES(?,1,?,?,?, ?,\'published\',\'public\',NULL,\'brief\')');for($i=1;$i<=30;$i++)$q->execute([$i,'Brief '.$i,'brief-'.$i,'Summary','2020-01-01']);
+$insert=$db->prepare('INSERT INTO blog_post_views VALUES(?,1,?)');for($i=0;$i<25;$i++)$insert->execute([7,gmdate('Y-m-d H:i:s')]);for($i=0;$i<500;$i++)$insert->execute([8,'2020-01-01']);
+$variants=[];for($i=0;$i<12;$i++){$items=\Blog\Services\UrbanBriefSelector::select($db,1,1);$ids=array_map(fn($p)=>(int)$p->id,$items);if(count($ids)!==3||$ids[0]!==7||in_array(1,$ids)||count(array_unique($ids))!==3)throw new RuntimeException('Hot story/exclusion/unique failure');$variants[implode(',',$ids)]=true;}
+if(count($variants)<2)throw new RuntimeException('Random selection never varies');if(\Blog\Services\UrbanBriefSelector::select($db,2)!==[])throw new RuntimeException('Foreign tenant leak');echo "PASS: full archive varies, recent hot story retained, historical lifetime traffic ignored, current post and foreign tenant excluded.\n";

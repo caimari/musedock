@@ -34,6 +34,7 @@ class BlogPost extends Model
         'hide_featured_image',
         'hide_title',
         'status',
+        'review_note',
         'visibility',
         'password',
         'published_at',
@@ -51,6 +52,7 @@ class BlogPost extends Model
         'seo_image',
         'canonical_url',
         'robots_directive',
+        'source_url', // fuente original de un artículo derivado (JSON-LD isBasedOn)
         'twitter_title',
         'twitter_description',
         'twitter_image',
@@ -440,6 +442,23 @@ class BlogPost extends Model
      */
     public function save(): bool
     {
+        // Recheck live state under a row lock: an editor may have published while the author was typing.
+        if (($this->attributes['status'] ?? '') === 'published') $this->attributes['review_note'] = null;
+        $guarded = isset($_SESSION['admin']) && !isset($_SESSION['super_admin']);
+        $db = Database::connect();
+        $ownTransaction = $guarded && !$db->inTransaction();
+        if ($ownTransaction) $db->beginTransaction();
+        if ($guarded) {
+            $current = null;
+            if (!empty($this->attributes['id'])) {
+                $q = $db->prepare('SELECT * FROM blog_posts WHERE id=? AND tenant_id=? FOR UPDATE');
+                $q->execute([$this->attributes['id'], (int)tenant_id()]);
+                $current = $q->fetch(\PDO::FETCH_ASSOC);
+                if (!$current) \Screenart\Musedock\Security\Content\Access::deny(404);
+                \Screenart\Musedock\Security\Content\BlogAccess::authorize('blog.edit', $this->attributes['id']);
+            }
+            $this->attributes = \Screenart\Musedock\Services\Panel\PostReview::prepare($this->attributes, $current);
+        }
         // Si tenant_id es una cadena vacía o null, lo forzamos a NULL explícitamente
         if (isset($this->attributes['tenant_id']) && ($this->attributes['tenant_id'] === '' || $this->attributes['tenant_id'] === null)) {
             $this->attributes['tenant_id'] = null;
@@ -467,7 +486,15 @@ class BlogPost extends Model
             $this->attributes['visibility'] = 'public';
         }
 
-        return parent::save();
+        try {
+            $saved = parent::save();
+            if ($ownTransaction) $db->commit();
+            if (!empty($this->attributes['id'])) \Screenart\Musedock\Services\BlogPreview::statusChanged((int) $this->attributes['id'], $this->attributes['status'] ?? null);
+            return $saved;
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
     }
 
     /**

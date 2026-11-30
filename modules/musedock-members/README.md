@@ -8,7 +8,7 @@ Módulo propio de socios para MuseDock CMS. Fuente ejecutable única: `modules/m
 - Inicio de sesión de socios separado del administrador CMS. Un administrador WordPress importado NO recibe privilegios de administrador MuseDock.
 - Conservación del estado aprobado/pendiente original. Los pendientes no acceden hasta aprobación.
 - Registro de socios internacionales sujeto a aprobación; los formularios de artista y simpatizante conservan su naturaleza de solicitudes separadas, sin crear cuentas automáticamente.
-- Gestión privada en `/md-members/manage`: fichas, aprobación/rechazo y auditoría de cambios. Permiso CMS `custom_forms.manage` y tenant autenticado correcto.
+- Gestión privada en `/members/manage`: fichas, aprobación/rechazo y auditoría de cambios. Permiso CMS `custom_forms.manage` y tenant autenticado correcto.
 - Cuenta privada: datos personales y perfil. Directorio con autorización expresa; solo nombre y tipo. El resto de datos no se publica, aunque el original ofreciera más campos.
 - Los ajustes históricos de perfil público/privado se conservan como datos de origen. La publicación nueva se inicia desactivada por prudencia; el socio puede autorizarla.
 - Compatibilidad con hashes portables WordPress `$P$`/`$H$`, bcrypt nativo y `$wp` moderno. Al acceder correctamente se actualiza el hash, sin conocer la contraseña.

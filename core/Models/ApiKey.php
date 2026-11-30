@@ -155,27 +155,20 @@ class ApiKey extends Model
     public function checkRateLimit(): bool
     {
         $now = date('Y-m-d H:i:s');
-        $lastRequest = $this->last_request_at;
-
-        // Reset counter if we're in a new minute
-        if (!$lastRequest || date('Y-m-d H:i', strtotime($lastRequest)) !== date('Y-m-d H:i')) {
-            $this->request_count_minute = 1;
-            $this->last_request_at = $now;
-            $this->last_used_at = $now;
-            $this->save();
-            return true;
-        }
-
-        // Check if within limit
-        if ($this->request_count_minute >= $this->rate_limit) {
-            return false;
-        }
-
-        // Increment counter
-        $this->request_count_minute = $this->request_count_minute + 1;
-        $this->last_request_at = $now;
-        $this->last_used_at = $now;
-        $this->save();
-        return true;
+        $minuteStart = date('Y-m-d H:i:00');
+        // Admission and increment must share a single database write. Saving a
+        // previously loaded model let concurrent requests overwrite the counter
+        // (and unrelated changes such as a newly revoked key).
+        $stmt = \Screenart\Musedock\Database::connect()->prepare(
+            'UPDATE api_keys SET request_count_minute = CASE '
+            . 'WHEN last_request_at IS NULL OR last_request_at < ? THEN 1 '
+            . 'ELSE COALESCE(request_count_minute, 0) + 1 END, '
+            . 'last_request_at = ?, last_used_at = ? '
+            . 'WHERE id = ? AND is_active = 1 AND rate_limit > 0 '
+            . 'AND (last_request_at IS NULL OR last_request_at < ? '
+            . 'OR COALESCE(request_count_minute, 0) < rate_limit)'
+        );
+        $stmt->execute([$minuteStart, $now, $now, (int) $this->id, $minuteStart]);
+        return $stmt->rowCount() === 1;
     }
 }

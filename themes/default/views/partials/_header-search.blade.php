@@ -5,9 +5,9 @@
 @endphp
 @if($__searchEnabled)
     @if($__searchMode === 'inline')
-    <form action="{{ url('/search') }}" method="GET" class="md-header-inline-search" role="search" style="display:flex;align-items:center;width:clamp(150px,16vw,240px);max-width:100%;border:1px solid #d9dfe4;border-radius:7px;background:#fff;overflow:hidden;">
-        <input type="search" name="q" aria-label="{{ ['en' => 'Search content', 'ca' => 'Cercar contingut'][detectLanguage()] ?? 'Buscar contenido' }}" placeholder="{{ ['en' => 'Search…', 'ca' => 'Cercar…'][detectLanguage()] ?? 'Buscar…' }}" required style="width:100%;min-width:0;height:38px;border:0;background:transparent;padding:8px 10px;font:inherit;font-size:.85rem;color:#202c3e;">
-        <button type="submit" aria-label="{{ ['en' => 'Search', 'ca' => 'Cercar'][detectLanguage()] ?? 'Buscar' }}" style="flex-shrink:0;border:0;background:transparent;color:#202c3e;padding:9px 11px;cursor:pointer;"><i class="fas fa-search" aria-hidden="true"></i></button>
+    <form action="{{ url('/search') }}" method="GET" class="md-header-inline-search" role="search" style="display:flex;align-items:center;align-self:center;box-sizing:border-box;height:38px;width:clamp(150px,16vw,240px);max-width:100%;border:1px solid #d9dfe4;border-radius:7px;background:#fff;overflow:hidden;">
+        <input type="search" name="q" aria-label="{{ ['en' => 'Search content', 'ca' => 'Cercar contingut', 'de' => 'Inhalte durchsuchen'][detectLanguage()] ?? 'Buscar contenido' }}" placeholder="{{ ['en' => 'Search…', 'ca' => 'Cercar…', 'de' => 'Suchen…'][detectLanguage()] ?? 'Buscar…' }}" required style="width:100%;min-width:0;height:100%;border:0;background:transparent;padding:0 10px;font:inherit;font-size:.85rem;color:#202c3e;">
+        <button type="submit" aria-label="{{ ['en' => 'Search', 'ca' => 'Cercar', 'de' => 'Suchen'][detectLanguage()] ?? 'Buscar' }}" style="flex-shrink:0;display:flex;align-items:center;height:100%;border:0;background:transparent;color:#202c3e;padding:0 11px;line-height:1;cursor:pointer;"><i class="fas fa-search" aria-hidden="true"></i></button>
     </form>
     @elseif($__searchMode === 'page')
     <a href="{{ url('/search') }}" class="header-search-toggle" aria-label="{{ __('search.search') }}" title="{{ __('search.search') }}">

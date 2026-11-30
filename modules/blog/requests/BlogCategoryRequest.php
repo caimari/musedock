@@ -9,6 +9,10 @@ class BlogCategoryRequest
     public static function validate(array $data, ?int $excludeId = null): array
     {
         $errors = [];
+        if (array_key_exists('translations',$data)) {
+            try { \Screenart\Musedock\Services\TaxonomyTranslations::normalize('categories', isset($data['tenant_id']) ? (int)$data['tenant_id'] : null, $data['translations']); }
+            catch (\InvalidArgumentException $e) { $errors[]=$e->getMessage(); }
+        }
 
         if (empty($data['name'])) {
             $errors[] = 'El nombre es obligatorio.';

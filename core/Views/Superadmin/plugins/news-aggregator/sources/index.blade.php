@@ -3,7 +3,7 @@
 @section('title', 'Fuentes - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'sources', 'tenantId' => $tenantId ?? 0, 'tenants' => $tenants ?? []])
@@ -48,6 +48,8 @@
                                         <strong>{{ $source->name }}</strong>
                                         @if(($source->processing_type ?? 'direct') === 'verified')
                                             <span class="badge text-dark ms-1" style="background-color:#d0e8ff;" title="Fuente verificada: compara múltiples medios"><i class="bi bi-shield-check"></i> Verificada</span>
+                                        @elseif(($source->processing_type ?? 'direct') === 'reference')
+                                            <span class="badge bg-secondary ms-1" title="De consulta: no crea ideas, solo confirma las de las demás fuentes"><i class="bi bi-search"></i> De consulta</span>
                                         @endif
                                         @if(!empty($source->keywords))
                                             <br><small class="text-muted">{{ $source->keywords }}</small>

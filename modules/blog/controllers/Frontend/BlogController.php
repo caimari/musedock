@@ -50,6 +50,7 @@ class BlogController
             ");
             $stmt2->execute($postIds);
             $tagRows = $stmt2->fetchAll(\PDO::FETCH_OBJ);
+            \Screenart\Musedock\Services\TagTranslation::apply($tagRows);
 
             // Index by post_id
             $catsByPost = [];
@@ -97,8 +98,10 @@ class BlogController
         $qs = $query ? '?' . http_build_query($query) : '';
 
         $paths = [];
+        $fallback = function_exists('blog_language_lists_fallback') && blog_language_lists_fallback();
         foreach ($active as $locale) {
-            if ($locale === $default || $hasPostsIn($locale)) {
+            // Con respaldo, el listado existe en todos los idiomas (lo no traducido sale en su idioma)
+            if ($locale === $default || $fallback || $hasPostsIn($locale)) {
                 $paths[$locale] = ($locale === $default ? '' : '/' . $locale) . $clean;
             }
         }
@@ -143,13 +146,15 @@ class BlogController
     private function languagePosts(string $lang, ?int $tenantId, int $limit, int $offset, string $join = '', string $where = '', array $whereParams = [], bool $onlyPosts = false): array
     {
         $pdo = \Screenart\Musedock\Database::connect();
+        // Con respaldo (blog_language_lists = 2) no se filtra por idioma: lo no traducido sale en el suyo
+        $fallback = function_exists('blog_language_lists_fallback') && blog_language_lists_fallback();
         $from = "FROM blog_posts p {$join}
                  LEFT JOIN blog_post_translations ltr ON ltr.post_id = p.id AND ltr.locale = ?
                  WHERE p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
                    AND " . ($onlyPosts ? "COALESCE(p.post_type, 'post') NOT IN ('brief', 'docs') AND " : '')
                    . ($tenantId !== null ? 'p.tenant_id = ' . (int) $tenantId : '(p.tenant_id IS NULL OR p.tenant_id = 0)') . "
-                   AND (COALESCE(NULLIF(p.base_locale, ''), ?) = ? OR ltr.id IS NOT NULL) {$where}";
-        $params = array_merge([$lang, site_default_language(), $lang], $whereParams);
+                   " . ($fallback ? '' : "AND (COALESCE(NULLIF(p.base_locale, ''), ?) = ? OR ltr.id IS NOT NULL)") . " {$where}";
+        $params = $fallback ? array_merge([$lang], $whereParams) : array_merge([$lang, site_default_language(), $lang], $whereParams);
 
         $count = $pdo->prepare("SELECT COUNT(DISTINCT p.id) {$from}");
         $count->execute($params);
@@ -189,6 +194,17 @@ class BlogController
             header('Location: /' . $sitePrefix . '/' . ($qs !== '' ? '?' . $qs : ''), true, 301);
             exit;
         }
+        // Sin prefijo pero con nombre propio para el listado (blog_list_path, p. ej. /articulos): /blog redirige a él
+        $listPath = ($sitePrefix === '' && function_exists('blog_list_path')) ? blog_list_path() : '';
+        if ($reqPath === '/blog' && $listPath !== '' && !headers_sent()) {
+            $qs = (string) parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_QUERY);
+            // /es/blog → /es/{listado}: se conserva el idioma pedido
+            $langPrefix = class_exists(\Screenart\Musedock\Services\LanguageUrl::class)
+                ? (string) \Screenart\Musedock\Services\LanguageUrl::prefixLanguage() : '';
+            $langPrefix = preg_match('/^[a-z]{2}(-[a-z]{2})?$/i', $langPrefix) ? '/' . strtolower($langPrefix) : '';
+            header('Location: ' . $langPrefix . '/' . $listPath . ($qs !== '' ? '?' . $qs : ''), true, 301);
+            exit;
+        }
 
         $tenantId = TenantManager::currentTenantId();
 
@@ -207,7 +223,7 @@ class BlogController
             $totalPages = ceil($totalPosts / $postsPerPage);
         } else {
         // Contar total de posts (excluir briefs y docs del listado principal)
-        $countQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL)")
+        $countQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
             ->where('post_type', '!=', 'brief')
             ->where('post_type', '!=', 'docs');
         if ($tenantId !== null) {
@@ -219,7 +235,7 @@ class BlogController
         $totalPages = ceil($totalPosts / $postsPerPage);
 
         // Obtener posts publicados con paginación (excluir briefs y docs)
-        $query = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL)")
+        $query = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
             ->where('post_type', '!=', 'brief')
             ->where('post_type', '!=', 'docs')
             ->orderBy('published_at', 'DESC');
@@ -238,7 +254,7 @@ class BlogController
         $this->loadPostTaxonomy($posts);
 
         // Obtener categorías para sidebar
-        $categoriesQuery = BlogCategory::query();
+        $categoriesQuery = BlogCategory::query()->whereRaw('deleted_at IS NULL');
         if ($tenantId !== null) {
             $categoriesQuery->where('tenant_id', $tenantId);
         } else {
@@ -260,7 +276,7 @@ class BlogController
         $showBriefs = themeOption('blog.blog_show_briefs', false);
         if ($showBriefs && $showBriefs !== '0') {
             $briefsCount = (int) themeOption('blog.blog_briefs_count', 10);
-            $briefsQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL)")
+            $briefsQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
                 ->where('post_type', 'brief')
                 ->orderBy('published_at', 'DESC');
             if ($tenantId !== null) {
@@ -276,7 +292,7 @@ class BlogController
         if ($listLang !== null) {
             [$featuredPosts] = $this->languagePosts($listLang, $tenantId, 10, 0, '', ' AND p.featured = 1', [], true);
         } else {
-        $featuredQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL)")
+        $featuredQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
             ->where('featured', 1)
             ->where('post_type', '!=', 'brief')
             ->where('post_type', '!=', 'docs')
@@ -334,6 +350,27 @@ class BlogController
 
         $post = $query->first();
 
+        // Slug de una traducción (/es/blog/titulo-en-castellano): la ruta /{prefijo}/{slug} llega aquí
+        // directamente, sin pasar por SlugRouter, y el slug traducido no está en blog_posts.slug
+        if (!$post) {
+            try {
+                $sql = "SELECT reference_id FROM slugs WHERE module = 'blog' AND slug = ? AND locale IS NOT NULL AND locale <> '' AND "
+                    . ($tenantId !== null ? 'tenant_id = ?' : 'tenant_id IS NULL') . ' LIMIT 1';
+                $st = \Screenart\Musedock\Database::connect()->prepare($sql);
+                $st->execute($tenantId !== null ? [$slug, $tenantId] : [$slug]);
+                $refId = (int) $st->fetchColumn();
+                if ($refId > 0) {
+                    $candidate = BlogPost::find($refId);
+                    if ($candidate && $candidate->status === 'published'
+                        && ($tenantId !== null ? (int) $candidate->tenant_id === (int) $tenantId : empty($candidate->tenant_id))) {
+                        $post = $candidate;
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('Blog translated slug lookup: ' . $e->getMessage());
+            }
+        }
+
         if (!$post) {
             http_response_code(404);
             return View::renderTheme('404', []);
@@ -379,6 +416,11 @@ class BlogController
                     // El visitante eligió otro idioma: llevarle a su versión (Google no lleva cookies)
                     \Screenart\Musedock\Services\LanguageUrl::redirect($languagePaths[$chosen], 302);
                 }
+                // Dirección antigua del post (slug anterior guardado como alias): 301 a la actual
+                $basePath = $languagePaths[$baseLocale] ?? null;
+                if ($basePath !== null && rtrim(\Screenart\Musedock\Services\LanguageUrl::originalPath(), '/') !== rtrim($basePath, '/')) {
+                    \Screenart\Musedock\Services\LanguageUrl::redirect($basePath, 301);
+                }
                 // La URL limpia siempre muestra el idioma base, sea cual sea el navegador
                 $GLOBALS['__request_lang'] = $baseLocale;
                 detectLanguage(true);
@@ -389,6 +431,109 @@ class BlogController
             \Screenart\Musedock\Services\LanguageUrl::redirect($languagePaths[$baseLocale], 301);
         }
 
+        return $this->renderPost($post, $tenantId);
+    }
+
+    /**
+     * Vista previa privada de un artículo en borrador o pendiente (/preview/{token}[/{idioma}]).
+     * No suma visitas, no redirige por idioma ni pinta nada que anuncie la página a buscadores.
+     */
+    public function preview($token, $locale = null)
+    {
+        $preview = \Screenart\Musedock\Services\BlogPreview::class;
+        $tenantId = TenantManager::currentTenantId();
+        $found = null;
+        try {
+            $found = $preview::resolve((string) $token, $tenantId);
+        } catch (\Throwable $e) {
+            error_log('BlogPreview: ' . get_class($e));
+        }
+
+        $post = $found ? BlogPost::find((int) $found['post']['id']) : null;
+        $publicPaths = [];
+        $locales = [];
+        $baseLocale = '';
+        if ($post) {
+            $baseLocale = (string) ($post->base_locale ?: site_default_language());
+            $publicPaths = \Screenart\Musedock\Services\LanguageUrl::postPaths($post);
+            $locales = array_keys($publicPaths);
+            if (!in_array($baseLocale, $locales, true)) {
+                $baseLocale = (string) ($locales[0] ?? $baseLocale);
+            }
+        }
+
+        // Enlace no válido, caducado, desactivado, de otro sitio o idioma inexistente: siempre el mismo 404
+        if (!$post || ($locale !== null && !in_array($locale, $locales, true))) {
+            $this->previewHeaders();
+            try {
+                (new \Screenart\Musedock\Services\Mcp\Direct\Store())->limit('blog-preview:' . hash('sha256', \Screenart\Musedock\Security\IPHelper::getRealIP()), 30, 600);
+            } catch (\PDOException $e) {
+                error_log('BlogPreview limit: ' . get_class($e));
+            } catch (\RuntimeException $e) {
+                http_response_code(429);
+                return 'Demasiados intentos. Vuelve a intentarlo más tarde. / Too many attempts. Please try again later.';
+            } catch (\Throwable $e) {
+                error_log('BlogPreview limit: ' . get_class($e));
+            }
+            http_response_code(404);
+            return \Screenart\Musedock\Services\BlogPreviewHtml::clean(View::renderTheme('404', []));
+        }
+
+        if ($found['published']) {
+            $this->previewHeaders();
+            header('Location: ' . ($publicPaths[$locale ?? $baseLocale] ?? reset($publicPaths)), true, 302);
+            return '';
+        }
+
+        $paths = [];
+        foreach ($locales as $code) {
+            $paths[$code] = $preview::path($token, $code === $baseLocale ? null : $code);
+        }
+        // ?lang=xx del selector del tema → dirección de vista previa de ese idioma
+        $requested = $_GET['lang'] ?? null;
+        if (is_string($requested) && isset($paths[$requested]) && $requested !== ($locale ?? $baseLocale)) {
+            $this->previewHeaders();
+            header('Location: ' . $paths[$requested], true, 302);
+            return '';
+        }
+
+        $GLOBALS['__request_lang'] = $locale ?? $baseLocale;
+        detectLanguage(true);
+        seo_set_language_urls($paths);
+        $preview::$rendering = true;
+        try {
+            $html = (string) $this->renderPost($post, $tenantId, true);
+        } finally {
+            $preview::$rendering = false;
+        }
+        $html = \Screenart\Musedock\Services\BlogPreviewHtml::transform($html, $locale ?? $baseLocale, $paths, $publicPaths, (string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')));
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+                && !\Screenart\Musedock\Services\BotClassifier::classify($_SERVER['HTTP_USER_AGENT'] ?? '')['is_bot']) {
+                $preview::touch((int) $post->id);
+            }
+        } catch (\Throwable $e) {
+            error_log('BlogPreview: ' . get_class($e));
+        }
+        $this->previewHeaders(); // al final: nada de lo pintado puede haberlas cambiado
+
+        return $html;
+    }
+
+    /** strict-origin (y no no-referrer): YouTube y Vimeo necesitan el origen, y así no reciben el token. */
+    private function previewHeaders(): void
+    {
+        header('Cache-Control: private, no-store');
+        header('X-Robots-Tag: noindex, nofollow, noarchive');
+        header('Referrer-Policy: strict-origin');
+    }
+
+    /**
+     * Pinta un artículo en el idioma de la petición. Común a la página pública y a la vista previa
+     * (esta, sin comentarios, anterior/siguiente ni datos estructurados).
+     */
+    private function renderPost($post, ?int $tenantId, bool $preview = false)
+    {
         // Detectar idioma y cargar traducción si existe
         $currentLang = detectLanguage();
         $translation = null;
@@ -424,6 +569,16 @@ class BlogController
             foreach (['seo_title', 'seo_description', 'seo_keywords'] as $field) {
                 $post->$field = $displayData->$field;
             }
+            // Los temas pintan título, texto y extracto desde $post: en la versión traducida
+            // salía el título en el idioma base y el cuerpo sin traducir (solo en memoria)
+            foreach (['title', 'content', 'excerpt'] as $field) {
+                if (!empty($translation->$field)) {
+                    $post->$field = $translation->$field;
+                }
+            }
+        }
+        if ($preview && empty($post->published_at)) {
+            $post->published_at = date('Y-m-d H:i:s'); // un borrador no tiene fecha: se enseña la de hoy (solo en memoria)
         }
         $displayData->featured_image = $post->featured_image;
         $displayData->published_at = $post->published_at;
@@ -432,6 +587,7 @@ class BlogController
         try {
             $post->categories = $post->categories();
             $post->tags = $post->tags();
+            \Screenart\Musedock\Services\TagTranslation::apply($post->tags);
         } catch (\Throwable $e) {
             $post->categories = [];
             $post->tags = [];
@@ -449,8 +605,13 @@ class BlogController
             'terms-and-conditions'
         );
         // Sistema de comentarios apagado en el sitio: ninguna entrada los muestra (la plantilla lee $post->allow_comments)
-        if (!BlogComment::commentsSystemEnabled()) {
+        if ($preview || !BlogComment::commentsSystemEnabled()) {
             $post->allow_comments = 0;
+        }
+        if ($preview) {
+            $post->canonical_url = null;
+            $post->robots_directive = null;
+            $post->show_views = 0;
         }
         if ((bool)($post->allow_comments ?? false)) {
             try {
@@ -467,7 +628,7 @@ class BlogController
         }
 
         // Obtener categorías para sidebar
-        $categoriesQuery = BlogCategory::query();
+        $categoriesQuery = BlogCategory::query()->whereRaw('deleted_at IS NULL');
         if ($tenantId !== null) {
             $categoriesQuery->where('tenant_id', $tenantId);
         } else {
@@ -480,7 +641,7 @@ class BlogController
         // Navegación prev/next (misma categoría de post_type: brief↔brief, post↔post)
         $prevPost = null;
         $nextPost = null;
-        try {
+        if (!$preview) try {
             $pdo = \Screenart\Musedock\Database::connect();
             $postType = $post->post_type ?? 'post';
             $tenantCondition = $tenantId !== null
@@ -494,41 +655,98 @@ class BlogController
 
             $pubAt = $post->published_at;
             if ($pubAt instanceof \DateTime || $pubAt instanceof \DateTimeInterface) {
-                $pubAt = $pubAt->format('Y-m-d H:i:s');
+                // Con microsegundos: sin ellos el propio artículo contaba como «posterior» a sí mismo
+                $pubAt = $pubAt->format('Y-m-d H:i:s.u');
             }
 
             // Previous: post más reciente anterior al actual
             $stmt = $pdo->prepare("
-                SELECT id, title, slug, featured_image, post_type
+                SELECT id, tenant_id, title, slug, base_locale, featured_image, post_type
                 FROM blog_posts
-                WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL)
-                  AND published_at < ?
+                WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL
+                  AND published_at < ? AND id <> ?
                   {$tenantCondition}
                   {$typeCondition}
                 ORDER BY published_at DESC
                 LIMIT 1
             ");
-            $stmt->execute([$pubAt]);
+            $stmt->execute([$pubAt, (int) $post->id]);
             $prevPost = $stmt->fetch(\PDO::FETCH_OBJ) ?: null;
 
             // Next: post más antiguo posterior al actual
             $stmt = $pdo->prepare("
-                SELECT id, title, slug, featured_image, post_type
+                SELECT id, tenant_id, title, slug, base_locale, featured_image, post_type
                 FROM blog_posts
-                WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL)
-                  AND published_at > ?
+                WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL
+                  AND published_at > ? AND id <> ?
                   {$tenantCondition}
                   {$typeCondition}
                 ORDER BY published_at ASC
                 LIMIT 1
             ");
-            $stmt->execute([$pubAt]);
+            $stmt->execute([$pubAt, (int) $post->id]);
             $nextPost = $stmt->fetch(\PDO::FETCH_OBJ) ?: null;
+            $this->localizeNeighbours([$prevPost, $nextPost]);
         } catch (\Throwable $e) {
             // Silently fail - navigation is non-critical
         }
 
-        // Generate Article + BreadcrumbList JSON-LD (passed as global data so layout <head> can use it)
+        if (!$preview) {
+            View::addGlobalData(['__jsonld_article' => $this->articleJsonLd($post, $displayData)]);
+        }
+
+        // Use docs template if post_type is 'docs'
+        $templatePath = ($post->post_type ?? 'post') === 'docs' ? 'blog/single-docs' : 'blog/single';
+
+        return View::renderTheme($templatePath, [
+            'post' => $post,
+            'translation' => $displayData,
+            'categories' => $categories,
+            'prevPost' => $prevPost,
+            'nextPost' => $nextPost,
+            'comments' => $comments,
+            'commentsCount' => count($comments),
+            'commentsCaptchaRequired' => $commentsCaptchaRequired,
+            'commentsPrivacyUrl' => $commentsPrivacyUrl,
+            'commentsTermsUrl' => $commentsTermsUrl,
+        ]);
+    }
+
+    /**
+     * «Anterior» y «Siguiente» en el idioma de la página: título traducido y dirección de esa versión.
+     * Un artículo que no existe en ese idioma se queda como estaba.
+     *
+     * @param array<object|null> $posts
+     */
+    private function localizeNeighbours(array $posts): void
+    {
+        $posts = array_values(array_filter($posts));
+        $lang = function_exists('detectLanguage') ? (string) detectLanguage() : '';
+        if (!$posts || $lang === '') {
+            return;
+        }
+        $pdo = \Screenart\Musedock\Database::connect();
+        $paths = \Screenart\Musedock\Services\LanguageUrl::postPathsBatch($posts);
+        foreach ($posts as $post) {
+            $own = $paths[(int) $post->id] ?? [];
+            if (count($own) < 2 || empty($own[$lang])) {
+                continue;
+            }
+            $post->public_url = $own[$lang];
+            if ($lang !== (string) ($post->base_locale ?: site_default_language())) {
+                $q = $pdo->prepare('SELECT title FROM blog_post_translations WHERE post_id = ? AND locale = ? LIMIT 1');
+                $q->execute([(int) $post->id, $lang]);
+                $title = trim((string) $q->fetchColumn());
+                if ($title !== '') {
+                    $post->title = $title;
+                }
+            }
+        }
+    }
+
+    /** Article + BreadcrumbList JSON-LD (passed as global data so layout <head> can use it) */
+    private function articleJsonLd($post, object $displayData): string
+    {
         $siteUrl = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
         $postUrl = $siteUrl . '/' . ltrim(blog_url($post->slug), '/');
         $siteName = function_exists('site_setting') ? site_setting('site_name', '') : '';
@@ -539,14 +757,40 @@ class BlogController
         $modDate = is_string($post->updated_at) ? $post->updated_at : (is_object($post->updated_at) ? $post->updated_at->format('c') : $pubDate);
         $postImage = !empty($post->featured_image) ? (str_starts_with($post->featured_image, 'http') ? $post->featured_image : $siteUrl . '/' . ltrim($post->featured_image, '/')) : '';
 
-        // Author name
-        $authorName = $siteName;
+        // Author name: el MISMO que ve el lector en la firma del artículo (vista blog/single):
+        // un post publicado por el superadmin dentro de un tenant se firma con el administrador raíz del tenant;
+        // si no, con la cuenta del tipo que corresponda (admin, superadmin o user).
+        $authorName = '';
         try {
             if (!empty($post->user_id)) {
-                $authorRow = Database::query("SELECT name FROM admins WHERE id = ? LIMIT 1", [$post->user_id])->fetch(\PDO::FETCH_OBJ);
-                if ($authorRow && !empty($authorRow->name)) $authorName = $authorRow->name;
+                if (($post->user_type ?? '') === 'superadmin' && !empty($post->tenant_id)) {
+                    $rootRow = \Screenart\Musedock\Database::query("SELECT name FROM admins WHERE tenant_id = ? AND is_root_admin = 1 LIMIT 1", [$post->tenant_id])->fetch(\PDO::FETCH_OBJ);
+                    $authorName = $rootRow->name ?? '';
+                }
+                if ($authorName === '') {
+                    $authorAcc = match ($post->user_type ?? 'admin') {
+                        'superadmin' => \Screenart\Musedock\Models\SuperAdmin::find($post->user_id),
+                        'admin' => \Screenart\Musedock\Models\Admin::find($post->user_id),
+                        'user' => \Screenart\Musedock\Models\User::find($post->user_id),
+                        default => null,
+                    };
+                    $authorName = trim((string) ($authorAcc->name ?? ''));
+                }
             }
         } catch (\Throwable $e) {}
+        // Sin nombre, o con el nombre del propio sitio: firma el medio (Organization), no una persona inventada.
+        // Se compara sin mayúsculas, sin lo que va entre paréntesis y sin signos: «NYC Films Infest» y
+        // «Films Infest (New York City)» son el mismo medio, no una persona.
+        $ldNorm = static fn (string $s): string => str_replace('-', ' ', \Screenart\Musedock\Models\Admin::slugify((string) preg_replace('/\([^)]*\)/u', '', $s)));
+        $nAuthor = $ldNorm($authorName);
+        $nSite = $ldNorm((string) $siteName);
+        // Firmas colectivas habituales en prensa («Redacción», «Staff»…): son el medio, no una persona.
+        $authorIsOrg = $nAuthor === ''
+            || preg_match('/^(redaccion|redaccio|redaction|redazione|redaktion|staff|equipo|equip|team|newsroom|editorial|editorial team|equipo editorial)( |$)/', $nAuthor) === 1
+            || ($nSite !== '' && ($nAuthor === $nSite
+                || (strlen($nSite) >= 5 && str_contains($nAuthor, $nSite))
+                || (strlen($nAuthor) >= 5 && str_contains($nSite, $nAuthor))));
+        if ($authorName === '') $authorName = $siteName;
 
         $articleLd = [
             '@type' => 'Article',
@@ -555,10 +799,35 @@ class BlogController
             'url' => $postUrl,
             'datePublished' => $pubDate,
             'dateModified' => $modDate,
-            'author' => ['@type' => 'Person', 'name' => $authorName],
+            'author' => ['@type' => $authorIsOrg ? 'Organization' : 'Person', 'name' => $authorName],
             'publisher' => ['@type' => 'Organization', 'name' => $siteName, 'url' => $siteUrl . '/'],
             'mainEntityOfPage' => ['@type' => 'WebPage', '@id' => $postUrl],
         ];
+        // Si quien firma tiene la página pública de autor activada, el autor del JSON-LD apunta a ella.
+        try {
+            $ldAdminId = blog_author_admin_id($post);
+            if ($ldAdminId !== null) {
+                $ldAuthorPage = \Screenart\Musedock\Database::query("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1", [$ldAdminId])->fetch(\PDO::FETCH_OBJ);
+                if ($ldAuthorPage && $ldAuthorPage->author_page_enabled && $ldAuthorPage->author_slug) {
+                    $articleLd['author']['url'] = $siteUrl . blog_url($ldAuthorPage->author_slug, 'author');
+                }
+            }
+        } catch (\Throwable $e) {}
+        // Sindicación: una copia con canonical a otro dominio declara ese original como página
+        // principal; un artículo derivado (source_url) cita la pieza en la que se basa.
+        $canonExt = trim((string) ($post->canonical_url ?? ''));
+        if ($canonExt !== '' && preg_match('#^https?://#i', $canonExt)) {
+            $bareHost = fn ($h) => preg_replace('/^www\./', '', strtolower((string) $h));
+            if ($bareHost(parse_url($canonExt, PHP_URL_HOST)) !== $bareHost(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0])) {
+                $articleLd['url'] = $canonExt;
+                $articleLd['mainEntityOfPage']['@id'] = $canonExt;
+                $articleLd['isBasedOn'] = $canonExt;
+            }
+        }
+        $sourceUrl = trim((string) ($post->source_url ?? ''));
+        if ($sourceUrl !== '' && preg_match('#^https?://#i', $sourceUrl) && empty($articleLd['isBasedOn'])) {
+            $articleLd['isBasedOn'] = $sourceUrl;
+        }
         if ($postImage) $articleLd['image'] = $postImage;
         if ($siteLogo) $articleLd['publisher']['logo'] = ['@type' => 'ImageObject', 'url' => $siteUrl . '/' . ltrim(function_exists('public_file_url') ? public_file_url($siteLogo) : $siteLogo, '/')];
 
@@ -584,25 +853,7 @@ class BlogController
         }
         $breadcrumbs['itemListElement'][] = ['@type' => 'ListItem', 'position' => $pos, 'name' => $seoTitle];
 
-        View::addGlobalData([
-            '__jsonld_article' => json_encode(['@context' => 'https://schema.org', '@graph' => [$articleLd, $breadcrumbs]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP),
-        ]);
-
-        // Use docs template if post_type is 'docs'
-        $templatePath = ($post->post_type ?? 'post') === 'docs' ? 'blog/single-docs' : 'blog/single';
-
-        return View::renderTheme($templatePath, [
-            'post' => $post,
-            'translation' => $displayData,
-            'categories' => $categories,
-            'prevPost' => $prevPost,
-            'nextPost' => $nextPost,
-            'comments' => $comments,
-            'commentsCount' => count($comments),
-            'commentsCaptchaRequired' => $commentsCaptchaRequired,
-            'commentsPrivacyUrl' => $commentsPrivacyUrl,
-            'commentsTermsUrl' => $commentsTermsUrl,
-        ]);
+        return (string) json_encode(['@context' => 'https://schema.org', '@graph' => [$articleLd, $breadcrumbs]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 
     /**
@@ -956,7 +1207,7 @@ class BlogController
         $tenantId = TenantManager::currentTenantId();
 
         // Buscar categoría
-        $categoryQuery = BlogCategory::where('slug', $slug);
+        $categoryQuery = BlogCategory::where('slug', $slug)->whereRaw('deleted_at IS NULL');
         if ($tenantId !== null) {
             $categoryQuery->where('tenant_id', $tenantId);
         } else {
@@ -971,6 +1222,9 @@ class BlogController
 
         // Obtener número de posts por página desde settings
         $postsPerPage = (int) tenant_setting('posts_per_page', setting('posts_per_page', 10));
+        if (($category->slug ?? '') === 'brief') {
+            $postsPerPage = max(1, min(100, (int) tenant_setting('briefs_per_page', $postsPerPage)));
+        }
         $currentPage = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
         $offset = ($currentPage - 1) * $postsPerPage;
 
@@ -1065,7 +1319,7 @@ class BlogController
         $tenantId = TenantManager::currentTenantId();
 
         // Buscar etiqueta
-        $tagQuery = BlogTag::where('slug', $slug);
+        $tagQuery = BlogTag::where('slug', $slug)->whereRaw('deleted_at IS NULL');
         if ($tenantId !== null) {
             $tagQuery->where('tenant_id', $tenantId);
         } else {
@@ -1077,6 +1331,8 @@ class BlogController
             http_response_code(404);
             return View::renderTheme('404', []);
         }
+
+        \Screenart\Musedock\Services\TagTranslation::apply([$tag]);
 
         // Obtener número de posts por página desde settings
         $postsPerPage = (int) tenant_setting('posts_per_page', setting('posts_per_page', 10));
@@ -1174,7 +1430,7 @@ class BlogController
         $pdo = \Screenart\Musedock\Database::connect();
 
         // Buscar autor por slug
-        $authorSql = "SELECT id, name, avatar, bio, social_twitter, social_linkedin, social_github, social_website, author_slug, author_page_enabled, tenant_id FROM admins WHERE author_slug = ?";
+        $authorSql = "SELECT id, name, avatar, bio, social_twitter, social_linkedin, social_github, social_website, author_slug, author_page_enabled, tenant_id, is_root_admin FROM admins WHERE author_slug = ?";
         if ($tenantId !== null) {
             $authorSql .= " AND tenant_id = ?";
             $authorStmt = $pdo->prepare($authorSql);
@@ -1198,7 +1454,11 @@ class BlogController
         $offset = ($currentPage - 1) * $postsPerPage;
 
         // Listado por idioma (null = el sitio no lo usa y todo va como siempre)
-        $where = " AND p.user_id = ? AND p.user_type = 'admin'";
+        // El administrador raíz de un tenant también firma lo que publica el superadmin dentro de ese tenant
+        // (es la firma que ve el lector en el artículo), así que su página de autor lo incluye.
+        $authorIsRoot = $tenantId !== null && !empty($author->is_root_admin);
+        $authorOr = $authorIsRoot ? " OR p.user_type = 'superadmin'" : '';
+        $where = " AND ((p.user_id = ? AND p.user_type = 'admin')" . $authorOr . ")";
         $listLang = $this->listLanguage(fn (string $l): bool => $this->languagePosts($l, $tenantId, 1, 0, '', $where, [$author->id])[1] > 0);
         if ($listLang !== null) {
             [$posts, $totalPosts] = $this->languagePosts($listLang, $tenantId, $postsPerPage, $offset, '', $where, [$author->id]);
@@ -1216,7 +1476,7 @@ class BlogController
         }
 
         // Contar posts del autor
-        $countSql = "SELECT COUNT(*) as total FROM blog_posts WHERE user_id = ? AND user_type = 'admin' AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL";
+        $countSql = "SELECT COUNT(*) as total FROM blog_posts WHERE ((user_id = ? AND user_type = 'admin')" . ($authorIsRoot ? " OR user_type = 'superadmin'" : '') . ") AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL";
         if ($tenantId !== null) {
             $countSql .= " AND tenant_id = ?";
             $countStmt = $pdo->prepare($countSql);
@@ -1237,7 +1497,7 @@ class BlogController
                        COALESCE(pt.content, p.content) as content
                 FROM blog_posts p
                 LEFT JOIN blog_post_translations pt ON p.id = pt.post_id AND pt.locale = ?
-                WHERE p.user_id = ? AND p.user_type = 'admin' AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL";
+                WHERE ((p.user_id = ? AND p.user_type = 'admin')" . $authorOr . ") AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL";
         if ($tenantId !== null) {
             $sql .= " AND p.tenant_id = ?";
         } else {
@@ -1285,7 +1545,7 @@ class BlogController
         } else {
             $sql .= " WHERE (c.tenant_id IS NULL OR c.tenant_id = 0)";
         }
-        $sql .= " GROUP BY c.id ORDER BY c.name ASC";
+        $sql .= " AND c.deleted_at IS NULL GROUP BY c.id ORDER BY c.name ASC";
 
         $stmt = $pdo->prepare($sql);
         if ($tenantId !== null) {
@@ -1294,6 +1554,7 @@ class BlogController
             $stmt->execute();
         }
         $categories = $stmt->fetchAll(\PDO::FETCH_OBJ);
+        \Screenart\Musedock\Services\CategoryTranslation::apply($categories);
 
         return View::renderTheme('blog/categories', [
             'categories' => $categories
@@ -1318,7 +1579,7 @@ class BlogController
         } else {
             $sql .= " WHERE (t.tenant_id IS NULL OR t.tenant_id = 0)";
         }
-        $sql .= " GROUP BY t.id ORDER BY t.name ASC";
+        $sql .= " AND t.deleted_at IS NULL GROUP BY t.id ORDER BY t.name ASC";
 
         $stmt = $pdo->prepare($sql);
         if ($tenantId !== null) {
@@ -1327,6 +1588,7 @@ class BlogController
             $stmt->execute();
         }
         $tags = $stmt->fetchAll(\PDO::FETCH_OBJ);
+        \Screenart\Musedock\Services\TagTranslation::apply($tags);
 
         return View::renderTheme('blog/tags', [
             'tags' => $tags

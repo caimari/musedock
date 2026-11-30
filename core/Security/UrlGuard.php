@@ -18,6 +18,10 @@ class UrlGuard
      */
     public static function resolvePublicIp(string $url): ?string
     {
+        // PHP and libcurl must agree on the authority and path they parse.
+        if (!filter_var($url, FILTER_VALIDATE_URL) || preg_match('/[\\\\\s\x00-\x1f\x7f]/', $url)) {
+            return null;
+        }
         $parts = parse_url($url);
         $scheme = strtolower($parts['scheme'] ?? '');
         $host = $parts['host'] ?? '';
@@ -60,13 +64,37 @@ class UrlGuard
 
     public static function isPublicIp(string $ip): bool
     {
-        return filter_var(
+        if (filter_var(
             $ip,
             FILTER_VALIDATE_IP,
             FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        ) !== false
-            // Rangos que PHP no marca como privados/reservados en todas las versiones
-            && !preg_match('/^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|169\.254\.|::ffff:|fe80:|fc|fd)/i', $ip);
+        ) === false) {
+            return false;
+        }
+
+        $packed = inet_pton($ip);
+        $a = ord($packed[0]);
+        $b = ord($packed[1]);
+        if (strlen($packed) === 4) {
+            $c = ord($packed[2]);
+            // Shared, multicast, benchmarking and special-purpose ranges are not
+            // consistently excluded by PHP's NO_PRIV_RANGE / NO_RES_RANGE flags.
+            return $a !== 0 && $a < 224
+                && !($a === 100 && $b >= 64 && $b <= 127)
+                && !($a === 169 && $b === 254)
+                && !($a === 192 && $b === 0 && ($c === 0 || $c === 2))
+                && !($a === 192 && $b === 88 && $c === 99)
+                && !($a === 198 && ($b === 18 || $b === 19 || ($b === 51 && $c === 100)))
+                && !($a === 203 && $b === 0 && $c === 113);
+        }
+
+        // Only IPv6 global unicast. In particular, reject mapped IPv4, NAT64,
+        // multicast, Teredo and 6to4 addresses which can tunnel to private IPv4.
+        return ($a & 0xe0) === 0x20
+            && substr($packed, 0, 2) !== "\x20\x02"
+            && !(substr($packed, 0, 2) === "\x20\x01" && ord($packed[2]) < 2)
+            && substr($packed, 0, 4) !== "\x20\x01\x0d\xb8"
+            && !(substr($packed, 0, 2) === "\x3f\xff" && (ord($packed[2]) & 0xf0) === 0);
     }
 
     /**
@@ -91,28 +119,31 @@ class UrlGuard
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => false,
                 CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROXY          => '', // A proxy would resolve the host again.
                 CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_TIMEOUT        => $timeout,
                 CURLOPT_CONNECTTIMEOUT => 5,
                 CURLOPT_USERAGENT      => 'MuseDock CMS',
                 CURLOPT_RESOLVE        => [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
                 CURLOPT_HEADER         => false,
                 CURLOPT_WRITEFUNCTION  => function ($ch, $chunk) use (&$body, &$tooBig, $maxBytes) {
-                    $body .= $chunk;
-                    if (strlen($body) > $maxBytes) {
+                    if (strlen($body) + strlen($chunk) > $maxBytes) {
                         $tooBig = true;
                         return 0; // aborta la transferencia
                     }
+                    $body .= $chunk;
                     return strlen($chunk);
                 },
             ]);
 
-            curl_exec($ch);
+            $success = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $location = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
             curl_close($ch);
 
-            if ($tooBig) {
+            if ($tooBig || $success === false) {
                 return null;
             }
 

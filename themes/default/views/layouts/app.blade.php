@@ -1188,7 +1188,7 @@ body.layout-sidebar::after {
 .sidebar-nav-item:hover > .sidebar-nav-submenu { display: block; }
 .sidebar-nav-submenu {
     position: absolute !important; top: 0 !important; left: 100% !important;
-    width: 200px !important; background: rgba(51,51,51,0.91) !important;
+    width: 200px !important; background: var(--header-bg-color, #333) !important;
     padding: 20px 0 !important; margin: 0 !important;
     border-right: 4px solid var(--header-link-hover-color, #f1c311) !important;
     z-index: 1000 !important; list-style: none;
@@ -1198,6 +1198,11 @@ body.layout-sidebar::after {
     background: none !important; border: none !important; padding: 8px 20px !important;
 }
 .sidebar-nav-submenu .sidebar-nav-item::before { display: none !important; }
+/* El panel lateral tenía overflow-y:auto y recortaba el desplegable (left:100%).
+   Con altura de pantalla suficiente se deja visible; en pantallas bajas sigue con scroll. */
+@media (min-height: 640px) {
+    .musedock-sidebar-nav { overflow: visible !important; max-height: none !important; }
+}
 .sidebar-nav-submenu .sidebar-nav-link {
     font-size: 11px !important; padding: 0 0 10px 0 !important;
     text-transform: none !important; border-bottom: 1px dashed rgba(255,255,255,0.15) !important;
@@ -1567,9 +1572,15 @@ body.footer-boxed .footer-minimal-legal > .container {
     padding-left: 0 !important;
     padding-right: 0 !important;
 }
+/* En boxed, la capa interna del header no añade margen: logo y menú alineados con el contenido */
+body.header-boxed .musedock-header .header-container {
+    max-width: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
 /* El contenido de pagina tambien se limita al mismo ancho en modo boxed */
-body.header-boxed main > .container,
-body.header-boxed main > .container-fluid {
+body.header-boxed main > .container:not(.has-full-width-slider):not(:has(.festival-inner-hero)):not(:has(.element-hero.full-width)),
+body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.festival-inner-hero)):not(:has(.element-hero.full-width)) {
     max-width: var(--content-max-width, 1140px) !important;
     margin: 0 auto !important;
     padding-left: 0 !important;
@@ -1586,8 +1597,8 @@ body.header-boxed main > .container-fluid {
     body.footer-boxed .footer-bottom-area > .container,
     body.footer-boxed .footer-minimal-copyright > .container,
     body.footer-boxed .footer-minimal-legal > .container,
-    body.header-boxed main > .container,
-    body.header-boxed main > .container-fluid,
+    body.header-boxed main > .container:not(.has-full-width-slider):not(:has(.festival-inner-hero)):not(:has(.element-hero.full-width)),
+    body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.festival-inner-hero)):not(:has(.element-hero.full-width)),
     .sidebar-layout-content main .container,
     .sidebar-layout-content .footer-sidebar-layout .container,
     .musedock-sidebar-mobile-header .container,
@@ -1605,8 +1616,8 @@ body.header-boxed main > .container-fluid {
     body.footer-boxed .footer-bottom-area > .container,
     body.footer-boxed .footer-minimal-copyright > .container,
     body.footer-boxed .footer-minimal-legal > .container,
-    body.header-boxed main > .container,
-    body.header-boxed main > .container-fluid,
+    body.header-boxed main > .container:not(.has-full-width-slider):not(:has(.festival-inner-hero)):not(:has(.element-hero.full-width)),
+    body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.festival-inner-hero)):not(:has(.element-hero.full-width)),
     .sidebar-layout-content main .container,
     .sidebar-layout-content .footer-sidebar-layout .container,
     .musedock-sidebar-mobile-header .container,
@@ -1839,6 +1850,8 @@ body.header-boxed main > .container-fluid {
     transition: background-color .15s ease;
 }
 footer .lang-select .lang-btn, .footer-area .lang-select .lang-btn { color: var(--footer-text-color, #374151); }
+/* Hueco fijo para la flecha (::after, a la derecha): ningún CSS de tenant debe poder pisarlo y montar la flecha sobre el texto. */
+html body .lang-select .lang-btn { padding-right: 32px !important; }
 .lang-select .lang-btn::before {
     content: ''; display: inline-block; width: 16px; height: 16px; flex-shrink: 0;
     background: currentColor;
@@ -1939,6 +1952,35 @@ footer .lang-select .lang-btn, .footer-area .lang-select .lang-btn { color: var(
     .header-layout-logo-above .logo-above-brand-center {
         padding: 0 48px;
         max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+    /* El logo nunca más ancho que el hueco entre márgenes: si no, la fila crece y la
+       hamburguesa se sale de la pantalla (logos anchos o CSS del sitio con width fijo) */
+    .musedock-header.header-layout-logo-above .logo-above-brand-center > a,
+    .musedock-header.header-layout-logo-above .logo-above-brand-center > a > div {
+        max-width: 100%;
+    }
+    .musedock-header.header-layout-logo-above .logo-above-brand-center .header-brand-logo {
+        max-width: 100% !important;
+        height: auto !important;
+    }
+    /* La barra de búsqueda/idioma no debe recortar el desplegable de idiomas (quedaba tapado e impulsable) */
+    .musedock-header .header-logo-above-nav .container {
+        overflow: visible !important;
+    }
+    /* Barra de buscador (+ idioma) en móvil: el buscador ocupa todo el ancho libre, sin hueco en blanco */
+    .musedock-header .header-logo-above-nav .header-actions {
+        flex-wrap: nowrap !important;
+    }
+    .musedock-header .header-logo-above-nav .header-actions .md-header-inline-search {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        max-width: none !important;
+        min-width: 0 !important;
+    }
+    .musedock-header .header-logo-above-nav .header-actions .md-nav-language {
+        flex: 0 0 auto;
     }
     .header-layout-logo-above .logo-above-mobile-toggle {
         position: absolute;
@@ -2168,6 +2210,52 @@ footer .lang-select .lang-btn, .footer-area .lang-select .lang-btn { color: var(
     font-size: 16px;
 }
 
+/* Menú móvil con la personalidad de cada web: toma los colores de la cabecera
+   (--header-bg-color, --header-link-color, --header-link-hover-color). Sin ajustes, queda blanco/gris como antes. */
+.mobile-menu {
+    background: var(--header-bg-color, #fff);
+    color: var(--header-link-color, #333);
+    --mm-line: rgba(127,127,127,.18);
+    --mm-line: color-mix(in srgb, var(--header-link-color, #333) 16%, transparent);
+}
+.mobile-menu-header,
+.mobile-nav li,
+.mobile-languages,
+.mobile-cta { border-color: var(--mm-line) !important; }
+.mobile-menu .close-menu,
+.mobile-menu .mobile-nav a,
+.mobile-menu .mobile-languages h4,
+.mobile-menu .mobile-languages .mobile-languages-heading { color: var(--header-link-color, #333); }
+.mobile-menu .mobile-submenu a { color: var(--header-link-color, #555); opacity: .85; }
+.mobile-menu .close-menu:hover,
+.mobile-menu .mobile-nav a:hover,
+.mobile-menu .mobile-submenu a:hover { color: var(--header-link-hover-color, #ff5e15); opacity: 1; }
+.mobile-menu .mobile-item.has-children > a::after { border-color: currentColor; opacity: .55; }
+.mobile-menu .mobile-lang-select select {
+    background-color: transparent;
+    color: var(--header-link-color, #333);
+    border-color: var(--mm-line);
+}
+.mobile-menu .mobile-lang-select select option { color: #222; background: #fff; }
+.mobile-menu .mobile-lang-select .nice-select {
+    width: 100%;
+    background-color: transparent !important;
+    color: var(--header-link-color, #333) !important;
+    border-color: var(--mm-line) !important;
+}
+.mobile-menu .mobile-lang-select .nice-select::after { border-color: currentColor !important; }
+.mobile-menu .mobile-lang-select .nice-select .nice-select-dropdown { width: 100%; background: #fff; }
+.mobile-menu .mobile-lang-select .nice-select .option { color: #222; }
+.mobile-menu .mobile-menu-search form > div { border-color: var(--mm-line) !important; }
+.mobile-menu .mobile-menu-search input { background: transparent !important; color: var(--header-link-color, #333); }
+
+/* Enlaces sin subrayado en todas las webs (también al pasar el ratón).
+   El :not(#__md) sube la especificidad para ganar a reglas antiguas de temas y personalizaciones. */
+html body a:not(#__md),
+html body a:not(#__md):hover,
+html body a:not(#__md):focus,
+html body a:not(#__md):visited { text-decoration: none !important; }
+
 /* Overlay oscuro detrás del menú móvil */
 .mobile-overlay {
     position: fixed;
@@ -2224,8 +2312,14 @@ body.mobile-menu-open {
     $__ps = themeOption('structure.page_structure', 'classic');
     $__hl = themeOption('header.header_layout', 'default');
     $__isSidebar = ($__ps === 'sidebar' || ($__ps === 'classic' && $__hl === 'sidebar'));
+    // Ancho de cabecera/pie: full | boxed | boxed_inner (boxed salvo en la portada, para portadas con slider a todo el ancho)
+    $__reqPath = trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
+    $__isHomeReq = $__reqPath === '' || preg_match('#^[a-z]{2}$#', $__reqPath) === 1;
+    $__boxedFor = fn($w) => $w === 'boxed' || ($w === 'boxed_inner' && !$__isHomeReq);
+    $__headerBoxed = $__boxedFor(themeOption('header.header_content_width', 'full'));
+    $__footerBoxed = $__boxedFor(themeOption('footer.footer_content_width', 'full'));
 @endphp
-<body class="{{ in_array(themeOption('header.header_layout', 'default'), ['logo-above','logo-above-left'], true) && themeOption('structure.page_structure', 'classic') !== 'sidebar' ? 'md-editorial-aligned' : '' }} {{ themeOption('topbar.topbar_enabled', true) && !$__isSidebar ? '' : 'no-topbar' }} {{ themeOption('header.header_content_width', 'full') === 'boxed' ? 'header-boxed' : '' }} {{ themeOption('footer.footer_content_width', 'full') === 'boxed' ? 'footer-boxed' : '' }} {{ $__isSidebar ? 'layout-sidebar' : '' }}">
+<body class="{{ in_array(themeOption('header.header_layout', 'default'), ['logo-above','logo-above-left'], true) && themeOption('structure.page_structure', 'classic') !== 'sidebar' ? 'md-editorial-aligned' : '' }} {{ themeOption('topbar.topbar_enabled', true) && !$__isSidebar ? '' : 'no-topbar' }} {{ $__headerBoxed ? 'header-boxed' : '' }} {{ $__footerBoxed ? 'footer-boxed' : '' }} {{ $__isSidebar ? 'layout-sidebar' : '' }}">
 {{-- Codigo personalizado del tenant despues de <body> --}}
 @php $_customBodyStartCode = site_setting('custom_body_start_code', ''); @endphp
 @if(!empty($_customBodyStartCode))
@@ -2271,12 +2365,29 @@ body.mobile-menu-open {
             $__pdo = \Screenart\Musedock\Database::connect();
             $__tid = tenant_id();
             if ($__tid) {
-                $__st = $__pdo->prepare("SELECT title, slug FROM blog_posts WHERE tenant_id = ? AND status = 'published' ORDER BY published_at DESC LIMIT 8");
+                $__st = $__pdo->prepare("SELECT id, tenant_id, title, slug, base_locale FROM blog_posts WHERE tenant_id = ? AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL ORDER BY published_at DESC LIMIT 8");
                 $__st->execute([$__tid]);
             } else {
-                $__st = $__pdo->query("SELECT title, slug FROM blog_posts WHERE tenant_id IS NULL AND status = 'published' ORDER BY published_at DESC LIMIT 8");
+                $__st = $__pdo->query("SELECT id, tenant_id, title, slug, base_locale FROM blog_posts WHERE tenant_id IS NULL AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL ORDER BY published_at DESC LIMIT 8");
             }
             $__topbarPosts = $__st->fetchAll(\PDO::FETCH_OBJ);
+            // Sitio multilingüe viendo otro idioma: título traducido y enlace a la URL de ese idioma
+            $__tpLang = function_exists('detectLanguage') ? detectLanguage() : null;
+            if ($__topbarPosts && $__tpLang && function_exists('site_default_language') && $__tpLang !== site_default_language()) {
+                $__tpIds = array_map(fn ($p) => (int) $p->id, $__topbarPosts);
+                $__tpSt = $__pdo->prepare('SELECT post_id, title FROM blog_post_translations WHERE locale = ? AND post_id IN (' . implode(',', $__tpIds) . ')');
+                $__tpSt->execute([$__tpLang]);
+                $__tpTitles = $__tpSt->fetchAll(\PDO::FETCH_KEY_PAIR);
+                $__tpPaths = \Screenart\Musedock\Services\LanguageUrl::postPathsBatch($__topbarPosts);
+                foreach ($__topbarPosts as $__tpp) {
+                    if (!empty($__tpTitles[$__tpp->id])) {
+                        $__tpp->title = $__tpTitles[$__tpp->id];
+                        if (!empty($__tpPaths[$__tpp->id][$__tpLang])) {
+                            $__tpp->__url = $__tpPaths[$__tpp->id][$__tpLang];
+                        }
+                    }
+                }
+            }
         } catch (\Exception $e) {}
     }
     $__hasTopbarTicker = !empty($__topbarPosts);
@@ -2308,12 +2419,12 @@ body.mobile-menu-open {
                <div class="topbar-ticker-marquee-wrap">
                    <div class="topbar-ticker-marquee">
                        @foreach($__topbarPosts as $__tp)
-                       <a href="{{ blog_url($__tp->slug) }}" class="topbar-ticker-item">
+                       <a href="{{ $__tp->__url ?? blog_url($__tp->slug) }}" class="topbar-ticker-item">
                            <i class="fas fa-circle"></i> {{ $__tp->title }}
                        </a>
                        @endforeach
                        @foreach($__topbarPosts as $__tp)
-                       <a href="{{ blog_url($__tp->slug) }}" class="topbar-ticker-item">
+                       <a href="{{ $__tp->__url ?? blog_url($__tp->slug) }}" class="topbar-ticker-item">
                            <i class="fas fa-circle"></i> {{ $__tp->title }}
                        </a>
                        @endforeach
@@ -2480,7 +2591,7 @@ body.mobile-menu-open {
         <div class="mobile-menu-search" style="padding: 0 20px 16px;">
             <form action="{{ url('/search') }}" method="GET">
                 <div style="display:flex; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
-                    <input type="text" name="q" placeholder="{{ ['en' => 'Search...', 'ca' => 'Cercar...'][$currentLang ?? 'es'] ?? 'Buscar...' }}" required minlength="2" style="flex:1; border:none; padding: 10px 14px; font-size: 15px; outline:none; background: #f8f8f8;">
+                    <input type="text" name="q" placeholder="{{ ['en' => 'Search...', 'ca' => 'Cercar...', 'de' => 'Suchen...'][$currentLang ?? 'es'] ?? 'Buscar...' }}" required minlength="2" style="flex:1; border:none; padding: 10px 14px; font-size: 15px; outline:none; background: #f8f8f8;">
                     <button type="submit" aria-label="{{ ($currentLang ?? 'es') === 'en' ? 'Search' : 'Buscar' }}" style="border:none; background: var(--header-link-hover-color, #ff5e15); color:#fff; padding: 10px 14px; cursor:pointer;">
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     </button>
@@ -2530,7 +2641,12 @@ body.mobile-menu-open {
              @endif
         </nav>
 
-        @if($showLangSelector && ($langSelectorEnabled ?? true))
+        @php
+            // También en el menú móvil cuando el sitio usa el selector de idioma de la barra (header.nav_language_select)
+            $__mobileLangOn = ($langSelectorEnabled ?? true)
+                || (themeOption('header.nav_language_select', false) && site_setting('force_lang', '') === '' && site_setting('show_language_switcher', '1') !== '0');
+        @endphp
+        @if($showLangSelector && $__mobileLangOn)
         <div class="mobile-languages">
             <div class="mobile-languages-heading">{{ __('mobile_menu.select_language') }}</div>
             <div class="mobile-lang-select">
@@ -2656,6 +2772,21 @@ document.querySelectorAll('.mobile-nav .mobile-item').forEach(function(item) {
     var submenu = item.querySelector('.mobile-submenu');
     if (submenu) {
         item.classList.add('has-children');
+        // El enlace padre solo abre/cierra el submenú: su propia página va como primer elemento del submenú
+        // (si no, en móvil no hay forma de llegar a «Historia», «Retiros y Eventos», etc.)
+        var parentLink = item.querySelector('a');
+        var parentHref = parentLink ? (parentLink.getAttribute('href') || '') : '';
+        if (parentHref && parentHref !== '#' && parentHref.indexOf('javascript:') !== 0 && !submenu.querySelector(':scope > .mobile-item-parent-link')) {
+            var selfLi = document.createElement('li');
+            selfLi.className = 'mobile-item mobile-item-parent-link';
+            var selfA = document.createElement('a');
+            selfA.href = parentHref;
+            selfA.className = parentLink.className;
+            if (parentLink.target) selfA.target = parentLink.target;
+            selfA.textContent = (parentLink.textContent || '').trim();
+            selfLi.appendChild(selfA);
+            submenu.insertBefore(selfLi, submenu.firstChild);
+        }
         item.querySelector('a').addEventListener('click', function(e) {
             // Only toggle if clicking the parent link, not submenu links
             if (e.target.closest('.mobile-submenu')) return;
@@ -3027,12 +3158,13 @@ if (document.querySelector('pre code[class*="language-"]')) {
 @endphp
 
 @if(!empty($customJsContent))
-    @if(str_contains($customJsContent, '<script'))
-        {{-- Contiene tags <script>, inyectar como HTML directo --}}
+    {{-- 2026-11-30: antes bastaba con que el texto contuviera «<script» (p. ej. en un comentario) para
+         imprimirlo sin etiqueta y el código salía como texto en la página (screenai.es). Ahora solo se
+         inyecta tal cual si EMPIEZA por <script; si no, se envuelve y se neutraliza un «</script» interno. --}}
+    @if(preg_match('/^\s*<script\b/i', $customJsContent))
         {!! $customJsContent !!}
     @else
-        {{-- JS puro, envolver en tag script --}}
-        <script>{!! $customJsContent !!}</script>
+        <script>{!! preg_replace('#</(script)#i', '<\\/$1', $customJsContent) !!}</script>
     @endif
 @endif
 
@@ -3154,8 +3286,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var el = document.getElementById('topbarLiveClock');
     if (!el) return;
     var tz = @json(themeOption('topbar.topbar_clock_timezone', 'Europe/Madrid'));
-    var locale = @json(themeOption('topbar.topbar_clock_locale', 'es'));
-    var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT'};
+    var locale = @json((function_exists('detectLanguage') && function_exists('site_default_language') && detectLanguage() !== site_default_language()) ? detectLanguage() : themeOption('topbar.topbar_clock_locale', 'es'));
+    var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT','ca':'ca-ES'};
     var fullLocale = localeMap[locale] || 'es-ES';
     var dateOpts = {weekday:'short',year:'numeric',month:'short',day:'numeric',timeZone:tz};
     var timeOpts = {hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:tz,hour12:locale==='en'};
@@ -3188,12 +3320,41 @@ document.addEventListener('DOMContentLoaded', function() {
   {{-- Refresco de token CSRF: las páginas servidas desde html-cache llevan un token de otra sesión --}}
   <script>
   document.addEventListener('DOMContentLoaded', function() {
+    if (window.MuseDockCachedCsrf) return;
     var inputs = document.querySelectorAll('input[name="_csrf"], input[name="_token"]');
     if (!inputs.length) return;
     fetch('/csrf-token', { credentials: 'same-origin', cache: 'no-store' })
       .then(function(r) { return r.json(); })
-      .then(function(d) { if (d && d.token) inputs.forEach(function(i) { i.value = d.token; }); })
+      .then(function(d) {
+        if (d && d.token) inputs.forEach(function(i) { i.value = d.token; });
+        if (d && d.ft) {
+          // Formularios de newsletter pegados en widgets o páginas sin el campo antispam: se les añade
+          document.querySelectorAll('form[action$="/newsletter/subscribe"]').forEach(function(f) {
+            if (!f.querySelector('input[name="_ft"]')) { var h = document.createElement('input'); h.type = 'hidden'; h.name = '_ft'; f.appendChild(h); }
+          });
+          document.querySelectorAll('input[name="_ft"]').forEach(function(i) { i.value = d.ft; });
+        }
+      })
       .catch(function() {});
+  });
+  // Altas a la newsletter por fetch: la respuesta se ve en el propio formulario (widgets, páginas y
+  // html-cache no pueden pintar el aviso flash). Si fetch falla, envío normal.
+  document.addEventListener('submit', function(ev) {
+    var f = ev.target;
+    if (!f || !f.matches || !f.matches('form[action$="/newsletter/subscribe"]') || !window.fetch || !window.FormData) return;
+    ev.preventDefault();
+    var btn = f.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+    var msg = f.querySelector('.md-nl-msg');
+    if (!msg) { msg = document.createElement('p'); msg.className = 'md-nl-msg'; msg.setAttribute('role', 'status'); msg.style.cssText = 'margin:.8rem 0 0;font-size:.9rem;font-weight:600'; f.appendChild(msg); }
+    fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        msg.textContent = (d && d.message) || '';
+        msg.style.color = d && d.ok ? '#1e8449' : '#c0392b';
+        if (d && d.ok) { var em = f.querySelector('input[name="email"]'); if (em) em.value = ''; }
+        if (btn) btn.disabled = false;
+      })
+      .catch(function() { if (btn) btn.disabled = false; f.submit(); });
   });
   </script>
 </body>

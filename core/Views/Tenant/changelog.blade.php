@@ -13,6 +13,67 @@
             <span class="badge bg-primary fs-6">v{{ cms_version('version') }}</span>
         </div>
 
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-30 · Invitar al equipo desde un asistente de IA</h5></div><div class="card-body">
+            <p class="text-muted">30 de noviembre de 2026 · más detalle en <a href="{{ admin_url('docs') }}">Documentación</a> → «Usuarios, roles y colaboradores»</p>
+            <ul class="mb-0">
+                <li>Las conexiones MCP del sitio (Ajustes → MCP) tienen un permiso opcional nuevo, <strong>Invitar cuentas al panel del sitio</strong>, desmarcado por defecto. Con él, el asistente puede preparar invitaciones de Colaborador, Redactor o Editor (nunca Administrador). No hay contraseñas: la persona elige la suya con el enlace del correo. Cada invitación la aprueba una persona en (MCP) Conexiones IA.</li>
+                <li>Recuerda: el correo de una cuenta del panel es único en toda la plataforma; si alguien colabora en varios sitios, usa una dirección distinta en cada uno (en Gmail, <code>nombre+sitio@gmail.com</code>).</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-30 · Revisión de seguridad</h5></div><div class="card-body">
+            <p class="text-muted">30 de noviembre de 2026</p>
+            <ul class="mb-0">
+                <li>La instalación de plugins desde un archivo ZIP queda reservada a la plataforma. Tus plugins ya instalados siguen funcionando; si necesitas uno nuevo, pídelo a soporte.</li>
+                <li>Al restablecer la contraseña del panel se piden al menos <strong>12 caracteres</strong>.</li>
+                <li>Los archivos que adjuntan los visitantes en los formularios se guardan de forma privada: solo se descargan desde la ficha del envío en el panel, con tu sesión iniciada.</li>
+                <li>Las claves de Stripe y de IA se guardan cifradas y ya no se muestran en el formulario de ajustes (verás «Guardada ····» y sus últimos caracteres). Para cambiarlas, escribe la nueva; si dejas el campo vacío se conserva la actual.</li>
+                <li>Borrar el logo, el favicon o la clave de IA se hace ahora con un botón que confirma la acción.</li>
+                <li>Arreglado: la clave de IA propia del sitio no se usaba para generar imágenes.</li>
+                <li>Mejoras de seguridad en el inicio de sesión, las redirecciones, la descarga de contenidos externos y la separación entre sitios.</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-28 · Formularios, zona horaria en el perfil y visitas en la lista de páginas</h5></div><div class="card-body">
+            <p class="text-muted">28 de noviembre de 2026</p>
+            <h6 class="text-primary"><i class="bi bi-ui-checks me-1"></i> Formularios y otras listas del panel</h6>
+            <ul>
+                <li>Arreglado el <strong>error 500 en Formularios</strong> cuando un formulario tiene descripción.</li>
+                <li>El mismo fallo arreglado en la lista de <strong>Elementos</strong>, la <strong>cola y el panel de Cross-Publisher</strong> y el editor de <strong>Widgets</strong> (al añadir uno nuevo).</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-inbox me-1"></i> Bandeja de entrada de los formularios</h6>
+            <ul>
+                <li>El icono de la <strong>bandeja de entrada</strong> de cada formulario daba <strong>404</strong>; ya abre sus envíos.</li>
+                <li>«Envíos» del menú de Formularios ya funciona: con un solo formulario lleva directo a sus envíos.</li>
+                <li>La lista de Formularios muestra solo los formularios de tu sitio (aparecía uno global del CMS que no era tuyo).</li>
+                <li>La lista de envíos de un formulario daba <strong>error 500</strong>; ya se abre.</li>
+                <li>Los iconos de editar, envíos y borrar van separados, no pegados.</li>
+                <li>La lista de envíos mostraba «Array | Array | Array» en vez de los datos, y la ficha de cada envío salía vacía; ya se ven bien.</li>
+                <li>La fecha de los envíos salía como <strong>1970</strong>; ya muestra la fecha real.</li>
+                <li>Al pulsar <strong>Responder</strong> en el aviso de un formulario, la respuesta va a la persona que lo envió.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-clock me-1"></i> Zona horaria en el perfil</h6>
+            <ul>
+                <li>Nuevo campo <strong>Zona horaria</strong> en Mi perfil: las fechas y horas del panel (por ejemplo, las de los envíos de formularios) se muestran en tu zona. Si no eliges ninguna, se usa la del sitio.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-people me-1"></i> Visitas de páginas</h6>
+            <ul class="mb-0">
+                <li>La lista de <strong>Páginas</strong> tiene ya la columna <strong>Visitas</strong>: visitantes únicos y cargas de página (solo personas, sin robots).</li>
+                <li>Las visitas de una página suman también su dirección con barra final (<code>/contacto</code> y <code>/contacto/</code>).</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-14/15 · Importador de WordPress, formularios por nombre y «no indexar»</h5></div><div class="card-body">
+            <p class="text-muted">14 y 15 de noviembre de 2026</p>
+            <ul class="mb-0">
+                <li><strong>Importador de WordPress:</strong> los menús se importan sin credenciales, con submenús a cualquier profundidad; modo suave para hostings que bloquean por exceso de peticiones; las imágenes ya importadas se enlazan bien.</li>
+                <li><strong>Formularios:</strong> el shortcode <code>[custom-form slug="…"]</code> encuentra los formularios del propio sitio.</li>
+                <li><strong>«No indexar»</strong> (Ajustes → Lectura): bloquea también el rastreo (<code>robots.txt</code> con <code>Disallow: /</code>, sin <code>sitemap.xml</code>) y manda sobre la directiva de cada página.</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">2026-11-15 · {{ __('blog.taxonomy_translations') }}</h5></div><div class="card-body"><p class="mb-0">{{ __('blog.taxonomy_translation_help') }}</p></div></div>
+
         <!-- v2.28.0 -->
         <div class="card mb-4"><div class="card-header"><h5 class="mb-0">v2.28.0 — Sistema de comentarios del blog: apagado, o apagado por defecto</h5></div><div class="card-body">
             <p class="text-muted">7 de noviembre de 2026</p>

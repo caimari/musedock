@@ -1427,7 +1427,7 @@ public function uploadFromFile(string $filePath, string $mimeType, ?int $tenantI
     }
     if ($originalExt === 'svg' || $realMime === 'image/svg+xml') {
         $svg = (string) @file_get_contents($filePath, false, null, 0, 2 * 1024 * 1024);
-        if (preg_match('/<script|on\w+\s*=|javascript\s*:|<foreignObject|<iframe|<embed|<object|<!ENTITY/i', $svg)) {
+        if (filesize($filePath) > 2 * 1024 * 1024 || !\Screenart\Musedock\Helpers\FileUploadValidator::isSafeSvg($svg)) {
             return null;
         }
     }

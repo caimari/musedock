@@ -160,10 +160,10 @@
                             }
                         }
                         $postAuthorUrl = null;
-                        if ($postAuthorName && ($post->user_type ?? '') === 'admin') {
+                        if ($postAuthorName && blog_author_admin_id($post) !== null) {
                             $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
                             $__aStmt = $__pdo->prepare("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1");
-                            $__aStmt->execute([$post->user_id]);
+                            $__aStmt->execute([blog_author_admin_id($post)]);
                             $__aData = $__aStmt->fetch(\PDO::FETCH_OBJ);
                             if ($__aData && $__aData->author_page_enabled && $__aData->author_slug) {
                                 $postAuthorUrl = blog_url($__aData->author_slug, 'author');
@@ -172,15 +172,24 @@
                     @endphp
                     <span><i class="far fa-calendar"></i> {{ $dateStr }}</span>
                     @if($postAuthorName)
-                        <span class="ms-3"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
+                        <span class="ms-3"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted" style="color:inherit !important;text-decoration:none">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
                     @endif
                     @if(!empty($post->show_views) && $post->view_count > 0 && site_setting('blog_show_views', '1') === '1')
                         <span class="ms-3"><i class="far fa-eye"></i> {{ $post->view_count }} {{ __('blog.views') }}</span>
                     @endif
                 </div>
 
-                {{-- Imagen destacada --}}
-                @if($post->featured_image && !$post->hide_featured_image)
+                {{-- Imagen destacada (no se repite si la misma foto ya está en el contenido; sigue valiendo para listados y redes) --}}
+                @php
+                    $__featDup = false;
+                    if ($post->featured_image && str_contains($post->featured_image, '/media/p/')) {
+                        $__featStem = preg_replace('#-[A-Za-z0-9]{16}/(jpg|jpeg|png|webp|gif)$#i', '', $post->featured_image);
+                        $__bodyImgs = preg_replace('#<div class="cross-publish-source".*?</a></div>#s', '', (string) $post->content);
+                        $__featDup = $__featStem !== $post->featured_image
+                            && preg_match('#' . preg_quote($__featStem, '#') . '-[A-Za-z0-9]{16}/#', $__bodyImgs) === 1;
+                    }
+                @endphp
+                @if($post->featured_image && !$post->hide_featured_image && !$__featDup)
                     @php
                         $imageUrl = (str_starts_with($post->featured_image, '/') || str_starts_with($post->featured_image, 'http'))
                             ? $post->featured_image
@@ -189,10 +198,33 @@
                     <img src="{{ $imageUrl }}" alt="{{ $post->title }}" class="img-fluid rounded mb-4" loading="lazy" style="width: 100%; max-height: 500px; object-fit: cover;">
                 @endif
 
+                {{-- Este artículo existe en varios idiomas: avisarlo aquí, aparte del selector general --}}
+                @php
+                    $__pl = [];
+                    try { $__pl = \Screenart\Musedock\Services\LanguageUrl::postPaths($post); } catch (\Throwable $e) {}
+                    $__cur = function_exists('detectLanguage') ? detectLanguage() : 'es';
+                    $__names = ['es' => 'Español', 'en' => 'English', 'ca' => 'Català', 'fr' => 'Français', 'it' => 'Italiano', 'pt' => 'Português', 'de' => 'Deutsch'];
+                    $__lead = ['es' => 'Este artículo también está en', 'en' => 'This article is also available in', 'ca' => 'Aquest article també és en', 'fr' => 'Cet article existe aussi en', 'it' => 'Questo articolo è disponibile anche in', 'pt' => 'Este artigo também está em', 'de' => 'Dieser Artikel ist auch auf'];
+                @endphp
+                @if(count($__pl) > 1)
+                <div class="post-language-versions" style="display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1.5rem;font-size:.9rem">
+                    <span style="opacity:.75">{{ $__lead[$__cur] ?? $__lead['en'] }}:</span>
+                    @foreach($__pl as $__code => $__path)
+                        @if($__code !== $__cur)
+                        <a href="{{ $__path }}?lang={{ $__code }}" hreflang="{{ $__code }}" lang="{{ $__code }}" style="display:inline-block;padding:.3rem .85rem;border:1px solid rgba(127,127,127,.35);border-radius:999px;text-decoration:none;color:inherit;font-weight:600">{{ $__names[$__code] ?? strtoupper($__code) }}</a>
+                        @endif
+                    @endforeach
+                </div>
+                @endif
+
                 {{-- Contenido --}}
+                @include('collections.navigation', ['post' => $post])
                 <div class="post-content page-body">
                     {!! \Screenart\Musedock\Helpers\AdHelper::injectInArticle($post->content, tenant_id()) !!}
                 </div>
+
+                {{-- Categorías y etiquetas: van con el artículo, antes de los comentarios --}}
+                @include('blog.layouts._post-taxonomy')
 
                 {{-- Comentarios --}}
                 @if($post->allow_comments)
@@ -320,82 +352,6 @@
                 </div>
                 @endif
 
-                {{-- Categorías y etiquetas --}}
-                @if(!empty($post->categories) || !empty($post->tags))
-                <div class="mt-5 pt-4 border-top">
-                    @if(!empty($post->categories))
-                    <div class="mb-2">
-                        <span class="tx-section-label">{{ __('blog.categories') }}</span>
-                        @foreach($post->categories as $__cat)
-                        @php
-                            $__cc = !empty($__cat->color) ? trim($__cat->color) : null;
-                            if ($__cc) {
-                                $__ch = ltrim($__cc, '#');
-                                if (strlen($__ch) === 3) { $__ch = $__ch[0].$__ch[0].$__ch[1].$__ch[1].$__ch[2].$__ch[2]; }
-                                $__cr = hexdec(substr($__ch,0,2)); $__cg = hexdec(substr($__ch,2,2)); $__cb = hexdec(substr($__ch,4,2));
-                                $__cs = "background:rgba({$__cr},{$__cg},{$__cb},0.12);color:{$__cc};border-color:rgba({$__cr},{$__cg},{$__cb},0.35);";
-                            } else {
-                                $__cs = 'background:#fff8e6;color:#c47a00;border-color:rgba(240,208,128,0.8);';
-                            }
-                        @endphp
-                        <a href="{{ blog_url($__cat->slug, 'category') }}" class="tx-chip tx-chip-cat" style="{{ $__cs }}">{{ $__cat->name }}</a>
-                        @endforeach
-                    </div>
-                    @endif
-                    @if(!empty($post->tags))
-                    <div>
-                        <span class="tx-section-label">{{ __('blog.tags') }}</span>
-                        @foreach($post->tags as $__tag)
-                        @php
-                            $__tc = !empty($__tag->color) ? trim($__tag->color) : null;
-                            if ($__tc) {
-                                $__th = ltrim($__tc, '#');
-                                if (strlen($__th) === 3) { $__th = $__th[0].$__th[0].$__th[1].$__th[1].$__th[2].$__th[2]; }
-                                $__tr = hexdec(substr($__th,0,2)); $__tg = hexdec(substr($__th,2,2)); $__tb = hexdec(substr($__th,4,2));
-                                $__ts = "background:rgba({$__tr},{$__tg},{$__tb},0.10);color:{$__tc};border-color:rgba({$__tr},{$__tg},{$__tb},0.32);";
-                            } else {
-                                $__ts = 'background:#eaf0fb;color:#1a4fa0;border-color:rgba(154,184,232,0.8);';
-                            }
-                        @endphp
-                        <a href="{{ blog_url($__tag->slug, 'tag') }}" class="tx-chip tx-chip-tag" style="{{ $__ts }}">{{ $__tag->name }}</a>
-                        @endforeach
-                    </div>
-                    @endif
-                    <style>
-                    .tx-section-label {
-                        display: inline-block;
-                        font-size: 10px;
-                        font-weight: 600;
-                        text-transform: uppercase;
-                        letter-spacing: 0.1em;
-                        color: #9ca3af;
-                        margin-right: 6px;
-                        vertical-align: middle;
-                    }
-                    .tx-chip {
-                        display: inline-block;
-                        padding: 2px 8px;
-                        font-family: 'JetBrains Mono', 'Fira Mono', 'Courier New', monospace;
-                        font-size: 10.5px;
-                        font-weight: 500;
-                        letter-spacing: 0.07em;
-                        text-transform: uppercase;
-                        border-radius: 3px;
-                        border: 1px solid;
-                        text-decoration: none;
-                        white-space: nowrap;
-                        transition: filter 0.15s ease, opacity 0.15s ease;
-                        line-height: 1.7;
-                    }
-                    .tx-chip:hover { filter: brightness(0.88); opacity: 0.9; text-decoration: none; }
-                    .tx-chip:visited { color: inherit; }
-                    @media (max-width: 575px) {
-                        .tx-chip { font-size: 9.5px; padding: 2px 6px; }
-                    }
-                    </style>
-                </div>
-                @endif
-
                 {{-- Navegación prev/next --}}
                 @if(!empty($prevPost) || !empty($nextPost))
                 @php
@@ -405,7 +361,7 @@
                 <nav class="post-nav mt-5">
                     <div class="post-nav-inner">
                         @if(!empty($prevPost))
-                        <a href="{{ blog_url($prevPost->slug) }}" class="post-nav-link post-nav-prev">
+                        <a href="{{ $prevPost->public_url ?? blog_url($prevPost->slug) }}" class="post-nav-link post-nav-prev">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                             <div class="post-nav-text">
                                 <span class="post-nav-label">{{ __('blog.previous_post') }}</span>
@@ -417,7 +373,7 @@
                         @endif
 
                         @if(!empty($nextPost))
-                        <a href="{{ blog_url($nextPost->slug) }}" class="post-nav-link post-nav-next">
+                        <a href="{{ $nextPost->public_url ?? blog_url($nextPost->slug) }}" class="post-nav-link post-nav-next">
                             <div class="post-nav-text">
                                 <span class="post-nav-label">{{ __('blog.next_post') }}</span>
                                 <span class="post-nav-title">{{ $nextPost->title }}</span>

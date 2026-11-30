@@ -4,14 +4,17 @@
 
 @section('content')
 <div class="container-fluid p-4">
-    <div class="mb-4">
-        <h1 class="h3 mb-1"><i class="bi bi-newspaper me-2"></i>Explorar Posts</h1>
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="/musedock/cross-publisher">Cross-Publisher</a></li>
-                <li class="breadcrumb-item active">Explorar Posts</li>
-            </ol>
-        </nav>
+    <div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="h3 mb-1"><i class="bi bi-newspaper me-2"></i>Explorar Posts</h1>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0">
+                    <li class="breadcrumb-item"><a href="/musedock/cross-publisher">Cross-Publisher</a></li>
+                    <li class="breadcrumb-item active">Explorar Posts</li>
+                </ol>
+            </nav>
+        </div>
+        <a href="/musedock/cross-publisher/guide" class="btn btn-outline-secondary"><i class="bi bi-book me-1"></i>Guía</a>
     </div>
 
     @include('partials.alerts-sweetalert2')
@@ -33,8 +36,8 @@
                     <label class="form-label small">Tenant</label>
                     <select class="form-select" id="filter-tenant">
                         <option value="">Todos los tenants</option>
-                        @foreach($tenants as $t)
-                        <option value="{{ $t->id }}" data-group="{{ $t->group_id }}">{{ $t->name }} ({{ $t->domain }})</option>
+                        @foreach(($sourceTenants ?? $tenants) as $t)
+                        <option value="{{ $t->id }}" data-group="{{ $t->group_id }}">{{ $t->name }} ({{ $t->domain }}){{ empty($t->group_id) ? ' — sin grupo' : '' }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -99,6 +102,10 @@
 @push('scripts')
 <script>
 const allTenants = @json($tenants);
+const sourceTenants = @json($sourceTenants ?? $tenants);
+const summaryDelayHours = @json($summaryDelayHours ?? 48);
+const skipDelayAvailable = @json($skipDelayAvailable ?? false);
+const extraLanguagesAvailable = @json($extraLanguagesAvailable ?? false);
 const autoTranslate = @json($autoTranslate);
 const langNames = {es:'Español',en:'English',ca:'Català',fr:'Français',de:'Deutsch',it:'Italiano',pt:'Português',nl:'Nederlands',pl:'Polski',ru:'Русский',ja:'日本語',zh:'中文'};
 let currentPage = 1;
@@ -109,11 +116,11 @@ document.getElementById('filter-group').addEventListener('change', function() {
     const groupId = this.value;
     const tenantSelect = document.getElementById('filter-tenant');
     tenantSelect.innerHTML = '<option value="">Todos los tenants</option>';
-    allTenants.forEach(t => {
+    sourceTenants.forEach(t => {
         if (!groupId || t.group_id == groupId) {
             const opt = document.createElement('option');
             opt.value = t.id;
-            opt.textContent = t.name + ' (' + t.domain + ')';
+            opt.textContent = t.name + ' (' + t.domain + ')' + (t.group_id ? '' : ' — sin grupo');
             opt.dataset.group = t.group_id || '';
             tenantSelect.appendChild(opt);
         }
@@ -169,11 +176,12 @@ function renderPosts(data) {
             img = '<div class="bg-light rounded d-flex align-items-center justify-content-center" style="width:40px;height:40px;"><i class="bi bi-image text-muted"></i></div>';
         }
 
-        const postData = JSON.stringify({id: post.id, tenant_id: post.tenant_id, title: post.title, tenant_name: post.tenant_name, tenant_domain: post.tenant_domain, source_lang: post.source_lang || 'es'}).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+        const postData = JSON.stringify({id: post.id, tenant_id: post.tenant_id, title: post.title, tenant_name: post.tenant_name, tenant_domain: post.tenant_domain, source_lang: post.source_lang || 'es', is_interview: !!post.is_interview, suggested: post.suggested || [], published_at: post.published_at}).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+        const interviewBadge = post.is_interview ? ' <span class="badge bg-warning text-dark">Entrevista</span>' : '';
 
         tbody.innerHTML += '<tr>' +
             '<td>' + img + '</td>' +
-            '<td><strong>' + escapeHtml(post.title) + '</strong><br><small class="text-muted">' + escapeHtml(post.slug) + '</small></td>' +
+            '<td><strong>' + escapeHtml(post.title) + '</strong>' + interviewBadge + '<br><small class="text-muted">' + escapeHtml(post.slug) + '</small></td>' +
             '<td><small>' + escapeHtml(post.tenant_name) + '<br><span class="text-muted">' + escapeHtml(post.tenant_domain) + '</span></small></td>' +
             '<td>' + (post.group_name ? '<span class="badge bg-info">' + escapeHtml(post.group_name) + '</span>' : '<span class="text-muted">-</span>') + '</td>' +
             '<td>' + statusBadge + '</td>' +
@@ -200,32 +208,61 @@ function openPublishModal(btn) {
     const post = JSON.parse(btn.dataset.post);
     currentSourceLang = post.source_lang || 'es';
 
-    // Build target list HTML
+    // Build target list HTML (sugeridos por las reglas de reparto: marcados y arriba)
+    const suggested = (post.suggested || []).map(Number);
+    const targetList = allTenants.filter(t => t.id != post.tenant_id)
+        .sort((a, b) => (suggested.includes(Number(b.id)) ? 1 : 0) - (suggested.includes(Number(a.id)) ? 1 : 0));
     let targetsHtml = '';
-    allTenants.forEach(t => {
-        if (t.id == post.tenant_id) return;
+    targetList.forEach(t => {
         const targetLang = t.default_lang || 'es';
         const needsTranslation = targetLang !== currentSourceLang;
         const shouldTranslate = autoTranslate && needsTranslation;
         const langLabel = langNames[targetLang] || targetLang;
+        const isSuggested = suggested.includes(Number(t.id));
 
         targetsHtml +=
             '<div class="form-check mb-2 border-bottom pb-2">' +
-                '<input class="form-check-input target-check" type="checkbox" value="' + t.id + '" id="swal_target_' + t.id + '" data-lang="' + escapeHtml(targetLang) + '">' +
+                '<input class="form-check-input target-check" type="checkbox" value="' + t.id + '" id="swal_target_' + t.id + '" data-lang="' + escapeHtml(targetLang) + '"' + (isSuggested ? ' checked' : '') + '>' +
                 '<label class="form-check-label d-flex justify-content-between align-items-center w-100" for="swal_target_' + t.id + '">' +
-                    '<span><strong>' + escapeHtml(t.name) + '</strong> <small class="text-muted">(' + escapeHtml(t.domain) + ')</small></span>' +
+                    '<span><strong>' + escapeHtml(t.name) + '</strong> <small class="text-muted">(' + escapeHtml(t.domain) + ')</small>' +
+                    (isSuggested ? ' <span class="badge bg-success">Sugerido</span>' : '') + '</span>' +
                     '<span class="badge bg-' + (needsTranslation ? 'warning text-dark' : 'light text-dark border') + ' ms-2">' + langLabel + '</span>' +
                 '</label>' +
-                (needsTranslation ? '<div class="ms-4 mt-1"><div class="form-check form-switch"><input class="form-check-input translate-check" type="checkbox" id="swal_translate_' + t.id + '" data-tid="' + t.id + '" data-target-lang="' + escapeHtml(targetLang) + '"' + (shouldTranslate ? ' checked' : '') + '><label class="form-check-label small" for="swal_translate_' + t.id + '">Traducir a ' + escapeHtml(langLabel) + '</label></div></div>' : '') +
+                (extraLanguagesAvailable && (t.other_langs || []).length
+                    ? '<div class="ms-4 mt-1 summary-only small"><span class="text-muted me-2">Escribir en ' + escapeHtml(langLabel) + ' y además en:</span>' +
+                        t.other_langs.map(code =>
+                            '<div class="form-check form-check-inline mb-0"><input class="form-check-input extra-lang-check" type="checkbox" id="swal_xl_' + t.id + '_' + escapeHtml(code) + '" value="' + escapeHtml(code) + '" checked>' +
+                            '<label class="form-check-label" for="swal_xl_' + t.id + '_' + escapeHtml(code) + '">' + escapeHtml(langNames[code] || code) + '</label></div>'
+                        ).join('') +
+                      '</div>'
+                    : '') +
+                (needsTranslation ? '<div class="ms-4 mt-1 copy-only"><div class="form-check form-switch"><input class="form-check-input translate-check" type="checkbox" id="swal_translate_' + t.id + '" data-tid="' + t.id + '" data-target-lang="' + escapeHtml(targetLang) + '"' + (shouldTranslate ? ' checked' : '') + '><label class="form-check-label small" for="swal_translate_' + t.id + '">Traducir a ' + escapeHtml(langLabel) + '</label></div></div>' : '') +
             '</div>';
     });
+
+    // Modo: copia (canonical al original) o resumen editorial (artículo propio del medio)
+    const modeHtml =
+        '<div class="mb-3">' +
+            '<label class="form-label small fw-bold">Modo</label>' +
+            '<div class="form-check"><input class="form-check-input" type="radio" name="swal-mode" id="swal-mode-summary" value="summary"' + (post.is_interview ? ' checked' : '') + '>' +
+                '<label class="form-check-label" for="swal-mode-summary"><strong>Resumen editorial</strong> <small class="text-muted">— la IA escribe un artículo propio del medio en su idioma, con citas cortas fieles y enlace a la pieza completa; si el medio tiene más idiomas, ese mismo artículo se traduce a los que marques. Queda en borrador y se genera ' + summaryDelayHours + ' h después del original.</small></label></div>' +
+            '<div class="form-check"><input class="form-check-input" type="radio" name="swal-mode" id="swal-mode-copy" value="copy"' + (post.is_interview ? ' disabled' : ' checked') + '>' +
+                '<label class="form-check-label" for="swal-mode-copy"><strong>Copia</strong> <small class="text-muted">— el mismo texto (o traducido)' + (post.is_interview ? '. No disponible para entrevistas: la entrevista completa solo vive en la web del festival.' : '.') + '</small></label></div>' +
+            '<div class="mt-2 summary-only"><label class="form-label small" for="swal-angle">Ángulo editorial (opcional)</label>' +
+                '<textarea class="form-control form-control-sm" id="swal-angle" rows="2" maxlength="600" placeholder="Ej.: céntrate en que es una directora debutante; o en la música de la película"></textarea></div>' +
+            (skipDelayAvailable
+                ? '<div class="form-check mt-2 summary-only"><input class="form-check-input" type="checkbox" id="swal-skip-delay">' +
+                    '<label class="form-check-label small" for="swal-skip-delay"><strong>Sin espera</strong> — el original ya está indexado en Google (compruébalo antes); se genera en 1–2 minutos.</label></div>'
+                : '') +
+        '</div>';
 
     const swalHtml =
         '<div class="text-start">' +
             '<div class="alert alert-info">' +
-                '<strong>' + escapeHtml(post.title) + '</strong><br>' +
+                '<strong>' + escapeHtml(post.title) + '</strong>' + (post.is_interview ? ' <span class="badge bg-warning text-dark">Entrevista</span>' : '') + '<br>' +
                 '<small class="text-muted">' + escapeHtml(post.tenant_name) + ' (' + escapeHtml(post.tenant_domain) + ') — ' + (langNames[currentSourceLang] || currentSourceLang).toUpperCase() + '</small>' +
             '</div>' +
+            modeHtml +
             '<div class="d-flex justify-content-between align-items-center mb-2">' +
                 '<h6 class="mb-0">Seleccionar destinos:</h6>' +
                 '<div>' +
@@ -234,7 +271,7 @@ function openPublishModal(btn) {
                 '</div>' +
             '</div>' +
             '<div style="max-height: 400px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: .375rem; padding: .5rem;" class="mb-3">' + targetsHtml + '</div>' +
-            '<div class="row"><div class="col-md-6">' +
+            '<div class="row copy-only"><div class="col-md-6">' +
                 '<label class="form-label small">Estado en destino</label>' +
                 '<select class="form-select form-select-sm" id="swal-target-status">' +
                     '<option value="draft" {{ ($defaultTargetStatus ?? 'draft') === 'draft' ? 'selected' : '' }}>Borrador</option>' +
@@ -244,7 +281,7 @@ function openPublishModal(btn) {
         '</div>';
 
     Swal.fire({
-        title: '<i class="bi bi-share me-2"></i>Publicar en otros tenants',
+        title: '<i class="bi bi-share me-2"></i>Llevar a otros medios',
         html: swalHtml,
         width: '700px',
         showCancelButton: true,
@@ -259,6 +296,13 @@ function openPublishModal(btn) {
             popup.querySelector('#swal-deselect-all').addEventListener('click', () => {
                 popup.querySelectorAll('.target-check').forEach(cb => cb.checked = false);
             });
+            const applyMode = () => {
+                const summary = popup.querySelector('#swal-mode-summary').checked;
+                popup.querySelectorAll('.copy-only').forEach(el => el.style.display = summary ? 'none' : '');
+                popup.querySelectorAll('.summary-only').forEach(el => el.style.display = summary ? '' : 'none');
+            };
+            popup.querySelectorAll('input[name="swal-mode"]').forEach(r => r.addEventListener('change', applyMode));
+            applyMode();
         },
         preConfirm: () => {
             const popup = Swal.getPopup();
@@ -268,6 +312,8 @@ function openPublishModal(btn) {
                 return false;
             }
 
+            const mode = popup.querySelector('#swal-mode-summary').checked ? 'summary' : 'copy';
+            const angle = popup.querySelector('#swal-angle').value;
             const targetStatus = popup.querySelector('#swal-target-status').value;
             const targets = {};
 
@@ -277,14 +323,21 @@ function openPublishModal(btn) {
 
                 const parent = cb.closest('.form-check');
                 const translateCb = parent.querySelector('.translate-check');
-                if (translateCb && translateCb.checked) {
+                if (mode === 'summary') {
+                    const extra = Array.from(parent.querySelectorAll('.extra-lang-check:checked')).map(x => x.value);
+                    if (extra.length) {
+                        targets[tid].extra_languages = extra.join(',');
+                    }
+                } else if (translateCb && translateCb.checked) {
                     targets[tid].translate = '1';
                     targets[tid].source_language = currentSourceLang;
                     targets[tid].target_language = translateCb.dataset.targetLang;
                 }
             });
 
-            return { targets: targets, targetStatus: targetStatus };
+            const skipEl = popup.querySelector('#swal-skip-delay');
+            const skipDelay = mode === 'summary' && skipEl && skipEl.checked ? '1' : '';
+            return { targets: targets, targetStatus: targetStatus, mode: mode, angle: angle, skipDelay: skipDelay };
         }
     }).then((result) => {
         if (result.isConfirmed && result.value) {
@@ -314,6 +367,15 @@ function openPublishModal(btn) {
             tenantIdInput.name = 'source_tenant_id';
             tenantIdInput.value = post.tenant_id;
             form.appendChild(tenantIdInput);
+
+            // Modo y ángulo editorial
+            [['mode', result.value.mode], ['angle', result.value.angle], ['skip_delay', result.value.skipDelay]].forEach(([name, value]) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value || '';
+                form.appendChild(input);
+            });
 
             // Targets
             const targets = result.value.targets;

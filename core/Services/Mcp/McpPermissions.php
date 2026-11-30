@@ -29,6 +29,7 @@ class McpPermissions
     private const SYSTEM_PERMISSIONS = ['tenants.read', 'cross-publish', '*'];
 
     private const SECTION_LABELS = [
+        'collections'=> ['Colecciones editoriales', 'bi-collection'],
         'pages'      => ['Páginas', 'bi-file-earmark-text'],
         'posts'      => ['Blog (posts)', 'bi-journal-richtext'],
         'categories' => ['Categorías', 'bi-folder'],
@@ -42,6 +43,7 @@ class McpPermissions
      * permiso de edición más amplio. Secciones de plugins sin mapear → settings.edit.
      */
     private const CMS_REQUIREMENTS = [
+        'collections'=>['read'=>['pages.view','blog.view'],'write'=>['pages.create','pages.edit','blog.view'],'publish'=>['pages.edit','blog.view'],'delete'=>['pages.delete','blog.view']],
         'pages' => [
             'read'    => ['pages.view'],
             'write'   => ['pages.create', 'pages.edit'],
@@ -51,7 +53,7 @@ class McpPermissions
         'posts' => [
             'read'    => ['blog.view'],
             'write'   => ['blog.create', 'blog.edit'],
-            'publish' => ['blog.edit.all'],
+            'publish' => ['blog.publish'],
             'delete'  => ['blog.delete'],
         ],
         'categories' => [
@@ -71,7 +73,7 @@ class McpPermissions
     ];
 
     /** Secciones con estado borrador/publicado. */
-    private const PUBLISHABLE = ['pages', 'posts'];
+    private const PUBLISHABLE = ['pages', 'posts', 'collections'];
 
     public const TEMPLATES = [
         'readonly' => ['label' => 'Solo lectura', 'levels' => ['read'], 'hint' => 'Consultar contenido. No modifica nada.'],
@@ -234,6 +236,9 @@ class McpPermissions
             return $cache[$cacheKey] = true;
         }
 
+        if ($section === 'posts' && $level === 'publish') {
+            return $cache[$cacheKey] = \Screenart\Musedock\Services\Panel\PostReview::canPublishFor($tenantId, $userId);
+        }
         $required = self::CMS_REQUIREMENTS[$section][$level] ?? ['settings.edit'];
         foreach ($required as $slug) {
             if (!\Screenart\Musedock\Helpers\PermissionHelper::userCan($realId, $slug, $tenantId, $userId > 0 ? 'admin' : 'user')) {
@@ -272,7 +277,10 @@ class McpPermissions
                 $capped[$section] = $allowed;
             }
         }
-        return self::toPermissions($capped);
+        // A level groups multiple actions for the consent UI. Expanding it here
+        // must never add an action that the connection did not originally have
+        // (e.g. posts.create must not also grant posts.update).
+        return array_values(array_intersect($permissions, self::toPermissions($capped)));
     }
 
     public static function sectionLabel(string $section): string

@@ -29,6 +29,9 @@ class HtmlCacheMiddleware
     /** @var bool Whether tenant was resolved */
     private static bool $tenantResolved = false;
 
+    /** A null tenant ID only means master after the host has been authorized. */
+    private static bool $tenantAllowed = false;
+
     // =========================================================================
     // Phase 1: Early exit — serve cached HTML before bootstrap
     // =========================================================================
@@ -69,6 +72,12 @@ class HtmlCacheMiddleware
             return;
         }
 
+        // A cached response must obey the same active-domain policy as TenantResolver.
+        $tenantId = self::resolveTenantFast();
+        if (!self::$tenantAllowed) {
+            return;
+        }
+
         // Skip if this is a cache-warm request (should bypass and regenerate)
         if (isset($_SERVER['HTTP_X_CACHE_BYPASS']) && $_SERVER['HTTP_X_CACHE_BYPASS'] === '1') {
             // Start capturing for warm request
@@ -76,13 +85,11 @@ class HtmlCacheMiddleware
             return;
         }
 
-        // Resolve tenant from domain (lightweight query)
-        $tenantId = self::resolveTenantFast();
-
         // Try to read cache from disk
         $cachePath = HtmlCache::uriToPath($uri, $tenantId, HtmlCache::requestHost());
 
         if (file_exists($cachePath)) {
+            $meta = null;
             // Check TTL from meta file
             $metaPath = $cachePath . '.meta.json';
             if (file_exists($metaPath)) {
@@ -96,6 +103,15 @@ class HtmlCacheMiddleware
                         return;
                     }
                 }
+            }
+
+            // Fail closed on missing metadata and on filesystem-key collisions.
+            if (!is_array($meta) || ($meta['format_version'] ?? null) !== HtmlCache::FORMAT_VERSION
+                || ($meta['uri'] ?? null) !== $uri
+                || ($meta['tenant_id'] ?? null) !== $tenantId
+                || !isset($meta['created_at'], $meta['ttl'])) {
+                self::startCapture($uri);
+                return;
             }
 
             // Idioma: la página cacheada está en el idioma por defecto del sitio; si el
@@ -125,6 +141,12 @@ class HtmlCacheMiddleware
             http_response_code(200);
             header('Content-Type: text/html; charset=UTF-8');
             header('Content-Length: ' . $size);
+            foreach (($meta['security_headers'] ?? []) as $securityHeader) {
+                if (is_string($securityHeader) && !preg_match('/[\r\n]/', $securityHeader)
+                    && preg_match('/\A(?:Content-Security-Policy|X-Frame-Options|X-Content-Type-Options|Referrer-Policy|Permissions-Policy):/i', $securityHeader)) {
+                    header($securityHeader);
+                }
+            }
             if (class_exists(\Screenart\Musedock\Observability\RequestProfiler::class, false)) {
                 \Screenart\Musedock\Observability\RequestProfiler::cache('hit', $tenantId);
             }
@@ -158,8 +180,7 @@ class HtmlCacheMiddleware
 
         self::$capturing = false;
 
-        $privateResponse=false;
-        foreach (headers_list() as $header) if (preg_match('/^Cache-Control:.*(?:private|no-store)/i',$header)) $privateResponse=true;
+        $privateResponse = self::isPrivateResponse(headers_list());
         $html = ob_get_flush();
         if ($privateResponse) return; // Send output to browser AND capture it
 
@@ -219,7 +240,7 @@ class HtmlCacheMiddleware
 
         // Add cache generation comment to HTML
         $cacheComment = "\n<!-- Cached by MuseDock HtmlCache | " . gmdate('Y-m-d H:i:s') . " UTC -->";
-        $htmlWithComment = $html . $cacheComment;
+        $htmlWithComment = self::withoutSessionSecrets($html) . $cacheComment;
 
         // Solo se cachea la versión en el idioma por defecto (la que ve quien no pide
         // otro idioma). Las demás se generan siempre, así nunca se mezclan idiomas.
@@ -253,6 +274,42 @@ class HtmlCacheMiddleware
             \Screenart\Musedock\Observability\RequestProfiler::cache('miss');
         }
         ob_start();
+    }
+
+    private static function isPrivateResponse(array $headers): bool
+    {
+        foreach ($headers as $header) {
+            if (preg_match('/^Cache-Control:.*(?:private|no-store|no-cache)/i', $header)
+                || stripos($header, 'Location:') === 0) {
+                return true;
+            }
+            // A fresh anonymous PHP session is not shared: the cache stores HTML
+            // only, never Set-Cookie. Other cookies may carry personalized state.
+            if (stripos($header, 'Set-Cookie:') === 0
+                && !preg_match('/\ASet-Cookie:\s*' . preg_quote(session_name() ?: 'PHPSESSID', '/') . '=/i', $header)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function withoutSessionSecrets(string $html): string
+    {
+        // A cache entry must never publish its originating visitor's token/ID.
+        // The shared script refreshes forms on every theme before submission.
+        $removed = false;
+        foreach ([$_SESSION['_csrf_token'] ?? null, session_id()] as $secret) {
+            if (is_string($secret) && strlen($secret) >= 24 && str_contains($html, $secret)) {
+                $html = str_replace($secret, '', $html);
+                $removed = true;
+            }
+        }
+        if ($removed) {
+            $script = '<script src="/assets/js/csrf-cache.js?v=20261130" defer></script>';
+            $end = strripos($html, '</body>');
+            $html = $end === false ? $html . $script : substr_replace($html, $script, $end, 0);
+        }
+        return $html;
     }
 
     /**
@@ -301,6 +358,13 @@ class HtmlCacheMiddleware
     {
         $uri = $_SERVER['REQUEST_URI'] ?? '/';
 
+        // Only an origin-form request target is cacheable. parse_url('//host')
+        // treats it as an authority, whereas trimming slashes would cache '/host'.
+        if (!str_starts_with($uri, '/') || str_starts_with($uri, '//')
+            || preg_match('/[\\\\\x00-\x20\x7f]/', $uri)) {
+            return null;
+        }
+
         // Strip query string
         $pos = strpos($uri, '?');
         if ($pos !== false) {
@@ -314,7 +378,8 @@ class HtmlCacheMiddleware
         }
 
         // Basic security: no path traversal
-        if (strpos($uri, '..') !== false) {
+        if (strpos(rawurldecode($uri), '..') !== false
+            || preg_match('/[\\\\\x00-\x20\x7f]/', rawurldecode($uri))) {
             return null;
         }
 
@@ -333,36 +398,14 @@ class HtmlCacheMiddleware
             }
         }
 
+        // Do not open a session before SessionSecurity configures strict mode and
+        // secure cookies. Any session or Authorization header requires full bootstrap.
         $sessionName = session_name() ?: 'PHPSESSID';
-        if (empty($_COOKIE[$sessionName])) {
-            return false; // sin sesión: anónimo
-        }
-
-        // Leer la sesión sin bloquearla ni modificarla (read_and_close), sin cabeceras
-        // de caché ni cookie nueva; la aplicación la abrirá después con normalidad.
-        $limiter = session_cache_limiter();
-        $strict = ini_get('session.use_strict_mode');
-        session_cache_limiter('');
-        ini_set('session.use_strict_mode', '0');
-        $data = [];
-        try {
-            if (session_status() === PHP_SESSION_NONE && @session_start(['read_and_close' => true])) {
-                $data = is_array($_SESSION ?? null) ? $_SESSION : [];
-            }
-        } catch (\Throwable $e) {
-            return true; // ante la duda, página dinámica
-        } finally {
-            session_cache_limiter($limiter);
-            ini_set('session.use_strict_mode', (string) $strict);
-        }
-
-        self::$sessionData = $data;
-
-        return !HtmlCache::isAnonymousSession($data);
+        return array_key_exists($sessionName, $_COOKIE)
+            || !empty($_SERVER['HTTP_AUTHORIZATION'])
+            || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])
+            || !HtmlCache::isAnonymousSession($_SESSION ?? []);
     }
-
-    /** Datos de sesión leídos (sin bloquear) al decidir si la visita es anónima. */
-    private static array $sessionData = [];
 
     /**
      * Registra en la analítica una visita servida desde caché, ya entregada la página
@@ -395,8 +438,8 @@ class HtmlCacheMiddleware
 
         self::$tenantResolved = true;
 
-        $host = $_SERVER['HTTP_HOST'] ?? '';
-        if (empty($host)) {
+        $host = HtmlCache::requestHost();
+        if ($host === '' || !preg_match('/\A[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\z/D', $host)) {
             return null;
         }
 
@@ -405,8 +448,12 @@ class HtmlCacheMiddleware
         if ($multiTenant === false) {
             $multiTenant = $_ENV['MULTI_TENANT_ENABLED'] ?? null;
         }
-        if (!$multiTenant || $multiTenant === 'false' || $multiTenant === '0') {
+        if ($multiTenant === null || $multiTenant === false) {
+            return null; // DB-only configuration cannot be authorized before bootstrap.
+        }
+        if (!filter_var($multiTenant, FILTER_VALIDATE_BOOLEAN)) {
             self::$tenantId = null;
+            self::$tenantAllowed = true;
             return null;
         }
 
@@ -418,11 +465,7 @@ class HtmlCacheMiddleware
         if ($mainDomain === false) {
             $mainDomain = $_ENV['MAIN_DOMAIN'] ?? '';
         }
-        $normalizedMain = preg_replace('/^www\./i', '', $mainDomain);
-        if ($normalizedHost === $normalizedMain) {
-            self::$tenantId = null;
-            return null;
-        }
+        $normalizedMain = preg_replace('/^www\./i', '', strtolower((string) $mainDomain));
 
         // Lightweight DB query to resolve tenant from domain
         try {
@@ -455,26 +498,41 @@ class HtmlCacheMiddleware
             }
 
             // Try tenants table first (exact match or without www)
-            $stmt = $pdo->prepare("SELECT id FROM tenants WHERE (domain = ? OR domain = ?) AND status = 'active' LIMIT 1");
-            $stmt->execute([$host, $normalizedHost]);
+            $alternateHost = str_starts_with($host, 'www.') ? $normalizedHost : 'www.' . $host;
+            $stmt = $pdo->prepare("SELECT id, status FROM tenants WHERE domain IN (?, ?) ORDER BY CASE WHEN domain = ? THEN 0 ELSE 1 END LIMIT 1");
+            $stmt->execute([$host, $alternateHost, $host]);
             $row = $stmt->fetch(\PDO::FETCH_ASSOC);
 
             if ($row) {
                 self::$tenantId = (int) $row['id'];
+                self::$tenantAllowed = $row['status'] === 'active';
                 return self::$tenantId;
             }
 
             // Try domain_aliases table
-            $stmt = $pdo->prepare("SELECT tenant_id FROM domain_aliases WHERE (domain = ? OR domain = ?) LIMIT 1");
-            $stmt->execute([$host, $normalizedHost]);
-            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+            try {
+                $stmt = $pdo->prepare("SELECT t.id AS tenant_id, t.status FROM domain_aliases a JOIN tenants t ON t.id = a.tenant_id WHERE a.status = 'active' AND a.domain IN (?, ?) LIMIT 1");
+                $stmt->execute([$host, $normalizedHost]);
+                $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+            } catch (\PDOException $e) {
+                // Aliases are optional in older schemas; other failures bypass cache.
+                $state = (string) $e->getCode();
+                if ($state !== '42S02' && $state !== '42P01'
+                    && !($state === 'HY000' && str_contains($e->getMessage(), 'no such table'))) {
+                    throw $e;
+                }
+                $row = false;
+            }
 
             if ($row) {
                 self::$tenantId = (int) $row['tenant_id'];
+                self::$tenantAllowed = $row['status'] === 'active';
                 return self::$tenantId;
             }
 
-        } catch (\Exception $e) {
+            self::$tenantAllowed = $normalizedMain !== '' && $normalizedHost === $normalizedMain;
+
+        } catch (\Throwable $e) {
             // If DB fails, we can't resolve tenant — skip caching
             error_log("HtmlCacheMiddleware: tenant resolution failed: " . $e->getMessage());
         }

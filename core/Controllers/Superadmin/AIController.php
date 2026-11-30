@@ -2,6 +2,7 @@
 namespace Screenart\Musedock\Controllers\Superadmin;
 
 use Screenart\Musedock\View;
+use Screenart\Musedock\Services\AI\ProviderEndpoint;
 use Screenart\Musedock\Database;
 use Screenart\Musedock\Services\AI\Models\Provider;
 use Screenart\Musedock\Services\AI\Models\Usage;
@@ -23,6 +24,33 @@ class AIController
                 flash($key, $_SESSION[$key]);
             }
             unset($_SESSION[$key]);
+        }
+    }
+
+    private function providerInput(?int $id = null): array
+    {
+        try {
+            foreach (['provider_type', 'endpoint', 'model'] as $key) {
+                if (isset($_POST[$key]) && !is_string($_POST[$key])) throw new \InvalidArgumentException(detectLanguage() === 'en' ? 'Invalid provider fields.' : 'Campos del proveedor no válidos.');
+            }
+            $type = $_POST['provider_type'] ?? '';
+            $allowed = ['openai', 'openai_compatible', 'claude', 'gemini', 'ollama', 'minimax'];
+            if ($id !== null) {
+                $existing = Database::query('SELECT provider_type FROM ai_providers WHERE id=:id', ['id' => $id])->fetch();
+                if (($existing['provider_type'] ?? '') === 'other') $allowed[] = 'other';
+            }
+            if (!in_array($type, $allowed, true)) throw new \InvalidArgumentException(detectLanguage() === 'en' ? 'Invalid provider type.' : 'Tipo de proveedor no válido.');
+            $endpoint = trim($_POST['endpoint'] ?? '');
+            $model = trim($_POST['model'] ?? '');
+            if ($type === 'openai_compatible') {
+                $endpoint = ProviderEndpoint::chatCompletions($endpoint);
+                $model = ProviderEndpoint::requireModel($model);
+            } elseif ($endpoint !== '') $endpoint = ProviderEndpoint::validate($endpoint, true);
+            return ['provider_type' => $type, 'endpoint' => $endpoint, 'model' => $model];
+        } catch (\InvalidArgumentException $e) {
+            flash('error', $e->getMessage());
+            header('Location: /musedock/ai/providers/' . ($id === null ? 'create' : $id . '/edit'));
+            exit;
         }
     }
 
@@ -113,6 +141,8 @@ class AIController
             exit;
         }
 
+        $input = $this->providerInput();
+
         // Crear proveedor
         $sql = "INSERT INTO ai_providers (name, api_key, endpoint, provider_type, model, temperature, max_tokens, active, system_wide, tenant_id, created_at, updated_at)
                 VALUES (:name, :api_key, :endpoint, :provider_type, :model, :temperature, :max_tokens, :active, :system_wide, :tenant_id, NOW(), NOW())";
@@ -120,9 +150,9 @@ class AIController
         $params = [
             'name' => $_POST['name'],
             'api_key' => $_POST['api_key'] ?? null,
-            'endpoint' => $_POST['endpoint'] ?? null,
-            'provider_type' => $_POST['provider_type'],
-            'model' => $_POST['model'] ?? null,
+            'endpoint' => $input['endpoint'],
+            'provider_type' => $input['provider_type'],
+            'model' => $input['model'],
             'temperature' => $_POST['temperature'] ?? 0.7,
             'max_tokens' => $_POST['max_tokens'] ?? 1000,
             'active' => isset($_POST['active']) ? 1 : 0,
@@ -178,6 +208,8 @@ class AIController
             exit;
         }
 
+        $input = $this->providerInput((int) $id);
+
         // Actualizar proveedor (solo actualizar api_key si se proporciona una nueva)
         $newApiKey = trim($_POST['api_key'] ?? '');
         $apiKeyClause = !empty($newApiKey) ? 'api_key = :api_key,' : '';
@@ -198,9 +230,9 @@ class AIController
         $params = [
             'id' => $id,
             'name' => $_POST['name'],
-            'endpoint' => $_POST['endpoint'] ?? null,
-            'provider_type' => $_POST['provider_type'],
-            'model' => $_POST['model'] ?? null,
+            'endpoint' => $input['endpoint'],
+            'provider_type' => $input['provider_type'],
+            'model' => $input['model'],
             'temperature' => $_POST['temperature'] ?? 0.7,
             'max_tokens' => $_POST['max_tokens'] ?? 1000,
             'active' => isset($_POST['active']) ? 1 : 0,

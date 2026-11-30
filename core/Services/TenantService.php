@@ -108,6 +108,7 @@ class TenantService
 
         $title = $titles[$type] ?? 'Error';
         $message = $messages[$type] ?? 'Ha ocurrido un error.';
+        $domain = htmlspecialchars($domain, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         echo <<<HTML
 <!DOCTYPE html>

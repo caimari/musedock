@@ -17,6 +17,8 @@ use Screenart\Musedock\Helpers\FileUploadValidator;
 use Screenart\Musedock\Cache\HtmlCache;
 use Screenart\Musedock\Traits\RequiresPermission;
 use Screenart\Musedock\Security\Content\BlogAccess;
+use Screenart\Musedock\Services\Panel\PostReview;
+use Screenart\Musedock\Services\Panel\PostAuthorship;
 
 class BlogPostController
 {
@@ -76,6 +78,9 @@ class BlogPostController
             ->orderBy($orderBy, $order);
 
         BlogAccess::scope($query);
+
+        $statusFilter = is_string($_GET['status'] ?? null) && in_array($_GET['status'], ['draft','pending','published'], true) ? $_GET['status'] : '';
+        if ($statusFilter !== '') $query->where('status', $statusFilter);
 
         // Aplicar búsqueda si existe
         if (!empty($search)) {
@@ -145,11 +150,11 @@ class BlogPostController
         $authors = [];
         foreach ($processedPosts as $post) {
             $userId = $post->user_id ?? null;
-            if ($userId && !isset($authors[$userId])) {
+            if ($userId && !isset($authors[$post->user_type . ':' . $userId])) {
                 try {
-                    $authors[$userId] = method_exists($post, 'getAuthor') ? $post->getAuthor() : User::find($userId);
+                    $authors[$post->user_type . ':' . $userId] = method_exists($post, 'getAuthor') ? $post->getAuthor() : User::find($userId);
                 } catch (\Throwable $e) {
-                    $authors[$userId] = User::find($userId);
+                    $authors[$post->user_type . ':' . $userId] = User::find($userId);
                 }
             }
         }
@@ -158,6 +163,9 @@ class BlogPostController
             'title'       => 'Listado de posts del blog',
             'posts'       => $processedPosts,
             'authors'     => $authors,
+            'panelAuthors'=> userCan('blog.edit.all') ? (new PostAuthorship(Database::connect()))->authors((int)$tenantId) : [],
+            'pendingCount'=> PostReview::pendingCount(),
+            'statusFilter'=> $statusFilter,
             'search'      => $search,
             'pagination'  => $pagination,
             'orderBy'     => $orderBy,
@@ -218,7 +226,7 @@ class BlogPostController
             exit;
         }
 
-        $rawData = BlogAccess::sanitize($_POST);
+        $rawData = PostReview::prepare(BlogAccess::sanitize($_POST));
         $data = $rawData;
         unset($data['_token'], $data['_csrf'], $data['id'], $data['created_at'], $data['view_count'], $data['revision_count']);
 
@@ -230,6 +238,8 @@ class BlogPostController
         $data['user_id'] = $actor['id'];
         $data['user_type'] = $actor['type'] === 'super_admin' ? 'superadmin' : 'admin';
 
+        $data = $this->author($data, (int)$tenantId);
+
         // Tipo de post (post o brief)
         $data['post_type'] = in_array($data['post_type'] ?? 'post', ['post', 'brief', 'docs']) ? ($data['post_type'] ?? 'post') : 'post';
 
@@ -237,8 +247,9 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
-        $data['featured'] = isset($data['featured']) ? 1 : 0;
+        $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
         if (BlogAccess::ownOnly()) $data['featured'] = 0;
+        unset($data['hero_primary'], $data['hero_primary_control']);
         $data['hide_featured_image'] = isset($data['hide_featured_image']) ? 1 : 0;
         $data['hide_title'] = isset($data['hide_title']) ? 1 : 0;
 
@@ -273,10 +284,7 @@ class BlogPostController
             $data['hero_image'] = $uploadResult['path'];
         }
 
-        // Estado por defecto
-        if (!isset($data['status']) || !in_array($data['status'], ['draft', 'published'])) {
-            $data['status'] = 'published';
-        }
+        $data = PostReview::prepare($data);
 
         // Guardar categorías y etiquetas seleccionadas
         $selectedCategories = $data['categories'] ?? [];
@@ -302,6 +310,7 @@ class BlogPostController
 
         // Crear el post
         $post = BlogPost::create($data);
+        PostReview::afterSaved((int)$tenantId, (int)$post->id, null, $data['status']);
 
         // 🔒 SECURITY: Audit log - registrar creación de post
         AuditLogger::log('blog_post.created', 'blog_post', $post->id, [
@@ -354,6 +363,7 @@ class BlogPostController
         }
 
         // Invalidar y regenerar HTML cache
+        if (!BlogAccess::ownOnly()) \Screenart\Musedock\Services\BlogHeroService::saveFromEditor((int)$post->id, $tenantId, $_POST);
         HtmlCache::onPostSaved([
             'slug'   => $data['slug'] ?? '',
             'status' => $data['status'] ?? 'published',
@@ -485,6 +495,9 @@ class BlogPostController
         $availableTemplates = get_blog_templates();
         $currentTemplate = $post->template ?: 'template-sidebar-right';
 
+        if (!PostReview::canPublish() && $post->status === 'published') {
+            return View::renderTenantAdmin('blog.posts.readonly', ['title'=>$post->title, 'post'=>$post]);
+        }
         return View::renderTenantAdmin('blog.posts.edit', [
             'title'               => 'Editar post: ' . e($post->title),
             'post'                => $post,
@@ -499,6 +512,7 @@ class BlogPostController
             'postTagIds'          => $postTagIds,
             'availableTemplates'  => $availableTemplates,
             'currentTemplate'     => $currentTemplate,
+            'panelAuthors'        => userCan('blog.edit.all') ? (new PostAuthorship(Database::connect()))->authors((int)$tenantId) : [],
         ]);
     }
 
@@ -541,9 +555,14 @@ class BlogPostController
         $oldContent = $post->content;
         $oldStatus = $post->status;
 
-        $rawData = BlogAccess::sanitize($_POST);
+        $rawData = PostReview::prepare(BlogAccess::sanitize($_POST));
         $data = $rawData;
         unset($data['_token'], $data['_csrf'], $data['_method'], $data['user_id'], $data['user_type'], $data['id'], $data['created_at'], $data['view_count'], $data['revision_count']);
+
+        $data = $this->author($data, (int)$tenantId);
+        // Redirección 301 desde el editor: no es columna del post, se guarda en url_redirects tras el commit
+        $redirectTarget = (!BlogAccess::ownOnly() && array_key_exists('redirect_url', $_POST)) ? (string) $_POST['redirect_url'] : null;
+        unset($data['redirect_url']);
 
         // Tipo de post (post o brief)
         $data['post_type'] = in_array($data['post_type'] ?? 'post', ['post', 'brief', 'docs']) ? ($data['post_type'] ?? 'post') : 'post';
@@ -552,8 +571,9 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
-        $data['featured'] = isset($data['featured']) ? 1 : 0;
+        $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
         if (BlogAccess::ownOnly()) $data['featured'] = (int)($post->featured ?? 0);
+        unset($data['hero_primary'], $data['hero_primary_control']);
         $data['hide_featured_image'] = isset($data['hide_featured_image']) ? 1 : 0;
         $data['hide_title'] = isset($data['hide_title']) ? 1 : 0;
 
@@ -630,7 +650,7 @@ class BlogPostController
         }
 
         // Procesar datos
-        $data = self::processFormData($data);
+        $data = PostReview::prepare(self::processFormData($data), ['status'=>$post->status]);
         if (!isset($data['content']) || $data['content'] === null) {
             $data['content'] = '';
         }
@@ -646,6 +666,11 @@ class BlogPostController
         try {
             $pdo = Database::connect();
             $pdo->beginTransaction();
+            $lock = $pdo->prepare('SELECT status,user_id,user_type FROM blog_posts WHERE id=? AND tenant_id=? FOR UPDATE');
+            $lock->execute([$id,$tenantId]);
+            $locked = $lock->fetch(\PDO::FETCH_ASSOC);
+            BlogAccess::authorize('blog.edit', $id, true);
+            PostReview::assertWritable($locked);
 
             // Actualizar datos principales del post
             unset($data['prefix']);
@@ -667,6 +692,7 @@ class BlogPostController
             $post->syncTags($selectedTags);
 
             $pdo->commit();
+            PostReview::afterSaved((int)$tenantId, (int)$id, $oldStatus, $data['status']);
 
             // Actualizar contadores (incluye categorías/tags removidos)
             $this->updateAllCategoryCounts($tenantId);
@@ -702,10 +728,25 @@ class BlogPostController
             \Blog\Controllers\Frontend\SitemapController::invalidateCache($tenantId);
 
             // Invalidar y regenerar HTML cache
+            if (!BlogAccess::ownOnly()) \Screenart\Musedock\Services\BlogHeroService::saveFromEditor((int)$post->id, $tenantId, $_POST);
             HtmlCache::onPostSaved([
                 'slug'   => $newSlug,
                 'status' => $data['status'] ?? 'published',
             ], $tenantId);
+
+            if ($redirectTarget !== null) {
+                try {
+                    $ref = (object) ['id' => (int) $id, 'tenant_id' => (int) $tenantId, 'slug' => $newSlug, 'base_locale' => $post->base_locale ?? null];
+                    $paths = array_values(\Screenart\Musedock\Services\LanguageUrl::postPaths($ref));
+                    $paths[] = '/' . ($prefix ? trim((string) $prefix, '/') . '/' : '') . $newSlug;
+                    \Screenart\Musedock\Services\UrlRedirects::syncEditor(Database::connect(), (int) $tenantId, 'post:' . (int) $id, $paths, $redirectTarget);
+                    if (trim($redirectTarget) !== '' && \Screenart\Musedock\Services\UrlRedirects::cleanTarget($redirectTarget) === '') {
+                        flash('error', 'La redirección no se ha guardado: pon una URL completa (https://…) o una ruta que empiece por «/».');
+                    }
+                } catch (\Throwable $re) {
+                    error_log('Post redirect sync: ' . $re->getMessage());
+                }
+            }
 
         } catch (\Throwable $e) {
             if ($pdo && $pdo->inTransaction()) { $pdo->rollBack(); }
@@ -783,6 +824,8 @@ class BlogPostController
                 header('Location: /' . admin_path() . '/blog/posts');
                 exit;
             }
+
+            \Screenart\Musedock\Services\BlogPreview::statusChanged($postId, 'trash');
 
             // Registrar en tabla blog_posts_trash (compatible MySQL/PostgreSQL)
             $deletedAt = (new \DateTimeImmutable('now'))->format('Y-m-d H:i:s');
@@ -925,17 +968,33 @@ class BlogPostController
             exit;
         }
 
-        if (in_array($action, ['draft', 'published'])) {
+        if ($action === 'change_author') {
+            try {
+                $service = new PostAuthorship(Database::connect());
+                $target = $service->target((int)$tenantId, $_POST['author_id'] ?? null);
+                $service->assign((int)$tenantId, $target, array_map('intval', $selected));
+                HtmlCache::purgeSite((int)$tenantId);
+            } catch (\InvalidArgumentException $e) { \Screenart\Musedock\Security\Content\Access::deny(422); }
+            header('Location: '.admin_url('blog/posts'));exit;
+        }
+
+        if (in_array($action, ['draft', 'pending', 'published'])) {
             foreach ($selected as $id) {
                 $post = BlogPost::where('id', $id)
                             ->where('tenant_id', $tenantId)
                             ->first();
                 if ($post) {
+                    $oldStatus = $post->status;
                     $post->status = $action;
+                    if (!PostReview::canPublish()) $post->published_at = null;
                     $post->save();
+                    PostReview::afterSaved((int)$tenantId,(int)$post->id,$oldStatus,$action);
                 }
             }
 
+            \Blog\Controllers\Frontend\FeedController::invalidateCache($tenantId);
+            \Blog\Controllers\Frontend\SitemapController::invalidateCache($tenantId);
+            HtmlCache::purgeSite((int)$tenantId);
             flash('success', __('blog.post.success_bulk_status_updated'));
             header('Location: /' . admin_path() . '/blog/posts');
             exit;
@@ -1065,6 +1124,10 @@ class BlogPostController
 
         try {
             $pdo = Database::connect();
+            $pdo->beginTransaction();
+            $lock = $pdo->prepare('SELECT id FROM blog_posts WHERE id=? AND tenant_id=? FOR UPDATE');
+            $lock->execute([$id,$tenantId]);
+            BlogAccess::authorize('blog.edit', $id, true);
             $stmt = $pdo->prepare("SELECT * FROM blog_post_translations WHERE post_id = ? AND locale = ? LIMIT 1");
             $stmt->execute([$id, $locale]);
             $existingTranslation = $stmt->fetch(\PDO::FETCH_ASSOC);
@@ -1128,7 +1191,9 @@ class BlogPostController
 
                 flash('success', __('blog.post.success_translation_created'));
             }
+            $pdo->commit();
         } catch (\Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             error_log("Error al guardar traducción para post {$id}, locale {$locale}: " . get_class($e));
             flash('error', __('blog.post.error_translation_save', ['error' => $e->getMessage()]));
             header("Location: /" . admin_path() . "/blog/posts/{$id}/translations/{$locale}");
@@ -1142,6 +1207,35 @@ class BlogPostController
     /**
      * Procesar datos del formulario
      */
+    private function author(array $data, int $tenant): array
+    {
+        if (isset($data['author_id']) && $data['author_id'] !== '') {
+            if (!userCan('blog.edit.all')) \Screenart\Musedock\Security\Content\Access::deny();
+            try { $data['user_id'] = (new PostAuthorship(Database::connect()))->target($tenant,$data['author_id']); }
+            catch (\InvalidArgumentException $e) { \Screenart\Musedock\Security\Content\Access::deny(422); }
+            $data['user_type'] = 'admin';
+        }
+        unset($data['author_id']);return $data;
+    }
+
+    public function review($id)
+    {
+        PostReview::moderate((int)$id, $_POST['review_action'] ?? '', $_POST['review_note'] ?? '');
+        header('Location: '.admin_url('blog/posts?status=pending'));exit;
+    }
+
+    /** Crear, renovar o desactivar el enlace privado de vista previa (JSON). */
+    public function previewLink($id)
+    {
+        BlogAccess::authorize('blog.edit', $id, true);
+        $q = Database::connect()->prepare('SELECT id, tenant_id, base_locale, status, deleted_at FROM blog_posts WHERE id = ? AND tenant_id = ?');
+        $q->execute([(int) $id, (int) tenant_id()]);
+        $row = $q->fetch(\PDO::FETCH_ASSOC);
+        if (!$row) \Screenart\Musedock\Security\Content\Access::deny(404);
+        $actor = \Screenart\Musedock\Security\Content\Access::actor((int) tenant_id());
+        \Screenart\Musedock\Services\BlogPreviewPanel::handle($row, (int) $actor['id'], (string) $actor['type']);
+    }
+
     private static function processFormData($data)
     {
         // Gestionar campos opcionales (content NO es opcional según la BD)
@@ -1160,6 +1254,13 @@ class BlogPostController
         // IMPORTANTE: content es NOT NULL en la BD, asegurar que siempre tenga valor
         if (!isset($data['content']) || $data['content'] === null || trim($data['content']) === '') {
             $data['content'] = '';  // String vacío en lugar de null
+        }
+
+        // Fuente original (artículo derivado): solo URL http(s) válida, si no se vacía
+        if (array_key_exists('source_url', $data)) {
+            $src = trim((string) $data['source_url']);
+            $data['source_url'] = ($src !== '' && strlen($src) <= 500
+                && preg_match('#^https?://#i', $src) && filter_var($src, FILTER_VALIDATE_URL)) ? $src : null;
         }
 
         // Dar formato a la fecha de publicación si existe
@@ -1820,6 +1921,9 @@ class BlogPostController
             header("Location: /{$adminPath}/blog/posts/trash");
             exit;
         }
+
+        // Un enlace de vista previa anterior a la papelera no revive al restaurar
+        \Screenart\Musedock\Services\BlogPreview::statusChanged($postId, 'trash');
 
         // Restaurar usando SQL directo
         $updateSql = "UPDATE blog_posts SET status = 'draft', updated_at = NOW() WHERE id = {$postId}";

@@ -3,6 +3,9 @@ namespace Screenart\Musedock\Controllers\Api;
 
 use Screenart\Musedock\Database;
 use Screenart\Musedock\Services\AI\AIImageService;
+use Screenart\Musedock\Services\AI\GeneratedImageDeletion;
+use Screenart\Musedock\Security\Content\Access;
+use Screenart\Musedock\Security\Content\MediaAccess;
 
 class ApiAIImageController
 {
@@ -11,27 +14,16 @@ class ApiAIImageController
      */
     public function generate()
     {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        MediaAccess::authorize('upload', $tenantId, null, true);
+        $actor = Access::actor($tenantId);
         try {
             // Verify authentication
-            $userType = null;
-            $userId = null;
-
-            if (isset($_SESSION['super_admin'])) {
-                $userType = 'super_admin';
-                $userId = $_SESSION['super_admin']['id'];
-            } elseif (isset($_SESSION['admin'])) {
-                $userType = 'admin';
-                $userId = $_SESSION['admin']['id'];
-            }
-
-            if (!$userId) {
-                $this->jsonResponse(['success' => false, 'message' => 'No has iniciado sesión'], 401);
-                return;
-            }
+            $userType = $actor['type'];
+            $userId = (int) $actor['id'];
 
             // Get JSON input
-            $json = file_get_contents('php://input');
-            $data = json_decode($json, true);
+            $data = $GLOBALS['_JSON_INPUT'] ?? json_decode(file_get_contents('php://input'), true);
 
             if (!$data || empty($data['prompt'])) {
                 $this->jsonResponse(['success' => false, 'message' => 'Se requiere un prompt para generar la imagen'], 400);
@@ -79,9 +71,10 @@ class ApiAIImageController
             ]);
 
         } catch (\Exception $e) {
+            error_log('AI image generation: ' . $e->getMessage());
             $this->jsonResponse([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => 'No se pudo generar la imagen.',
             ], 500);
         }
     }
@@ -91,6 +84,8 @@ class ApiAIImageController
      */
     public function providers()
     {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        MediaAccess::authorize('upload', $tenantId);
         try {
             $tenantId = function_exists('tenant_id') ? tenant_id() : null;
             $providers = AIImageService::getProviders($tenantId);
@@ -100,9 +95,10 @@ class ApiAIImageController
                 'providers' => $providers,
             ]);
         } catch (\Exception $e) {
+            error_log('AI image providers: ' . $e->getMessage());
             $this->jsonResponse([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => 'No se pudieron cargar los proveedores.',
             ], 500);
         }
     }
@@ -112,44 +108,26 @@ class ApiAIImageController
      */
     public function delete()
     {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        Access::actor($tenantId);
+        Access::csrf();
         try {
-            if (!isset($_SESSION['super_admin']) && !isset($_SESSION['admin'])) {
-                $this->jsonResponse(['success' => false, 'message' => 'No autorizado'], 401);
-                return;
+            $data = $GLOBALS['_JSON_INPUT'] ?? json_decode(file_get_contents('php://input'), true);
+            $path = $data['path'] ?? null;
+            if (!is_string($path)) {
+                $this->jsonResponse(['success' => false, 'message' => 'Ruta no válida.'], 400);
             }
-
-            $json = file_get_contents('php://input');
-            $data = json_decode($json, true);
-            $path = $data['path'] ?? '';
-
-            // Only allow deleting AI-generated images (path must contain /ai_)
-            if (empty($path) || strpos($path, '/ai_') === false) {
-                $this->jsonResponse(['success' => false, 'message' => 'Ruta no valida'], 400);
-                return;
+            $images = new GeneratedImageDeletion(Database::connect(), APP_ROOT . '/storage/app/media');
+            $row = $images->resolve($path, $tenantId);
+            if (!$row) {
+                $this->jsonResponse(['success' => false, 'message' => 'Imagen no encontrada.'], 404);
             }
-
-            // Convert /media/file/{scope}/{year}/{month}/{file} to storage path
-            $storagePath = null;
-            if (preg_match('#^/media/file/(.+)$#', $path, $m)) {
-                $appRoot = defined('APP_ROOT') ? APP_ROOT : rtrim($_SERVER['DOCUMENT_ROOT'] ?? '/var/www/vhosts/musedock.com/httpdocs', '/');
-                $storagePath = $appRoot . '/storage/app/media/' . $m[1];
-            }
-
-            if ($storagePath && file_exists($storagePath)) {
-                unlink($storagePath);
-                // Also delete thumbnail
-                $dir = dirname($storagePath);
-                $filename = basename($storagePath);
-                $ext = pathinfo($filename, PATHINFO_EXTENSION);
-                $thumbFile = $dir . '/thumbs/' . str_replace('.' . $ext, '_thumb.jpg', $filename);
-                if (file_exists($thumbFile)) {
-                    unlink($thumbFile);
-                }
-            }
-
+            MediaAccess::authorize('delete', $tenantId, (int) $row['id'], true);
+            $images->delete($row, $tenantId);
             $this->jsonResponse(['success' => true]);
         } catch (\Exception $e) {
-            $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+            error_log('AI image deletion: ' . $e->getMessage());
+            $this->jsonResponse(['success' => false, 'message' => 'No se pudo eliminar la imagen.'], 500);
         }
     }
 

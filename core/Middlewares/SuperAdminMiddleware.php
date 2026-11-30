@@ -39,40 +39,22 @@ class SuperAdminMiddleware
             error_log("SuperAdminMiddleware [run-seeders] - COOKIE: " . json_encode(array_keys($_COOKIE))); /* Auditoría 2026-10-05: sin secretos de sesión en logs */
         }
 
-        // SOLO super_admins con rol 'superadmin' pueden acceder
-        if (isset($_SESSION['super_admin'])) {
-            $role = $_SESSION['super_admin']['role'] ?? '';
-            if ($role === 'superadmin') {
-                return true;
-            }
-
-            // Tiene sesión de super_admin pero no el rol correcto
-            error_log("SuperAdminMiddleware - Usuario sin rol superadmin intentó acceder. Rol actual: " . $role);
-            $this->forceLogout();
-
-            // Detectar si es AJAX antes de redirigir
-            $isAjax = $this->isAjaxRequest();
-
-            if ($isAjax) {
-                header('Content-Type: application/json');
-                http_response_code(403);
-                echo json_encode([
-                    'success' => false,
-                    'error' => 'Acceso denegado. Solo SuperAdmins pueden acceder.',
-                    'redirect' => $adminBase . '/login?error=forbidden'
-                ]);
-                exit;
-            }
-
-            header("Location: {$adminBase}/login?error=forbidden");
-            exit;
+        try {
+            $actor = SessionSecurity::getAuthenticatedUser();
+        } catch (\Throwable $e) {
+            error_log('SuperAdminMiddleware identity check failed: ' . get_class($e));
+            \Screenart\Musedock\Security\Content\Access::deny(503);
         }
+        if (($actor['type'] ?? '') === 'super_admin' && ($actor['role'] ?? '') === 'superadmin') {
+            return true;
+        }
+        if (isset($_SESSION['super_admin'])) $this->forceLogout();
 
         // Intentar recuperar sesión con remember token
         if (isset($_COOKIE['remember_token'])) {
             if (SessionSecurity::checkRemembered()) {
                 // Verificar que sea super_admin después de recuperar
-                if (isset($_SESSION['super_admin']) && ($_SESSION['super_admin']['role'] ?? '') === 'superadmin') {
+                if ((($actor = SessionSecurity::getAuthenticatedUser())['type'] ?? '') === 'super_admin' && ($actor['role'] ?? '') === 'superadmin') {
                     return true;
                 }
             }

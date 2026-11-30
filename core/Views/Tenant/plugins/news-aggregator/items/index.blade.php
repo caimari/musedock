@@ -3,7 +3,7 @@
 @section('title', 'Noticias - News Aggregator')
 
 @section('content')
-<div class="app-content">
+<div class="app-content na-panel">
     <div class="container-fluid">
 
         @include('plugins.news-aggregator._nav', ['activeTab' => 'items'])
@@ -166,12 +166,15 @@
                                         </td>
                                         <td>
                                             <small>{{ $bestItem->source_name ?? '-' }}</small>
-                                            @if($isGroup && $sourceCount > 1)
-                                                <br><span class="badge {{ $sourceCount >= 3 ? 'bg-success' : 'bg-info' }}" style="font-size:0.6em;">
-                                                    <i class="bi bi-shield-check"></i> {{ $sourceCount }} fuentes
+                                            @php $confirmations = (int) ($bestItem->confirmations ?? 1); @endphp
+                                            @if($confirmations >= 2)
+                                                <br><span class="badge bg-success" style="font-size:0.6em;" title="{{ implode(', ', array_column(json_decode($bestItem->confirmed_outlets ?? '[]', true) ?: [], 'outlet')) }}">
+                                                    <i class="bi bi-shield-fill-check"></i> Confirmada · {{ $confirmations }} medios
                                                 </span>
-                                            @elseif(($item->processing_type ?? 'direct') === 'verified')
-                                                <br><span class="badge bg-info" style="font-size:0.6em;"><i class="bi bi-shield-check"></i> Verificada</span>
+                                            @else
+                                                <br><span class="badge bg-warning text-dark" style="font-size:0.6em;" title="Solo la cuenta un periódico: busca una segunda fuente antes de escribir">
+                                                    <i class="bi bi-exclamation-triangle"></i> Sin confirmar
+                                                </span>
                                             @endif
                                         </td>
                                         <td>

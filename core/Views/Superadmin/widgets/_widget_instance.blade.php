@@ -8,7 +8,7 @@
     $widgetSlug = $instanceData['widget_slug'] ?? '';
     
     // Usar un ID temporal si es un widget nuevo arrastrado (aún no tiene ID de BD)
-    $instanceDomId = $instanceData['id'] ?? ('new-' . Str::random(8));
+    $instanceDomId = $instanceData['id'] ?? ('new-' . substr(bin2hex(random_bytes(4)), 0, 8));
     
     // Asegurar que config sea array - esto es clave para que se muestren los datos guardados
     $config = is_array($instanceData['config'] ?? null) ? $instanceData['config'] : [];

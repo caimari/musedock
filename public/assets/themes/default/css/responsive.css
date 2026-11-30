@@ -1,3 +1,14 @@
+/* Móvil y ventanas estrechas (hasta 767 px): más aire a los lados. Bootstrap deja 12 px y el texto
+   queda pegado al borde (portada, blog, artículos, páginas y legales usan el mismo .container). */
+@media (max-width: 767.98px) {
+  .container,
+  .container-fluid,
+  .container-sm {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+}
+
 /* Normal desktop :1200px. */
 @media (min-width: 1200px) and (max-width: 1500px) {
 

@@ -11,6 +11,9 @@
                 <p class="text-muted mb-0">Suscriptores de newsletter de este tenant</p>
             </div>
             <div class="d-flex gap-2">
+                <a href="/{{ admin_path() }}/newsletter/network" class="btn btn-outline-primary">
+                    <i class="bi bi-diagram-3 me-1"></i>Medios de la red
+                </a>
                 <a href="/{{ admin_path() }}/newsletter/campaigns" class="btn btn-primary">
                     <i class="bi bi-megaphone me-1"></i>Campañas
                 </a>
@@ -77,6 +80,7 @@
                             <th>Email</th>
                             <th>Nombre</th>
                             <th>Estado</th>
+                            @if(!empty($isNetwork))<th>Medios</th>@endif
                             <th>Consentimiento</th>
                             <th>Alta</th>
                         </tr>
@@ -95,6 +99,9 @@
                                         <span class="badge bg-secondary">Baja</span>
                                     @endif
                                 </td>
+                                @if(!empty($isNetwork))
+                                <td><small>{{ implode(', ', $networkSites[(int) $item->id] ?? []) ?: '-' }}</small></td>
+                                @endif
                                 <td>
                                     @if(!empty($item->consent_at))
                                         <small>
@@ -111,7 +118,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="text-center text-muted py-4">No hay suscriptores con ese filtro.</td>
+                                <td colspan="{{ !empty($isNetwork) ? 6 : 5 }}" class="text-center text-muted py-4">No hay suscriptores con ese filtro.</td>
                             </tr>
                         @endforelse
                     </tbody>

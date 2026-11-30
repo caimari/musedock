@@ -13,6 +13,99 @@
             <span class="badge bg-primary fs-6">v{{ cms_version('version') }}</span>
         </div>
 
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-30 · Invitar cuentas a los sitios desde el superadmin y por MCP</h5></div><div class="card-body">
+            <p class="text-muted">30 de noviembre de 2026 · guías en <a href="/musedock/docs">Documentación</a>: «Usuarios, roles y colaboradores» y «Crear cuentas en los sitios desde el superadmin»</p>
+            <ul class="mb-0">
+                <li><strong>Usuarios → Invitar a un sitio</strong> (<code>/musedock/users/invite</code>): da de alta a una persona en el panel de cualquier sitio con los roles de ese sitio (Colaborador, Redactor, Editor, Administrador…) sin entrar en él. Usa la misma invitación que el panel del sitio (<code>PanelAccounts::invite</code>): enlace de un solo uso que caduca a las 72 h y la contraseña la elige la persona; el superadmin no la ve.</li>
+                <li>La lista de usuarios marca las cuentas con <strong>Invitación pendiente</strong> y permite <strong>reenviarla</strong> (el enlace anterior deja de valer).</li>
+                <li><strong>MCP:</strong> nuevo permiso opcional <strong>Invitar cuentas al panel del sitio</strong> (<code>musedock-cms:users:invite</code>), desmarcado por defecto, en las conexiones de cada sitio y de la red (no en la del CMS principal). Da las herramientas <code>list_panel_roles</code> e <code>invite_panel_user</code>: solo Colaborador, Redactor o Editor (nunca Administrador), sin contraseñas y con aprobación humana obligatoria en Conexiones IA (sin aprobación automática).</li>
+                <li>Recordatorio: el correo de una cuenta del panel es único en toda la plataforma; para la misma persona en varios sitios, una dirección por sitio (en Gmail, <code>nombre+sitio@gmail.com</code>).</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-30 · Auditoría de seguridad del CMS y de los plugins</h5></div><div class="card-body">
+            <p class="text-muted">30 de noviembre de 2026 · informe completo en <code>docs/auditoria-seguridad-cms-20261130.md</code></p>
+            <h6 class="text-primary"><i class="bi bi-shield-lock me-1"></i> Ejecución de código y lectura de ficheros</h6>
+            <ul>
+                <li><strong>Subida de plugins ZIP desde el panel de cada sitio desactivada</strong> (permitía ejecutar código en el servidor). Se reactiva solo con <code>TENANT_PLUGIN_UPLOAD_ENABLED=true</code>; slug validado y comprobado con <code>realpath</code>, sin suplantar plugins compartidos y siempre inactivo al instalarse. Los plugins ya instalados siguen funcionando. Mismo slug seguro en temas.</li>
+                <li><strong>Plugin Store del tenant:</strong> ya no instala código en las carpetas compartidas ni ejecuta <code>install.php</code> (se activa con <code>TENANT_PLUGIN_STORE_INSTALL_ENABLED=true</code>).</li>
+                <li><strong>Plantilla de página y de entrada:</strong> solo nombres simples (<code>is_safe_template_name()</code>); <code>BladeExtended</code> rechaza rutas con <code>..</code>, que permitían leer ficheros del disco.</li>
+                <li><strong>Pool PHP-FPM:</strong> <code>open_basedir</code>, guardián de puntos de entrada (<code>core/Security/fpm_entry_guard.php</code>: un <code>.php</code> que no sea <code>public/index.php</code> da 404) y <code>mail()</code> desactivada (todo el correo sale por SMTP).</li>
+                <li>Subidas de imagen OG y branding (Domain Manager) y cabeceras de página: la extensión sale del tipo real de la imagen.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-person-lock me-1"></i> Accesos</h6>
+            <ul>
+                <li>Superadmin: el 2FA se exige siempre que esté activado; retos con caducidad e intentos; códigos de recuperación de un solo uso; los superadmins que no son root necesitan los permisos concretos.</li>
+                <li>Panel de clientes (<code>/customer</code>): el bloqueo por intentos funciona en PostgreSQL; cambiar o restablecer la contraseña cierra las demás sesiones; «olvidé mi contraseña» no revela qué emails existen y tiene límites; enlaces de verificación con caducidad de 48 h. El restablecimiento, que fallaba siempre, vuelve a funcionar.</li>
+                <li>Login del panel de cada sitio: mismo mensaje exista o no el email; contraseña mínima de 12 caracteres al restablecer; el login de socios comparte el bloqueo por cuenta de los administradores.</li>
+                <li>Cerrar sesión regenera el identificador de sesión.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-globe me-1"></i> Peticiones salientes, redirecciones y CSRF</h6>
+            <ul>
+                <li>SSRF: logo del importador de festivales y descargas de News Aggregator (RSS y APIs) validan cada redirección, fijan la IP pública y verifican TLS. Importador de WordPress, auditor CSS y caché validados igual.</li>
+                <li>Redirecciones abiertas cerradas en el clic de newsletter (enlaces firmados), el selector de idioma y el carrito (helper <code>safe_internal_path()</code>).</li>
+                <li>Borrar logo, favicon o clave de IA y limpiar las cachés Blade/OPcache pasan de enlace (GET) a botón con CSRF (POST).</li>
+                <li>Las copias de la caché HTML ya no llevan el token CSRF de otro visitante.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-key me-1"></i> Datos y secretos</h6>
+            <ul class="mb-0">
+                <li>Adjuntos de formularios en almacenamiento privado, con descarga solo desde el panel (permiso de ver envíos).</li>
+                <li>Claves de Stripe y de IA cifradas (<code>SettingSecret</code>) y nunca devueltas al formulario; ajustes de la tienda con permiso <code>settings.edit</code>. Tienda: el cupón se aplica en Stripe y solo se marca pagado con <code>payment_status = paid</code>.</li>
+                <li>La clave de IA propia de cada sitio no se usaba nunca para imágenes (consulta rota en PostgreSQL); arreglado.</li>
+                <li>Elementos, medios por id y proveedores de imágenes ya no cruzan datos entre sitios; SVG y widgets de texto saneados.</li>
+                <li>Dependencias actualizadas (<code>symfony/filesystem</code>, <code>symfony/http-client</code>); <code>composer audit</code> sin avisos.</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-28 · Formularios, zona horaria en el perfil y visitas en la lista de páginas</h5></div><div class="card-body">
+            <p class="text-muted">28 de noviembre de 2026</p>
+            <h6 class="text-primary"><i class="bi bi-ui-checks me-1"></i> Formularios y otras listas del panel</h6>
+            <ul>
+                <li>Arreglado el <strong>error 500 en Formularios</strong> (<code>/admin/custom-forms</code>) cuando un formulario tiene descripción: la vista usaba <code>Str::limit()</code>, una función de Laravel que el CMS no tiene.</li>
+                <li>El mismo fallo, que esperaba a saltar, arreglado en la lista de <strong>Elementos</strong> (tenant y superadmin), la <strong>cola y el panel de Cross-Publisher</strong> y el editor de <strong>Widgets</strong> (al añadir uno nuevo). Ya no queda ningún <code>Str::</code> en las vistas.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-inbox me-1"></i> Bandeja de entrada de los formularios</h6>
+            <ul>
+                <li>El icono de la <strong>bandeja de entrada</strong> de cada formulario daba <strong>404</strong>: el enlace salía sin el número (<code>/admin/custom-forms//submissions</code>). Arreglado en <code>route()</code>: con un único valor, si la ruta no tiene <code>{id}</code> pero sí un único parámetro (p. ej. <code>{formId}</code>), el valor va a ese parámetro. Corrige cualquier otro enlace con el mismo problema.</li>
+                <li>Nueva ruta <code>/admin/custom-forms/submissions</code> («Envíos» del menú del módulo, que no existía): con un solo formulario va directo a sus envíos y con varios a la lista.</li>
+                <li><strong>Privacidad:</strong> el panel de cada sitio ya no lista ni abre en solo lectura los formularios globales del CMS principal (se veían el del pie de musedock.com, su número de envíos y su email de aviso). Los envíos ya estaban protegidos.</li>
+                <li>La lista de envíos daba <strong>error 500</strong>: sus filtros usan <code>request('campo')</code> y el helper devolvía un objeto. <code>request()</code> admite ahora el nombre de un campo y devuelve su valor (GET o POST); sin argumentos sigue devolviendo el objeto.</li>
+                <li>Los iconos de acciones (editar, envíos, borrar) van separados en las listas de formularios y de envíos, en el panel de cada sitio y en el superadmin.</li>
+                <li>La vista previa de cada envío mostraba «Array | Array | Array» (<code>getFormattedData()</code> da etiqueta y valor por campo y la vista lo imprimía entero); ahora muestra los valores, en tenant y superadmin. La ficha del envío del tenant salía vacía porque el controlador no le pasaba los campos del formulario.</li>
+                <li>La fecha de los envíos salía como <strong>1970</strong>: el modelo descartaba <code>created_at</code> al cargar la fila (no está en <code>$fillable</code>). <code>FormSubmission</code> conserva ahora sus fechas sin hacerlas asignables, y las vistas aceptan la fecha como texto u objeto.</li>
+                <li>Al pulsar <strong>Responder</strong> en el aviso de un formulario se contesta a quien lo rellenó: <code>Mailer::send()</code> admite un <code>Reply-To</code> concreto (8.º parámetro opcional, validado y sin saltos de línea) y el aviso le pasa el primer campo email del envío.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-clock me-1"></i> Zona horaria en el perfil</h6>
+            <ul>
+                <li>Nuevo campo <strong>Zona horaria</strong> en Mi perfil (panel de cada sitio y superadmin), columna <code>timezone</code> en <code>admins</code> y <code>super_admins</code> (migración <code>2026_11_28_170000</code>).</li>
+                <li>Nuevos helpers <code>display_timezone()</code> (perfil → zona del sitio → UTC) y <code>user_datetime($fecha, $formato)</code>. <code>format_date</code>, <code>format_time</code> y <code>format_datetime</code> usan ya la zona del usuario. Los envíos de formularios se muestran con <code>user_datetime()</code>.</li>
+            </ul>
+            <h6 class="text-primary"><i class="bi bi-people me-1"></i> Visitas de páginas</h6>
+            <ul class="mb-0">
+                <li>La lista de <strong>Páginas del panel de cada sitio</strong> tiene ya la columna <strong>Visitas</strong> (visitantes únicos y cargas de página, solo personas), igual que la del superadmin.</li>
+                <li>Las visitas de una página suman también su dirección con barra final (<code>/contacto</code> y <code>/contacto/</code>), que antes no contaban.</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Sin versión — 2026-11-14/15 · Importador de WordPress, formularios por nombre y «no indexar»</h5></div><div class="card-body">
+            <p class="text-muted">14 y 15 de noviembre de 2026</p>
+            <ul class="mb-0">
+                <li><strong>Importador de WordPress 1.3.0:</strong> los menús se importan sin credenciales (se leen de la web pública cuando la API los niega), con submenús a cualquier profundidad; modo suave <code>--delay</code> con reintentos para hostings que bloquean por exceso de peticiones; las imágenes ya importadas se enlazan con su URL pública.</li>
+                <li><strong>Formularios:</strong> el shortcode <code>[custom-form slug="…"]</code> encuentra los formularios del propio sitio (antes solo los globales y en las webs de cliente salía vacío).</li>
+                <li><strong>«No indexar»</strong> (Ajustes → Lectura): ahora manda sobre la directiva de cada página en el tema por defecto, el <code>robots.txt</code> pasa a <code>Disallow: /</code>, no se publica <code>sitemap.xml</code> y el feed lleva <code>X-Robots-Tag: noindex</code>.</li>
+            </ul>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">2026-11-16 · {{ __('roles_catalog.changelog_title') }}</h5></div><div class="card-body"><p class="mb-0">{{ __('roles_catalog.changelog_body') }}</p></div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">{{ __('panel.changelog.title') }}</h5></div><div class="card-body"><p>{{ __('panel.changelog.body') }}</p></div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">Unreleased — 2026-11-15</h5></div><div class="card-body">
+            <p class="mb-0">{{ detectLanguage() === 'en' ? 'New OpenAI-compatible text provider (openai_compatible) for custom endpoints, in the central and tenant panels. Normalizes /v1/chat/completions, requires an endpoint and model, and supports optional Bearer authentication. Tenant endpoints reject local/private IPs and pin validated public IPs during requests. Existing Other providers remain editable.' : 'Nuevo proveedor de texto Compatible con OpenAI (openai_compatible) para endpoints personalizados, en el panel central y en el de cada tenant. Normaliza /v1/chat/completions, exige endpoint y modelo y admite autenticación Bearer opcional. Los endpoints de tenants rechazan IP locales/privadas y fijan las IP públicas validadas durante la petición. Los proveedores Otro existentes siguen siendo editables.' }}</p>
+        </div></div>
+
+        <div class="card mb-4"><div class="card-header"><h5 class="mb-0">2026-11-15 · {{ __('blog.taxonomy_translations') }}</h5></div><div class="card-body"><p class="mb-0">{{ __('blog.taxonomy_translation_help') }}</p></div></div>
+
         <!-- v2.28.0 -->
         <div class="card mb-4"><div class="card-header"><h5 class="mb-0">v2.28.0 — Sistema de comentarios del blog: apagado, o apagado por defecto</h5></div><div class="card-body">
             <p class="text-muted">7 de noviembre de 2026</p>

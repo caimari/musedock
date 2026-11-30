@@ -122,9 +122,10 @@ add_filter('the_content', function ($content) {
 
 $uploadDirs = [
     $_SERVER['DOCUMENT_ROOT'] . '/uploads/galleries',
-    __DIR__ . '/../../../public/modules/image-gallery/css',
-    __DIR__ . '/../../../public/modules/image-gallery/js',
-    __DIR__ . '/../../../public/modules/image-gallery/images',
+    // httpdocs/public/modules/… (antes subía un nivel de más y creaba carpetas fuera del proyecto)
+    __DIR__ . '/../../public/modules/image-gallery/css',
+    __DIR__ . '/../../public/modules/image-gallery/js',
+    __DIR__ . '/../../public/modules/image-gallery/images',
 ];
 
 foreach ($uploadDirs as $dir) {

@@ -167,7 +167,7 @@ class UsersController
         // Asegurar tipos correctos para PostgreSQL compatibility
         $userTenantId = is_object($user) ? ($user->tenant_id ?? null) : ($user['tenant_id'] ?? null);
         $userTenantId = ($userTenantId !== null && $userTenantId !== '') ? (int)$userTenantId : null;
-        $userPermissions = \Screenart\Musedock\Helpers\PermissionHelper::getUserPermissions((int)$id, $userTenantId);
+        $userPermissions = \Screenart\Musedock\Helpers\PermissionHelper::getUserPermissions((int)$id, $userTenantId, $type==='superadmin'?'super_admin':$type);
 
         return View::renderSuperadmin('users.edit', [
             'user'       => $user,
@@ -181,151 +181,146 @@ class UsersController
         ]);
     }
  public function update($id)
-{
-    SessionSecurity::startSession();
-    $this->checkPermission('users.manage');
-    $auth = SessionSecurity::getAuthenticatedUser();
-
-    if (!$auth) {
-        flash('error', 'Sesión no iniciada. Por favor, accede de nuevo.');
-        header('Location: /musedock/login');
-        exit;
+    {
+        SessionSecurity::startSession();$this->checkPermission('users.manage');
+        $actor=\Screenart\Musedock\Security\Content\Access::permission('users.manage',null,true);
+        $type=$_GET['type']??'admin';if(!is_string($type))\Screenart\Musedock\Security\Content\Access::deny();
+        try{(new \Screenart\Musedock\Services\Panel\ManagedAccounts(Database::connect()))->update((int)$id,$type,$_POST,$actor);}
+        catch(\InvalidArgumentException $e){\Screenart\Musedock\Security\Content\Access::deny();}
+        flash('success','Usuario actualizado correctamente.');header('Location: /musedock/users');exit;
     }
 
-    $userId = $auth['id'];
-    $tenantId = $auth['tenant_id'];
-    $isSuperadmin = $auth['type'] === 'super_admin' && ($_SESSION['super_admin']['role'] ?? '') === 'superadmin';
-    $type = $_GET['type'] ?? 'admin';
-
-    $table = match ($type) {
-        'superadmin' => 'super_admins',
-        'user'       => 'users',
-        default      => 'admins'
-    };
-
-    if (!$isSuperadmin && !PermissionManager::userHasPermission($userId, 'users.edit', $tenantId, $auth['type'] ?? null)) {
-        flash('error', 'No tienes permisos para actualizar usuarios.');
-        header('Location: /musedock/dashboard');
-        exit;
-    }
-
-    $user = Database::table($table)->where('id', $id)->first();
-    if (!$user) {
-        flash('error', 'Usuario no encontrado.');
+    /**
+     * GET /musedock/users/invite — Invitar a alguien al panel de un sitio (tenant) con los roles de
+     * ESE sitio (Colaborador, Redactor, Editor, Administrador…), sin entrar en su panel.
+     * Usa el mismo flujo que el panel del sitio (PanelAccounts::invite): la cuenta nace con una
+     * contraseña aleatoria que nadie conoce y la persona elige la suya desde un enlace de un solo
+     * uso que caduca a las 72 h. El superadmin nunca ve ni escribe la contraseña.
+     */
+    /**
+     * Invitar a un sitio solo existe con multi-tenant activo: sin él no hay sitios con panel propio.
+     * Con $json responde 404 en JSON; si no, vuelve a la lista con un aviso.
+     */
+    private function requireMultiTenant(bool $json = false): void
+    {
+        if (multi_tenant_enabled()) {
+            return;
+        }
+        if ($json) {
+            http_response_code(404);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'error' => 'Multi-tenant desactivado']);
+            exit;
+        }
+        flash('error', 'Invitar a un sitio solo está disponible con el modo multi-tenant activo.');
         header('Location: /musedock/users');
         exit;
     }
 
-    $nombre = trim($_POST['name'] ?? '');
-    $email = trim($_POST['email'] ?? '');
-    $tenant_id = $_POST['tenant_id'] ?? null;
-    $password = $_POST['password'] ?? null;
-    $roleIds = $_POST['roles'] ?? [];
-    $permissionSlugs = $_POST['permissions'] ?? []; // Permisos directos
-    $redirectToIndex = isset($_POST['redirect_to_index']) && $_POST['redirect_to_index'] == '1';
-
-    $userEmail = is_object($user) ? trim($user->email) : trim($user['email']);
-
-    // Validar que el email no esté vacío y tenga formato válido
-    if (empty($email)) {
-        flash('error', 'El correo electrónico es obligatorio.');
-        header("Location: /musedock/users/{$id}/edit?type={$type}");
-        exit;
+    public function invite()
+    {
+        SessionSecurity::startSession();
+        $this->checkPermission('users.manage');
+        $this->requireMultiTenant();
+        $tenants = array_map(fn($t) => (array)$t, Database::table('tenants')->get());
+        usort($tenants, fn($a, $b) => strcasecmp((string)($a['name'] ?? ''), (string)($b['name'] ?? '')));
+        $selected = isset($_GET['tenant']) && is_scalar($_GET['tenant']) && ctype_digit((string)$_GET['tenant']) ? (int)$_GET['tenant'] : 0;
+        return View::renderSuperadmin('users.invite', [
+            'title' => 'Invitar al panel de un sitio',
+            'tenants' => $tenants,
+            'selectedTenant' => $selected,
+        ]);
     }
 
-    // Validar formato de email
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        flash('error', 'El correo electrónico no tiene un formato válido.');
-        header("Location: /musedock/users/{$id}/edit?type={$type}");
-        exit;
-    }
-
-    // Validación de cambios en email (comparación insensible a mayúsculas/minúsculas)
-    if (strcasecmp($email, $userEmail) !== 0) {
-        $emailExistsInAdmins = Database::table('admins')->where('email', $email)->where('id', '!=', $type === 'admin' ? $id : 0)->exists();
-        $emailExistsInUsers = Database::table('users')->where('email', $email)->where('id', '!=', $type === 'user' ? $id : 0)->exists();
-        $emailExistsInSuperadmins = Database::table('super_admins')->where('email', $email)->where('id', '!=', $type === 'superadmin' ? $id : 0)->exists();
-
-        if ($emailExistsInAdmins || $emailExistsInUsers || $emailExistsInSuperadmins) {
-            flash('error', 'Este correo electrónico ya está en uso por otro usuario.');
-            header("Location: /musedock/users/{$id}/edit?type={$type}");
+    /** GET /musedock/users/tenant-roles/{tenant} — roles del sitio para el formulario de invitación (JSON). */
+    public function tenantRoles($tenant)
+    {
+        SessionSecurity::startSession();
+        $this->checkPermission('users.manage');
+        $this->requireMultiTenant(true);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (!is_scalar($tenant) || !ctype_digit((string)$tenant) || !Database::table('tenants')->where('id', (int)$tenant)->exists()) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Sitio no encontrado']);
             exit;
         }
-    }
-
-    $updateData = [
-        'name' => $nombre,
-        'email' => $email
-    ];
-
-    if ($type !== 'superadmin') {
-        $updateData['tenant_id'] = $tenant_id !== '' ? $tenant_id : null;
-    }
-
-    if (!empty($password)) {
-        $userPassword = is_object($user) ? $user->password : $user['password'];
-
-        // Solo actualizar si el nuevo password es diferente
-        if (!password_verify($password, $userPassword ?? '')) {
-            $updateData['password'] = password_hash($password, PASSWORD_BCRYPT);
-        }
-    }
-
-    try {
-        Database::table($table)->where('id', $id)->update($updateData);
-
-        // Verificar si el super_admin tiene is_root
-        $isRoot = false;
-        if ($type === 'superadmin') {
-            $isRoot = !empty($user->is_root ?? ($user['is_root'] ?? false));
-        }
-
-        // Gestionar roles para: admins, users, y super_admins SIN is_root
-        if ($type !== 'superadmin' || !$isRoot) {
-            // Determinar user_type para la tabla user_roles
-            $userTypeForRoles = ($type === 'superadmin') ? 'super_admin' : $type;
-
-            // Actualizar roles
-            Database::table('user_roles')->where('user_id', $id)->where('user_type', $userTypeForRoles)->delete();
-
-            foreach ($roleIds as $roleId) {
-                Database::table('user_roles')->insert([
-                    'user_id'    => $id,
-                    'user_type'  => $userTypeForRoles,
-                    'role_id'    => $roleId,
-                    'created_at' => date('Y-m-d H:i:s')
-                ]);
+        $accounts = new \Screenart\Musedock\Services\Panel\PanelAccounts(Database::connect());
+        $out = [];
+        foreach ($accounts->roles((int)$tenant) as $r) {
+            $label = (string)$r['name'];
+            if (str_starts_with($label, 'panel.')) {
+                $label = __($label);
             }
-
-            // Actualizar permisos directos (solo para admins y users, no super_admins)
-            if ($type !== 'superadmin') {
-                // Asegurar tipos correctos para PostgreSQL compatibility
-                $tenantIdForPermissions = ($tenant_id !== '' && $tenant_id !== null) ? (int)$tenant_id : null;
-                \Screenart\Musedock\Helpers\PermissionHelper::assignPermissionsToUser(
-                    (int)$id,
-                    $permissionSlugs,
-                    $tenantIdForPermissions,
-                    (int)$userId // Quién otorga los permisos
-                );
-            }
+            $out[] = ['id' => (int)$r['id'], 'slug' => (string)$r['slug'], 'name' => $label, 'system' => (bool)$r['is_system']];
         }
+        echo json_encode(['ok' => true, 'roles' => $out], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
-        flash('success', 'Usuario actualizado correctamente.');
+    /** POST /musedock/users/invite — envía la invitación (CSRF + users.manage; reglas de PanelAccounts). */
+    public function sendInvite()
+    {
+        SessionSecurity::startSession();
+        $this->checkPermission('users.manage');
+        $this->requireMultiTenant();
+        $actor = \Screenart\Musedock\Security\Content\Access::permission('users.manage', null, true);
+        $tenant = $_POST['tenant_id'] ?? '';
+        if (!is_scalar($tenant) || !ctype_digit((string)$tenant) || !Database::table('tenants')->where('id', (int)$tenant)->exists()) {
+            flash('error', 'Elige un sitio válido.');
+            header('Location: /musedock/users/invite');
+            exit;
+        }
+        $tenant = (int)$tenant;
+        $roleIds = $_POST['role_ids'] ?? [];
+        try {
+            $result = (new \Screenart\Musedock\Services\Panel\PanelAccounts(Database::connect()))->invite($tenant, [
+                'name' => $_POST['name'] ?? null,
+                'email' => $_POST['email'] ?? null,
+                'role_ids' => is_array($roleIds) ? $roleIds : [],
+            ], $actor);
+        } catch (\InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            flash('error', str_starts_with($msg, 'panel.') ? __($msg) : 'No se pudo crear la invitación.');
+            header('Location: /musedock/users/invite?tenant=' . $tenant);
+            exit;
+        } catch (\Throwable $e) {
+            Logger::error('Invitación de panel desde superadmin: ' . $e->getMessage());
+            flash('error', 'No se pudo crear la invitación.');
+            header('Location: /musedock/users/invite?tenant=' . $tenant);
+            exit;
+        }
+        \Screenart\Musedock\Security\AuditLogger::log('panel.user.invited', 'INFO', ['tenant_id' => $tenant, 'admin_id' => $result['id'], 'by' => 'super_admin:' . ($actor['id'] ?? '?')]);
+        flash($result['sent'] ? 'success' : 'warning', $result['sent']
+            ? 'Invitación enviada. La persona elegirá su contraseña desde el enlace del correo (caduca en 72 h).'
+            : 'Cuenta creada, pero el correo de invitación no se pudo enviar (revisa el SMTP del sitio). Puedes reenviarla desde la lista.');
+        header('Location: /musedock/users');
+        exit;
+    }
 
-        if ($redirectToIndex) {
+    /** POST /musedock/users/{id}/resend-invitation — reenvía la invitación de una cuenta de sitio pendiente. */
+    public function resendInvitation($id)
+    {
+        SessionSecurity::startSession();
+        $this->checkPermission('users.manage');
+        $this->requireMultiTenant();
+        \Screenart\Musedock\Security\Content\Access::permission('users.manage', null, true);
+        $row = is_scalar($id) && ctype_digit((string)$id) ? Database::table('admins')->where('id', (int)$id)->first() : null;
+        $row = $row ? (array)$row : null;
+        if (!$row || empty($row['tenant_id']) || ($row['panel_status'] ?? '') !== 'invited') {
+            flash('error', 'Esa cuenta no tiene una invitación pendiente.');
             header('Location: /musedock/users');
-        } else {
-            header("Location: /musedock/users/{$id}/edit?type={$type}");
+            exit;
         }
-        exit;
-    } catch (\Exception $e) {
-        Logger::error("Error al actualizar usuario ID {$id}: " . $e->getMessage());
-        flash('error', 'Error al actualizar el usuario. Inténtalo de nuevo.');
-        header("Location: /musedock/users/{$id}/edit?type={$type}");
+        try {
+            $sent = (new \Screenart\Musedock\Services\Panel\PanelAccounts(Database::connect()))->resend((int)$row['tenant_id'], (int)$row['id']);
+        } catch (\Throwable $e) {
+            $sent = false;
+        }
+        flash($sent ? 'success' : 'error', $sent ? 'Invitación reenviada (el enlace anterior deja de valer).' : 'No se pudo reenviar la invitación.');
+        header('Location: /musedock/users');
         exit;
     }
-}
-
 
        public function create()
     {
@@ -391,6 +386,14 @@ class UsersController
         $type = $_POST['type'] ?? 'user';
         $tenant_id = $_POST['tenant_id'] ?? null;
         $roleIds = $_POST['roles'] ?? [];
+        $actor=\Screenart\Musedock\Security\Content\Access::permission('users.manage',null,true);
+        if(!is_array($roleIds)||count($roleIds)>20)\Screenart\Musedock\Security\Content\Access::deny();
+        foreach($roleIds as $rid) {
+            if(!is_scalar($rid)||!ctype_digit((string)$rid))\Screenart\Musedock\Security\Content\Access::deny();
+            $q=Database::connect()->prepare('SELECT 1 FROM roles WHERE id=? AND tenant_id=?');$q->execute([$rid,$tenant_id]);if(!$q->fetchColumn())\Screenart\Musedock\Security\Content\Access::deny();
+            $q=Database::connect()->prepare('SELECT p.slug FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?');$q->execute([$rid]);
+            foreach($q->fetchAll(\PDO::FETCH_COLUMN) as $slug)if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id'])&&!\Screenart\Musedock\Helpers\PermissionHelper::superAdminCan((int)$actor['id'],$slug))\Screenart\Musedock\Security\Content\Access::deny();
+        }
 
         if (!$name || !$email || !$password || !in_array($type, ['admin', 'user'])) {
             flash('error', 'Datos incompletos o inválidos.');
@@ -450,6 +453,7 @@ public function destroy($id)
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $actor=\Screenart\Musedock\Security\Content\Access::permission('users.manage',null,true);if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id']))\Screenart\Musedock\Security\Content\Access::deny();
 
         $type = $_POST['type'] ?? 'user';
 
@@ -468,6 +472,7 @@ public function destroy($id)
             exit;
         }
 
+        if($type==='admin'&&!empty($user->is_root_admin??$user['is_root_admin']??false))\Screenart\Musedock\Security\Content\Access::deny();
         Database::table($table)->where('id', $id)->delete();
         Database::table('user_roles')->where('user_id', $id)->where('user_type', $type)->delete();
 
@@ -483,6 +488,7 @@ public function destroy($id)
     {
         SessionSecurity::startSession();
         $this->checkPermission('users.manage');
+        $actor=\Screenart\Musedock\Security\Content\Access::permission('users.manage',null,true);if(!\Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot((int)$actor['id']))\Screenart\Musedock\Security\Content\Access::deny();
 
         header('Content-Type: application/json');
 
@@ -546,7 +552,8 @@ public function destroy($id)
         $userName = is_object($user) ? $user->name : $user['name'];
 
         try {
-            Database::table($table)->where('id', $id)->delete();
+            if($type==='admin'&&!empty($user->is_root_admin??$user['is_root_admin']??false))\Screenart\Musedock\Security\Content\Access::deny();
+        Database::table($table)->where('id', $id)->delete();
             Database::table('user_roles')->where('user_id', $id)->where('user_type', $type)->delete();
 
             Logger::log("Usuario eliminado: {$userName} (ID: {$id}, tipo: {$type})", 'INFO');

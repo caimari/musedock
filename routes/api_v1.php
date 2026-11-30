@@ -113,6 +113,15 @@ Route::get('/api/v1/tenants', function () {
     (new \Screenart\Musedock\Controllers\Api\V1\TenantController())->index();
 });
 
+// Explicit editorial routes are registered before the generic page ID route.
+foreach (\Screenart\Musedock\Services\Editorial\ApiRegistration::definitions() as $tool => $def) {
+    $method=strtolower($def['method']);
+    Route::$method($def['path'], function ($id=null) use ($tool) {
+        api_v1_auth($tool);
+        (new \Screenart\Musedock\Controllers\Api\V1\EditorialController())->handle($tool,$id===null?null:(int)$id);
+    });
+}
+
 // ---------- Pages (CRUD) — Core ----------
 Route::get('/api/v1/pages', function () {
     api_v1_auth('list_pages');
@@ -142,81 +151,7 @@ Route::delete('/api/v1/pages/{id}', function ($id) {
 // ---------- Stats / Metrics — Core ----------
 Route::get('/api/v1/stats', function () {
     api_v1_auth();
-    $key = \Screenart\Musedock\Middlewares\ApiKeyAuth::key();
-
-    if (!$key->isSuperadmin()) {
-        ApiKeyAuth::respond(403, 'FORBIDDEN', 'Only superadmin keys can access stats.');
-    }
-
-    $pdo = \Screenart\Musedock\Database::connect();
-    $tenantId = isset($_GET['tenant_id']) ? (int)$_GET['tenant_id'] : null;
-    $days = min(90, max(1, (int)($_GET['days'] ?? 30)));
-
-    $where = "atl.created_at > NOW() - INTERVAL '{$days} days'";
-    $params = [];
-    if ($tenantId) {
-        $where .= " AND atl.tenant_id = ?";
-        $params[] = $tenantId;
-    }
-
-    try {
-        $totalStmt = $pdo->prepare("SELECT COUNT(*) FROM api_tool_logs atl WHERE {$where}");
-        $totalStmt->execute($params);
-        $totalCalls = (int) $totalStmt->fetchColumn();
-
-        $byToolStmt = $pdo->prepare("
-            SELECT atl.tool_name, COUNT(*) as calls,
-                   SUM(CASE WHEN atl.success = 1 THEN 1 ELSE 0 END) as success_count,
-                   ROUND(AVG(atl.duration_ms)) as avg_ms
-            FROM api_tool_logs atl WHERE {$where}
-            GROUP BY atl.tool_name ORDER BY calls DESC
-        ");
-        $byToolStmt->execute($params);
-        $byTool = $byToolStmt->fetchAll(\PDO::FETCH_ASSOC);
-
-        $byTenantStmt = $pdo->prepare("
-            SELECT atl.tenant_id, t.name as tenant_name, t.domain, COUNT(*) as calls
-            FROM api_tool_logs atl
-            LEFT JOIN tenants t ON t.id = atl.tenant_id
-            WHERE {$where}
-            GROUP BY atl.tenant_id, t.name, t.domain ORDER BY calls DESC
-        ");
-        $byTenantStmt->execute($params);
-        $byTenant = $byTenantStmt->fetchAll(\PDO::FETCH_ASSOC);
-
-        $byKeyStmt = $pdo->prepare("
-            SELECT atl.api_key_id, ak.name as key_name, COUNT(*) as calls
-            FROM api_tool_logs atl
-            LEFT JOIN api_keys ak ON ak.id = atl.api_key_id
-            WHERE {$where}
-            GROUP BY atl.api_key_id, ak.name ORDER BY calls DESC
-        ");
-        $byKeyStmt->execute($params);
-        $byKey = $byKeyStmt->fetchAll(\PDO::FETCH_ASSOC);
-
-        $dailyStmt = $pdo->prepare("
-            SELECT DATE(atl.created_at) as day, COUNT(*) as calls
-            FROM api_tool_logs atl WHERE {$where}
-            GROUP BY DATE(atl.created_at) ORDER BY day
-        ");
-        $dailyStmt->execute($params);
-        $daily = $dailyStmt->fetchAll(\PDO::FETCH_ASSOC);
-
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode([
-            'success'     => true,
-            'period'      => "{$days} days",
-            'total_calls' => $totalCalls,
-            'by_tool'     => $byTool,
-            'by_tenant'   => $byTenant,
-            'by_key'      => $byKey,
-            'daily'       => $daily,
-        ], JSON_UNESCAPED_UNICODE);
-    } catch (\Throwable $e) {
-        header('Content-Type: application/json; charset=utf-8');
-        http_response_code(500);
-        echo json_encode(['success' => false, 'error' => ['code' => 'STATS_ERROR', 'message' => $e->getMessage()]], JSON_UNESCAPED_UNICODE);
-    }
+    (new \Screenart\Musedock\Controllers\Api\V1\StatsController())->index();
 });
 
 // ---------- Tools Discovery — Core ----------

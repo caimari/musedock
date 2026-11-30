@@ -22,6 +22,10 @@
             return is_object($p) ? $p->id : ($p['id'] ?? 0);
         }, $carouselPosts);
 
+        $carouselPosts = \Screenart\Musedock\Services\BlogHeroService::pin($carouselPosts, $heroPrimaryPost ?? null, 5);
+        // Páginas de archivo (autor): sin el banner grande, solo la lista de artículos.
+        if (!empty($hide_hero)) { $carouselPosts = []; }
+
         // Grid = ALL posts in original date order (independent of carousel)
         $rest = $postsArray;
     @endphp
@@ -66,10 +70,10 @@
                     }
                 }
                 $postAuthorUrl = null;
-                if ($postAuthorName && (($carouselPost->user_type ?? '') === 'admin')) {
+                if ($postAuthorName && blog_author_admin_id($carouselPost) !== null) {
                     $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
                     $__aStmt = $__pdo->prepare("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1");
-                    $__aStmt->execute([$carouselPost->user_id]);
+                    $__aStmt->execute([blog_author_admin_id($carouselPost)]);
                     $__aData = $__aStmt->fetch(\PDO::FETCH_OBJ);
                     if ($__aData && $__aData->author_page_enabled && $__aData->author_slug) {
                         $postAuthorUrl = blog_url($__aData->author_slug, 'author');
@@ -80,7 +84,7 @@
                 $__excerpt = mb_strlen($__excerpt) > 250 ? mb_substr($__excerpt, 0, 250) . '...' : $__excerpt;
             @endphp
             <div class="carousel-item @if($idx === 0) active @endif">
-                <a href="{{ blog_url($carouselPost->slug) }}" class="fashion-circle-link mb-4">
+                <a href="{{ $carouselPost->public_url ?? blog_url($carouselPost->slug) }}" class="fashion-circle-link mb-4">
                     <div class="fashion-circle fashion-circle-lg">
                         <img src="{{ $featuredImg }}" alt="{{ $carouselPost->title }}" loading="lazy">
                     </div>
@@ -88,15 +92,15 @@
                 <div class="text-muted small" style="margin-bottom: 0; line-height: 1;">
                     <span><i class="far fa-calendar"></i> {{ $dateStr }}</span>
                     @if($postAuthorName)
-                    <span class="ms-3"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
+                    <span class="ms-3"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted" style="color:inherit !important;text-decoration:none">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
                     @endif
                 </div>
                 <h2 class="fashion-featured-title">
-                    <a href="{{ blog_url($carouselPost->slug) }}" class="text-decoration-none">{{ $carouselPost->title }}</a>
+                    <a href="{{ $carouselPost->public_url ?? blog_url($carouselPost->slug) }}" class="text-decoration-none">{{ $carouselPost->title }}</a>
                 </h2>
                 <p class="fashion-featured-excerpt text-muted mx-auto" style="max-width: 600px; margin-bottom: 10px;">{{ $__excerpt }}</p>
                 <div style="margin-top: 10px;">
-                    <a href="{{ blog_url($carouselPost->slug) }}" class="btn-read-more">{{ __('blog.read_more') }}</a>
+                    <a href="{{ $carouselPost->public_url ?? blog_url($carouselPost->slug) }}" class="btn-read-more">{{ __('blog.read_more') }}</a>
                 </div>
             </div>
             @endforeach
@@ -171,10 +175,10 @@
                             }
                         }
                         $postAuthorUrl = null;
-                        if ($postAuthorName && (($post->user_type ?? '') === 'admin')) {
+                        if ($postAuthorName && blog_author_admin_id($post) !== null) {
                             $__pdo = $__pdo ?? \Screenart\Musedock\Database::connect();
                             $__aStmt = $__pdo->prepare("SELECT author_slug, author_page_enabled FROM admins WHERE id = ? LIMIT 1");
-                            $__aStmt->execute([$post->user_id]);
+                            $__aStmt->execute([blog_author_admin_id($post)]);
                             $__aData = $__aStmt->fetch(\PDO::FETCH_OBJ);
                             if ($__aData && $__aData->author_page_enabled && $__aData->author_slug) {
                                 $postAuthorUrl = blog_url($__aData->author_slug, 'author');
@@ -183,7 +187,7 @@
                     @endphp
                     <span><i class="far fa-calendar"></i> {{ $dateStr }}</span>
                     @if($postAuthorName)
-                    <span class="ms-2"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
+                    <span class="ms-2"><i class="far fa-user"></i> @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="text-muted" style="color:inherit !important;text-decoration:none">{{ $postAuthorName }}</a>@else{{ $postAuthorName }}@endif</span>
                     @endif
                 </div>
 

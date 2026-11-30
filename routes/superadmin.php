@@ -1,6 +1,9 @@
 <?php
 
 use Screenart\Musedock\Route;
+
+Route::get('/musedock/docs', 'superadmin.DocumentationController@index')->middleware('superadmin');
+Route::get('/musedock/docs/{slug}', 'superadmin.DocumentationController@index')->middleware('superadmin');
 use Screenart\Musedock\Middlewares\PermissionMiddleware;
 use Screenart\Musedock\Middlewares\RoleMiddleware;
 use Screenart\Musedock\Middlewares\DynamicPermissionMiddleware;
@@ -62,6 +65,7 @@ Route::post('/musedock/security/trusted-ip/remove', 'superadmin.SecurityControll
 // Perfil de usuario
 Route::get('/musedock/profile', 'superadmin.ProfileController@index')->middleware('superadmin')->name('profile.index');
 Route::post('/musedock/profile/update-name', 'superadmin.ProfileController@updateName')->middleware('superadmin')->name('profile.update-name');
+Route::post('/musedock/profile/update-timezone', 'superadmin.ProfileController@updateTimezone')->middleware('superadmin')->name('profile.update-timezone');
 Route::post('/musedock/profile/update-email', 'superadmin.ProfileController@updateEmail')->middleware('superadmin')->name('profile.update-email');
 Route::post('/musedock/profile/update-password', 'superadmin.ProfileController@updatePassword')->middleware('superadmin')->name('profile.update-password');
 Route::post('/musedock/profile/upload-avatar', 'superadmin.ProfileController@uploadAvatar')->middleware('superadmin')->name('profile.upload-avatar');
@@ -150,6 +154,11 @@ Route::get('/musedock/theme-extractor/unified-js', 'superadmin.CssAuditorControl
 
 // Users
 Route::get('/musedock/users', 'superadmin.UsersController@index')->middleware('superadmin');
+// Invitar al panel de un sitio con los roles de ese sitio (mismo flujo que el panel del tenant).
+Route::get('/musedock/users/invite', 'superadmin.UsersController@invite')->middleware('superadmin');
+Route::post('/musedock/users/invite', 'superadmin.UsersController@sendInvite')->middleware('superadmin');
+Route::get('/musedock/users/tenant-roles/{tenant}', 'superadmin.UsersController@tenantRoles')->middleware('superadmin');
+Route::post('/musedock/users/{id}/resend-invitation', 'superadmin.UsersController@resendInvitation')->middleware('superadmin');
 Route::get('/musedock/users/{id}/edit', 'superadmin.UsersController@edit')->middleware('superadmin');
 Route::post('/musedock/users/{id}/update', 'superadmin.UsersController@update')->middleware('superadmin');
 Route::get('/musedock/users/create', 'superadmin.UsersController@create')->middleware('superadmin');
@@ -234,8 +243,9 @@ Route::post('/musedock/sessions/{id}/delete', 'superadmin.SessionsController@des
 // Settings - General
 Route::get('/musedock/settings', 'superadmin.SettingsController@general')->name('settings')->middleware('superadmin');
 Route::post('/musedock/settings', 'superadmin.SettingsController@update')->name('settings.update')->middleware('superadmin');
-Route::get('/musedock/settings/delete-logo', 'superadmin.SettingsController@deleteLogo')->name('settings.delete_logo')->middleware('superadmin');
-Route::get('/musedock/settings/delete-favicon', 'superadmin.SettingsController@deleteFavicon')->name('settings.delete_favicon')->middleware('superadmin');
+// Auditoría 2026-11-30: POST (con CSRF), antes GET
+Route::post('/musedock/settings/delete-logo', 'superadmin.SettingsController@deleteLogo')->name('settings.delete_logo')->middleware('superadmin');
+Route::post('/musedock/settings/delete-favicon', 'superadmin.SettingsController@deleteFavicon')->name('settings.delete_favicon')->middleware('superadmin');
 
 
 // Settings - SEO y Social
@@ -255,7 +265,7 @@ Route::get('/musedock/settings/advanced', 'superadmin.SettingsController@advance
 Route::post('/musedock/settings/advanced', 'superadmin.SettingsController@updateAdvanced')->name('settings.advanced.update')->middleware('superadmin');
 Route::post('/musedock/settings/advanced/topbar-versions', 'superadmin.SettingsController@updateTopbarVersions')->name('settings.advanced.topbar-versions.update')->middleware('superadmin');
 Route::post('/musedock/settings/advanced/topbar-versions/refresh', 'superadmin.SettingsController@refreshTopbarVersions')->name('settings.advanced.topbar-versions.refresh')->middleware('superadmin');
-Route::get('/musedock/settings/advanced/clear-blade-cache', 'superadmin.SettingsController@clearBladeCache')->name('settings.clear-blade-cache')->middleware('superadmin');
+Route::post('/musedock/settings/advanced/clear-blade-cache', 'superadmin.SettingsController@clearBladeCache')->name('settings.clear-blade-cache')->middleware('superadmin'); // Auditoría 2026-11-30: POST
 Route::get('/musedock/settings/check-updates', 'superadmin.SettingsController@checkUpdates')->name('settings.check-updates')->middleware('superadmin');
 Route::post('/musedock/settings/run-update', 'superadmin.SettingsController@runCmsUpdate')->name('settings.run-update')->middleware('superadmin');
 Route::get('/musedock/settings/update-status', 'superadmin.SettingsController@cmsUpdateStatus')->name('settings.update-status')->middleware('superadmin');
@@ -346,8 +356,9 @@ Route::post('/musedock/settings/api-keys/{id}/delete', function ($id) {
     (new \Screenart\Musedock\Controllers\Api\V1\ApiKeyController())->destroy((int) $id);
 })->middleware('superadmin')->name('settings.api-keys.delete');
 
-Route::get('/musedock/settings/advanced/clear-blade-cache', 'superadmin.SettingsController@clearBladeCache')->name('settings.advanced.clearBladeCache')->middleware('superadmin');
-Route::get('/musedock/settings/advanced/clear-opcache', 'superadmin.SettingsController@clearOpcache')->name('settings.advanced.clearOpcache')->middleware('superadmin');
+// Auditoría 2026-11-30: limpiar cachés por POST (con CSRF), antes GET
+Route::post('/musedock/settings/advanced/clear-blade-cache', 'superadmin.SettingsController@clearBladeCache')->name('settings.advanced.clearBladeCache')->middleware('superadmin');
+Route::post('/musedock/settings/advanced/clear-opcache', 'superadmin.SettingsController@clearOpcache')->name('settings.advanced.clearOpcache')->middleware('superadmin');
 
 // Newsletter
 Route::get('/musedock/newsletter', 'superadmin.NewsletterController@index')

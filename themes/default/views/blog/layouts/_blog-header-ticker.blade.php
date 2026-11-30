@@ -14,7 +14,7 @@
 
     // Clock only shows in 'top' position
     $showClock = ($tickerPosition === 'top') ? themeOption('topbar.topbar_ticker_clock', false) : false;
-    $clockLocale = themeOption('topbar.topbar_clock_locale', 'es');
+    $clockLocale = (function_exists('detectLanguage') && function_exists('site_default_language') && detectLanguage() !== site_default_language()) ? detectLanguage() : themeOption('topbar.topbar_clock_locale', 'es');
     $clockTimezone = themeOption('topbar.topbar_clock_timezone', 'Europe/Madrid');
 
     // Determine what to render in THIS position
@@ -41,7 +41,7 @@
                     FROM blog_tags t
                     INNER JOIN blog_post_tags pt ON t.id = pt.tag_id
                     INNER JOIN blog_posts bp ON bp.id = pt.post_id
-                    WHERE bp.tenant_id = ? AND bp.status = 'published'
+                    WHERE bp.tenant_id = ? AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                     GROUP BY t.id, t.name, t.slug
                     ORDER BY post_count DESC
                     LIMIT 6
@@ -53,13 +53,14 @@
                     FROM blog_tags t
                     INNER JOIN blog_post_tags pt ON t.id = pt.tag_id
                     INNER JOIN blog_posts bp ON bp.id = pt.post_id
-                    WHERE bp.tenant_id IS NULL AND bp.status = 'published'
+                    WHERE bp.tenant_id IS NULL AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
                     GROUP BY t.id, t.name, t.slug
                     ORDER BY post_count DESC
                     LIMIT 6
                 ");
             }
             $tickerTags = $stmt->fetchAll(\PDO::FETCH_OBJ);
+            \Screenart\Musedock\Services\TagTranslation::apply($tickerTags);
         }
 
         if ($renderLatest) {
@@ -69,7 +70,7 @@
                     SELECT p.id, p.tenant_id, p.slug, p.base_locale, COALESCE(t.title, p.title) AS title
                     FROM blog_posts p
                     LEFT JOIN blog_post_translations t ON t.post_id = p.id AND t.locale = ?
-                    WHERE p.tenant_id = ? AND p.status = 'published'
+                    WHERE p.tenant_id = ? AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
                     ORDER BY p.published_at DESC
                     LIMIT 8
                 ");
@@ -77,7 +78,7 @@
             } else {
                 $stmt = $pdo->query("
                     SELECT title, slug FROM blog_posts
-                    WHERE tenant_id IS NULL AND status = 'published'
+                    WHERE tenant_id IS NULL AND status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL
                     ORDER BY published_at DESC
                     LIMIT 8
                 ");
@@ -112,7 +113,7 @@
     {{-- Top Tags --}}
     @if($renderTags && !empty($tickerTags))
     <div class="ticker-tags-row">
-        <span class="ticker-label-tags"><i class="fas fa-hashtag"></i> {{ ['en' => 'Top Tags', 'ca' => 'Temes destacats'][detectLanguage()] ?? 'Temas destacados' }}</span>
+        <span class="ticker-label-tags"><i class="fas fa-hashtag"></i> {{ ['en' => 'Top Tags', 'ca' => 'Temes destacats', 'de' => 'Top-Themen'][detectLanguage()] ?? 'Temas destacados' }}</span>
         <div class="ticker-tags-list">
             @foreach($tickerTags as $tag)
             <a href="{{ blog_url($tag->slug, 'tag') }}" class="ticker-tag">{{ $tag->name }}</a>
@@ -124,7 +125,7 @@
     {{-- Latest Post ticker --}}
     @if($renderLatest && !empty($tickerPosts))
     <div class="ticker-latest-row">
-        <span class="ticker-label-latest">{{ ['en' => 'Latest Post', 'ca' => 'Darrers articles'][detectLanguage()] ?? 'Últimos artículos' }}</span>
+        <span class="ticker-label-latest">{{ ['en' => 'Latest Post', 'ca' => 'Darrers articles', 'de' => 'Neueste Artikel'][detectLanguage()] ?? 'Últimos artículos' }}</span>
         <div class="ticker-marquee-wrapper">
             <div class="ticker-marquee">
                 @foreach($tickerPosts as $tp)

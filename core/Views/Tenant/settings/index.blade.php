@@ -402,6 +402,36 @@ textarea::placeholder {
                                        placeholder='© Copyright <a href="https://tudominio.com">Tu Empresa</a> {{ date("Y") }}.'>
                                 <small class="text-muted">Ejemplo: <code>&copy; Copyright &lt;a href="https://tudominio.com"&gt;Tu Empresa&lt;/a&gt; {{ date('Y') }}.</code></small>
                             </div>
+
+                            {{-- Newsletter en el pie (partial footer-newsletter del tema default) --}}
+                            <div class="border rounded p-3 mt-4">
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="footer_newsletter_enabled" name="footer_newsletter_enabled" value="1"
+                                           {{ ($settings['footer_newsletter_enabled'] ?? '0') === '1' ? 'checked' : '' }}>
+                                    <label class="form-check-label fw-semibold" for="footer_newsletter_enabled"><i class="bi bi-envelope-paper me-1"></i>Mostrar el formulario de newsletter en el pie</label>
+                                </div>
+                                <small class="text-muted d-block mb-3">
+                                    Ocupa la tercera columna del pie (en lugar del menú o los datos de contacto). Las altas llegan a <a href="/{{ admin_path() }}/newsletter">Newsletter</a> con doble confirmación por email.
+                                    Si prefieres ponerlo dentro de una página, escribe <code>[newsletter]</code> en su contenido.
+                                </small>
+                                <div class="row g-3">
+                                    @foreach($activeLanguages as $lang)
+                                        <div class="col-md-5">
+                                            <label class="form-label small mb-1">Título{{ count($activeLanguages) > 1 ? ' (' . strtoupper($lang->code) . ')' : '' }}</label>
+                                            <input type="text" name="footer_newsletter_title_{{ $lang->code }}" class="form-control" maxlength="120"
+                                                   value="{{ $settings['footer_newsletter_title_' . $lang->code] ?? '' }}"
+                                                   placeholder="{{ $lang->code === 'en' ? 'Newsletter' : 'Newsletter' }}">
+                                        </div>
+                                        <div class="col-md-7">
+                                            <label class="form-label small mb-1">Frase de debajo{{ count($activeLanguages) > 1 ? ' (' . strtoupper($lang->code) . ')' : '' }}</label>
+                                            <input type="text" name="footer_newsletter_intro_{{ $lang->code }}" class="form-control" maxlength="300"
+                                                   value="{{ $settings['footer_newsletter_intro_' . $lang->code] ?? '' }}"
+                                                   placeholder="{{ $lang->code === 'en' ? 'Our news in your inbox. Unsubscribe whenever you want.' : 'Nuestras novedades en tu correo. Te das de baja cuando quieras.' }}">
+                                        </div>
+                                    @endforeach
+                                </div>
+                                <small class="text-muted d-block mt-2">Si los dejas vacíos se usa «Newsletter de <em>nombre del sitio</em>» y una frase genérica.</small>
+                            </div>
                         </div>
                     </div>
 
@@ -463,11 +493,12 @@ textarea::placeholder {
                                          onerror="this.onerror=null; this.src='{{ asset('themes/default/img/logo/logo.png') }}';">
                                     @if(!empty($logoSetting))
                                       <p class="text-muted mt-2 small"><code>{{ $logoSetting }}</code></p>
-                                      <a href="/{{ admin_path() }}/settings/delete-logo"
+                                      {{-- Auditoría 2026-11-30: POST con CSRF (formulario creado al vuelo: este botón está dentro del formulario de ajustes) --}}
+                                      <button type="button"
                                          class="btn btn-outline-danger btn-sm"
-                                         onclick="return confirm('Estas seguro de eliminar el logo?')">
+                                         onclick="if (confirm('Estas seguro de eliminar el logo?')) { var f = document.createElement('form'); f.method = 'POST'; f.action = '/{{ admin_path() }}/settings/delete-logo'; var t = document.createElement('input'); t.type = 'hidden'; t.name = '_csrf'; t.value = '{{ csrf_token() }}'; f.appendChild(t); document.body.appendChild(f); f.submit(); } return false;">
                                           <i class="bi bi-trash"></i> Eliminar logo
-                                      </a>
+                                      </button>
                                     @endif
                                 </div>
                             </div>
@@ -490,11 +521,12 @@ textarea::placeholder {
                                          onerror="this.onerror=null; this.src='{{ asset('img/favicon.png') }}';">
                                     @if(!empty($faviconSetting))
                                       <p class="text-muted mt-2 small"><code>{{ $faviconSetting }}</code></p>
-                                      <a href="/{{ admin_path() }}/settings/delete-favicon"
+                                      {{-- Auditoría 2026-11-30: POST con CSRF --}}
+                                      <button type="button"
                                          class="btn btn-outline-danger btn-sm"
-                                         onclick="return confirm('Estas seguro de eliminar el favicon?')">
+                                         onclick="if (confirm('Estas seguro de eliminar el favicon?')) { var f = document.createElement('form'); f.method = 'POST'; f.action = '/{{ admin_path() }}/settings/delete-favicon'; var t = document.createElement('input'); t.type = 'hidden'; t.name = '_csrf'; t.value = '{{ csrf_token() }}'; f.appendChild(t); document.body.appendChild(f); f.submit(); } return false;">
                                           <i class="bi bi-trash"></i> Eliminar favicon
-                                      </a>
+                                      </button>
                                     @endif
                                 </div>
                             </div>
