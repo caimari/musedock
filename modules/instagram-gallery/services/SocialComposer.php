@@ -191,6 +191,56 @@ final class SocialComposer
         return $s === '' || ctype_digit($s[0]) ? '' : $s;
     }
 
+    /**
+     * Colaboradores propuestos para Instagram: las cuentas enlazadas en el artículo y la del festival o
+     * sitio de donde procede la historia (source_url → sitio del CMS con ese dominio → su «social_instagram»).
+     * Nunca inventados. El hueco del festival se reserva: hasta 2 del artículo + 1 del origen.
+     * @return string[] usuarios sin @
+     */
+    public function suggestedCollaborators(array $post, string $locale, string $ownUsername = ''): array
+    {
+        $own = strtolower($ownUsername);
+        $origin = $this->originInstagram((int) $post['id'], (int) $post['tenant_id']);
+        $people = [];
+        foreach ($this->mentions($this->text($post, $locale)['content'], $ownUsername) as $m) {
+            $u = strtolower(ltrim($m, '@'));
+            if ($u !== $own && $u !== $origin) {
+                $people[$u] = $u;
+            }
+        }
+        $out = array_slice(array_values($people), 0, $origin !== '' ? self::COLLABORATORS_MAX - 1 : self::COLLABORATORS_MAX);
+        if ($origin !== '' && $origin !== $own) {
+            $out[] = $origin;
+        }
+
+        return $out;
+    }
+
+    /** Instagram del sitio de origen de la historia (otro sitio del CMS), o ''. */
+    private function originInstagram(int $postId, int $tenantId): string
+    {
+        $q = $this->db->prepare('SELECT source_url FROM blog_posts WHERE id = ?');
+        $q->execute([$postId]);
+        $host = strtolower(preg_replace('/^www\./', '', (string) parse_url((string) $q->fetchColumn(), PHP_URL_HOST)));
+        if ($host === '') {
+            return '';
+        }
+        $q = $this->db->prepare("SELECT id FROM tenants WHERE LOWER(domain) IN (?, ?)
+            UNION SELECT tenant_id FROM domain_aliases WHERE LOWER(domain) IN (?, ?) AND status = 'active' LIMIT 1");
+        $q->execute([$host, 'www.' . $host, $host, 'www.' . $host]);
+        $origin = (int) $q->fetchColumn();
+        if ($origin <= 0 || $origin === $tenantId) {
+            return '';
+        }
+        $ig = $this->setting($origin, 'social_instagram');
+        if (!preg_match('#instagram\.com/([A-Za-z0-9_.]{1,30})#i', $ig, $m) && !preg_match('/^@?([A-Za-z0-9_.]{1,30})$/', trim($ig), $m)) {
+            return '';
+        }
+        $u = strtolower(rtrim($m[1], '.'));
+
+        return in_array($u, ['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts'], true) ? '' : $u;
+    }
+
     /** Cuentas de Instagram enlazadas en el bloque de enlaces del artículo (nunca inventadas). @return string[] con @ */
     public function mentions(string $html, string $ownUsername = ''): array
     {

@@ -229,6 +229,10 @@ class SocialPostController
                 break;
             }
         }
+        if (!$pendingCollab && $conn) {
+            // Sin propuesta previa: se rellenan las cuentas del artículo y la del festival de origen (editable)
+            $pendingCollab = $this->composer->suggestedCollaborators($post, $locale, $conn->username);
+        }
 
         return $this->render('compose', [
             'collaborators' => $pendingCollab ? '@' . implode(', @', $pendingCollab) : '',

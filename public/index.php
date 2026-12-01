@@ -282,6 +282,25 @@ if (MUSEDOCK_STATELESS_REQUEST) {
     }, true);
 }
 
+// Vuelta de cualquier OAuth (…/callback?state=…&code=… o &error=…): con SESSION_SAMESITE=Strict el
+// navegador no envía la cookie de sesión en la navegación que viene del proveedor (otro dominio), así
+// que el callback no encuentra el «state» guardado en la sesión. Primer paso sin sesión (no se crea ni
+// se pisa ninguna cookie): reenviar al mismo URL desde nuestro propio origen, donde la cookie sí llega.
+// Genérico: vale para cualquier módulo o plugin cuya ruta de vuelta termine en /callback.
+if (!MUSEDOCK_STATELESS_REQUEST && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !isset($_GET['_ss'])
+    && isset($_GET['state']) && (isset($_GET['code']) || isset($_GET['error']))
+    && ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'cross-site') !== 'same-origin'
+    && preg_match('#/callback$#D', $__statelessPath ?? '')) {
+    $__uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+    $__safe = htmlspecialchars($__uri . (str_contains($__uri, '?') ? '&' : '?') . '_ss=1', ENT_QUOTES, 'UTF-8');
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('Referrer-Policy: no-referrer');
+    header("Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    echo '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=' . $__safe . '"><title>Conectando…</title><a href="' . $__safe . '">Continuar</a>';
+    exit;
+}
+
 // 1. Iniciar sesión ANTES de resolver tenant y cargar módulos
 // Esto permite que los bootstrap de módulos puedan verificar $_SESSION
 if (!MUSEDOCK_STATELESS_REQUEST && session_status() !== PHP_SESSION_ACTIVE) {

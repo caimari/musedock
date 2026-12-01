@@ -344,7 +344,15 @@ final class SocialQueue
                     continue;
                 }
                 try {
-                    $this->propose($this->composer->post((int) $id), $account, $network, ['locale' => (string) $site['locale']], ['id' => null, 'type' => 'system', 'source' => 'auto']);
+                    $post = $this->composer->post((int) $id);
+                    $opts = ['locale' => (string) $site['locale']];
+                    if ($network === 'instagram') {
+                        // Colaboradores automáticos: cuentas del artículo + la del festival de origen
+                        $links = $this->composer->links($post);
+                        $loc = isset($links[$opts['locale']]) ? $opts['locale'] : (string) array_key_first($links);
+                        $opts['collaborators'] = $this->composer->suggestedCollaborators($post, $loc, $account->username);
+                    }
+                    $this->propose($post, $account, $network, $opts, ['id' => null, 'type' => 'system', 'source' => 'auto']);
                     $done++;
                 } catch (\Throwable $e) {
                     // No insistir cada minuto con un artículo que no se puede preparar (p. ej. sin imágenes): queda descartado y a la vista
