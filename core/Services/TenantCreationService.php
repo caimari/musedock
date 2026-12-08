@@ -807,6 +807,8 @@ class TenantCreationService
             'blog_url_prefix' => 'blog',
             'posts_per_page'  => '9',   // 9 posts = grid simétrico (3x3)
             'posts_per_rss'   => '10',
+            // Listados del blog por idioma (/blog, /en/blog… con hreflang): cada idioma lista lo suyo
+            'blog_language_lists' => '1',
             // Moderación estilo WordPress: autoaprobar solo autores ya aprobados
             'blog_comments_approval_mode' => 'trusted_authors',
             // Heurísticas anti-spam por defecto

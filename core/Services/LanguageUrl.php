@@ -202,10 +202,16 @@ class LanguageUrl
                 return [];
             }
             $page = self::pageForPath($path);
+            $default = site_default_language();
             if (!$page) {
+                // Páginas legales que genera el CMS (DefaultLegalPagesService): existen en español e inglés
+                $slug = trim($path, '/');
+                if (in_array($slug, DefaultLegalPagesService::LEGAL_SLUGS, true)) {
+                    $others = array_values(array_filter($active, fn ($c) => $c !== $default && in_array($c, ['es', 'en'], true)));
+                    return $cache[$path] = $others ? array_merge([$default], $others) : [];
+                }
                 return [];
             }
-            $default = site_default_language();
             $stmt = Database::connect()->prepare(
                 "SELECT DISTINCT locale FROM page_translations
                   WHERE page_id = ? AND (NULLIF(TRIM(COALESCE(content, '')), '') IS NOT NULL OR NULLIF(TRIM(COALESCE(title, '')), '') IS NOT NULL)"

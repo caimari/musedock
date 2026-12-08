@@ -598,6 +598,12 @@ function runInstallation($data) {
         }
         $steps[count($steps) - 1]['status'] = 'completed';
 
+        // Step 5b: Ajustes iniciales del sitio (no crítico: si falla se avisa y se sigue)
+        $settingsResult = seedInitialSettings($data);
+        if (!$settingsResult['success']) {
+            $steps[] = ['step' => 'Initial site settings', 'status' => 'warning', 'message' => $settingsResult['error']];
+        }
+
         // Step 6: Create install.lock
         $steps[] = ['step' => 'Finalizing installation', 'status' => 'running'];
         file_put_contents(ROOT_PATH . '/install.lock', date('Y-m-d H:i:s') . "\nInstalled by: " . ($data['admin_email'] ?? 'Unknown'));
@@ -882,6 +888,39 @@ function createAdminUser($data) {
 
     } catch (Exception $e) {
         return ['success' => false, 'error' => 'Could not create admin user: ' . $e->getMessage()];
+    }
+}
+
+/**
+ * Ajustes iniciales del sitio: el nombre y el idioma del asistente (antes solo iban al .env y el sitio
+ * arrancaba sin nombre) y los listados del blog por idioma (/blog, /en/blog… con hreflang).
+ * Solo crea los que no existen: una reinstalación no pisa lo ya configurado.
+ */
+function seedInitialSettings($data) {
+    try {
+        $pdo = \Screenart\Musedock\Database::connect();
+        $lang = preg_match('/^[a-z]{2}$/', (string) ($data['default_lang'] ?? '')) ? $data['default_lang'] : 'es';
+        $defaults = [
+            'site_name' => trim((string) ($data['app_name'] ?? '')) ?: 'MuseDock CMS',
+            'language' => $lang,
+            'default_lang' => $lang,
+            'blog_language_lists' => '1',
+        ];
+        $exists = $pdo->prepare('SELECT 1 FROM settings WHERE "key" = ?');
+        $insert = $pdo->prepare('INSERT INTO settings ("key", value) VALUES (?, ?)');
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $exists = $pdo->prepare('SELECT 1 FROM settings WHERE `key` = ?');
+            $insert = $pdo->prepare('INSERT INTO settings (`key`, value) VALUES (?, ?)');
+        }
+        foreach ($defaults as $key => $value) {
+            $exists->execute([$key]);
+            if (!$exists->fetchColumn()) {
+                $insert->execute([$key, $value]);
+            }
+        }
+        return ['success' => true];
+    } catch (Exception $e) {
+        return ['success' => false, 'error' => 'Could not save initial settings: ' . $e->getMessage()];
     }
 }
 
