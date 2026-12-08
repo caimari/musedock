@@ -1893,9 +1893,17 @@ html body .lang-select .lang-btn { padding-right: 32px !important; }
     font-size: 14px; white-space: nowrap; text-align: left; line-height: 1.4;
     transition: background-color .15s ease;
 }
-.lang-select .lang-option.active { color: #111827 !important; font-weight: 600; }
+/* El desplegable siempre es blanco: sus opciones no heredan el color de los enlaces de la zona
+   (en el pie, «.footer-area .footer-tittle a» con !important las dejaba gris claro sobre blanco). */
+.lang-select .lang-dropdown .lang-option,
+.footer-area .lang-select .lang-dropdown .lang-option { color: #374151 !important; -webkit-text-fill-color: #374151; }
+.lang-select .lang-option.active,
+.lang-select .lang-dropdown .lang-option.active,
+.footer-area .lang-select .lang-dropdown .lang-option.active { color: #111827 !important; -webkit-text-fill-color: #111827; font-weight: 600; }
 .lang-select .lang-option.active::after { content: '\2713'; font-size: 14px; }
-.lang-select .lang-option:hover, .lang-select .lang-option:focus-visible { background: #f3f4f6 !important; color: #111827 !important; }
+.lang-select .lang-option:hover, .lang-select .lang-option:focus-visible,
+.footer-area .lang-select .lang-dropdown .lang-option:hover,
+.footer-area .lang-select .lang-dropdown .lang-option:focus-visible { background: #f3f4f6 !important; color: #111827 !important; -webkit-text-fill-color: #111827; }
 @media(prefers-reduced-motion: reduce) { .lang-select .lang-btn, .lang-select .lang-option { transition: none; } }
 
 .footer-language-select .lang-dropdown { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
