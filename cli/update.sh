@@ -110,12 +110,10 @@ ok "View and HTML cache cleared"
 
 # 5. Sync template.css to public
 echo -e "${BOLD}[5/5] Syncing assets...${NC}"
-if [ -f "${CMS_DIR}/themes/default/css/template.css" ] && [ -f "${CMS_DIR}/public/assets/themes/default/css/template.css" ]; then
-    cp "${CMS_DIR}/themes/default/css/template.css" "${CMS_DIR}/public/assets/themes/default/css/template.css"
-    ok "template.css synced"
-else
-    ok "No template.css sync needed"
-fi
+# Ya no se copia themes/default/css/template.css sobre public/assets/...: las dos copias van en el
+# repositorio y git las actualiza. La de themes/ estaba sin tocar desde abril de 2026 y esta copia
+# devolvía a cada sitio actualizado el template.css antiguo (p. ej. perdía el pie de contacto sin huecos).
+ok "Assets come from git (no copy needed)"
 
 # Final
 FINAL_VERSION=$(grep -oP '"version"\s*:\s*"\K[^"]+' "${CMS_DIR}/composer.json" 2>/dev/null || echo "unknown")

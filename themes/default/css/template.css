@@ -131,7 +131,9 @@ article p {
   word-wrap: break-word;
 }
 
-/* Asegurar que iframes y videos también sean responsivos */
+/* Asegurar que iframes y videos también sean responsivos.
+   Los iframes conservan su atributo height (reproductores de audio como SoundCloud);
+   YouTube/Vimeo ya toman 16:9 con aspect-ratio en el layout. */
 .page-body iframe,
 .post-content iframe,
 .page-content-wrapper iframe,
@@ -139,7 +141,10 @@ article p {
 article iframe,
 .container iframe,
 main iframe,
-.content iframe,
+.content iframe {
+  max-width: 100% !important;
+}
+
 .page-body video,
 .post-content video,
 .page-content-wrapper video,
@@ -409,12 +414,14 @@ article p {
   line-height: var(--content-line-height, 1.7);
 }
 
-/* Eliminar párrafos vacíos completamente */
+/* Párrafos vacíos: preservar como salto de línea visible
+   (antes se ocultaban con display:none lo cual eliminaba saltos que el usuario añadía en el editor) */
 .page-content p:empty,
 .page-body p:empty,
 .content p:empty,
 article p:empty {
-  display: none !important;
+  min-height: 1.5em;
+  margin-bottom: 1rem;
 }
 
 /* === H2 - Títulos principales === */
@@ -533,6 +540,20 @@ footer .footer-tittle ul li a,
   border-bottom: none !important;
 }
 
+/* Contact details follow continuously, without the spacing used by footer menus. */
+footer .footer-contact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+footer .footer-tittle .footer-contact-list > li,
+footer .footer-sidebar-contact-list.footer-contact-list > li {
+  margin: 0;
+  padding: 0;
+}
+
 /* Mantener decoración solo en el enlace de configuración de cookies */
 .cookie-settings-link a,
 .cookie-settings-link button,
@@ -608,6 +629,7 @@ main > .slider-area:first-child {
 main {
   padding-top: 0;
   margin-top: 0;
+  background-color: #fff;
 }
 
 /* Forzar body sin margen para que slider esté a sangre */
