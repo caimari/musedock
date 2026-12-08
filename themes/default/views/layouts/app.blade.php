@@ -2342,7 +2342,7 @@ body.mobile-menu-open {
     $__headerBoxed = $__boxedFor(themeOption('header.header_content_width', 'full'));
     $__footerBoxed = $__boxedFor(themeOption('footer.footer_content_width', 'full'));
 @endphp
-<body class="{{ in_array(themeOption('header.header_layout', 'default'), ['logo-above','logo-above-left'], true) && themeOption('structure.page_structure', 'classic') !== 'sidebar' ? 'md-editorial-aligned' : '' }} {{ themeOption('topbar.topbar_enabled', true) && !$__isSidebar ? '' : 'no-topbar' }} {{ $__headerBoxed ? 'header-boxed' : '' }} {{ $__footerBoxed ? 'footer-boxed' : '' }} {{ $__isSidebar ? 'layout-sidebar' : '' }}">
+<body class="{{ in_array(themeOption('header.header_layout', 'default'), ['logo-above','logo-above-left'], true) && themeOption('structure.page_structure', 'classic') !== 'sidebar' ? 'md-editorial-aligned' : '' }} {{ themeOption('topbar.topbar_enabled', true) && !$__isSidebar ? '' : 'no-topbar' }} {{ $__headerBoxed ? 'header-boxed' : '' }} {{ $__footerBoxed ? 'footer-boxed' : '' }} {{ $__isSidebar ? 'layout-sidebar' : '' }} {{ preg_replace('/[^A-Za-z0-9_ -]/', '', (string) site_setting('body_class', '')) }}">
 {{-- Codigo personalizado del tenant despues de <body> --}}
 @php $_customBodyStartCode = site_setting('custom_body_start_code', ''); @endphp
 @if(!empty($_customBodyStartCode))
@@ -2948,8 +2948,16 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
 
     {!! render_ad_slot('footer-above') !!}
 
-    {{-- Franja de Instagram del sitio (ajuste instagram_strip_connection) --}}
-    @include('partials._instagram-strip')
+    {{-- Franjas de Instagram: varias cuentas con «instagram_strip_connections» (ids separados por comas; también en una
+         instalación principal, p. ej. muselayer.com) o una sola con «instagram_strip_connection» (tenants, como hasta ahora) --}}
+    @php $__igsList = array_values(array_filter(array_map('intval', explode(',', (string) site_setting('instagram_strip_connections', ''))))); @endphp
+    @if($__igsList)
+        @foreach($__igsList as $__igsConn)
+            @include('partials._instagram-strip', ['igsConnection' => $__igsConn, 'igsColumns' => site_setting('instagram_strip_columns', '') ?: null])
+        @endforeach
+    @else
+        @include('partials._instagram-strip')
+    @endif
     {{-- Segunda franja solo en la portada (ajuste instagram_strip_home_connection; MuseDiary → muselayermedia, 2026-12-07) --}}
     @if(!empty($__isHomeReq) && (int) tenant_setting('instagram_strip_home_connection', 0) > 0)
         @include('partials._instagram-strip', ['igsConnection' => (int) tenant_setting('instagram_strip_home_connection', 0)])

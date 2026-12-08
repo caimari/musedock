@@ -1,8 +1,19 @@
 @extends('layouts.app')
 
 @section('title')
-    @php $__subtitle = site_setting('site_subtitle', ''); @endphp
-    {{ site_setting('site_name', '') . ($__subtitle ? ' | ' . $__subtitle : '') }}
+    @php
+        // Opcional (ajuste home_title_from_page = 1): título SEO de la página de portada en su idioma.
+        // Por defecto, «Sitio | Subtítulo» como siempre (muchas portadas tienen «Inicio»/«Home» como título SEO).
+        $__subtitle = site_setting('site_subtitle', '');
+        $__homeSeo = (string) site_setting('home_title_from_page', '0') === '1'
+            ? trim((string) ($translation->seo_title ?? $page->seo_title ?? '')) : '';
+        $__siteName = (string) site_setting('site_name', '');
+    @endphp
+    @if($__homeSeo !== '')
+        {{ function_exists('seo_title_with_suffix') && stripos($__homeSeo, $__siteName) === false ? seo_title_with_suffix($__homeSeo, [$__siteName]) : $__homeSeo }}
+    @else
+        {{ $__siteName . ($__subtitle ? ' | ' . $__subtitle : '') }}
+    @endif
 @endsection
 
 @php
