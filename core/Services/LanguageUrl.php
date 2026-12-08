@@ -149,8 +149,10 @@ class LanguageUrl
         if ($list === false) {
             $list = [];
             try {
-                if (function_exists('tenant_id') && tenant_id() !== null && function_exists('tenant_setting')) {
-                    $raw = tenant_setting('language_url_paths', '');
+                // site_setting: el del tenant en un tenant (como antes) y el global en la instalación principal
+                // (p. ej. layerdomains.com, que no es tenant, también puede tener portada /en/)
+                if (function_exists('site_setting')) {
+                    $raw = site_setting('language_url_paths', '');
                     $decoded = is_array($raw) ? $raw : json_decode((string) $raw, true);
                     foreach ((array) $decoded as $p) {
                         if (is_string($p) && $p !== '') {
@@ -210,7 +212,7 @@ class LanguageUrl
      */
     private static function browserLanguageRedirect(string $path, string $query): void
     {
-        if (!function_exists('tenant_setting') || (string) tenant_setting('language_browser_redirect', '0') !== '1') {
+        if (!function_exists('site_setting') || (string) site_setting('language_browser_redirect', '0') !== '1') {
             return;
         }
         if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)
