@@ -18,9 +18,15 @@ class NewsletterNetworkLists_2026_11_29_220000
         $mysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
 
         if ($mysql) {
+            // La clave foránea exige el mismo tipo exacto que newsletter_subscribers.id (en algunas
+            // instalaciones es INT UNSIGNED: con INT fallaba «Foreign key constraint is incorrectly formed»)
+            $subType = $db->query("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='newsletter_subscribers' AND column_name='id'")->fetchColumn() ?: 'INT';
+            if (!preg_match('/^(?:tiny|small|medium|big)?int(?:\(\d+\))?(?: unsigned)?$/i', (string) $subType)) {
+                $subType = 'INT';
+            }
             $db->exec("CREATE TABLE IF NOT EXISTS newsletter_subscriber_sites (
                 id INT AUTO_INCREMENT PRIMARY KEY,
-                subscriber_id INT NOT NULL,
+                subscriber_id {$subType} NOT NULL,
                 tenant_id INT NOT NULL,
                 source_url VARCHAR(500) NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

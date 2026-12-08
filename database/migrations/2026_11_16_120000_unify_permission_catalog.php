@@ -7,7 +7,10 @@ class UnifyPermissionCatalog_2026_11_16_120000
 {
     public function up(): void
     {
-        $db=Database::connect();if($db->getAttribute(PDO::ATTR_DRIVER_NAME)!=='pgsql')throw new RuntimeException('PostgreSQL migration required');
+        $db=Database::connect();
+        $driver=$db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if($driver==='mysql'){$this->upMysql($db);return;}
+        if($driver!=='pgsql')throw new RuntimeException('PostgreSQL or MySQL migration required');
         $own=!$db->inTransaction();if($own)$db->beginTransaction();
         try {
             $db->exec("SET LOCAL lock_timeout='5s'; LOCK TABLE permissions,roles,role_permissions,user_roles,user_permissions IN SHARE ROW EXCLUSIVE MODE");
@@ -31,6 +34,28 @@ class UnifyPermissionCatalog_2026_11_16_120000
             if($own)$db->commit();
             echo 'Permission catalog: merged='.$deleted.', promoted='.$promoted.', duplicate_role_links='.$links."\n";
         }catch(Throwable$e){if($own&&$db->inTransaction())$db->rollBack();throw$e;}
+    }
+    /**
+     * MySQL/MariaDB (p. ej. muselayer.com): la fusión de duplicados por tenant solo existe en PostgreSQL.
+     * Con un catálogo ya limpio (sin permisos de tenant ni slugs repetidos) aplica lo mismo que la versión
+     * PostgreSQL deja al final: categoría y ámbito de cada permiso, slug único y columnas obligatorias.
+     * Si hay duplicados o permisos de tenant, se detiene para revisarlos a mano (no fusiona en MySQL).
+     */
+    private function upMysql(PDO $db): void
+    {
+        if($db->query("SELECT 1 FROM permissions WHERE slug IS NULL OR TRIM(slug)='' LIMIT 1")->fetchColumn())throw new RuntimeException('Review permissions without a slug before merging');
+        if($db->query('SELECT 1 FROM permissions WHERE tenant_id IS NOT NULL LIMIT 1')->fetchColumn()
+            ||$db->query('SELECT 1 FROM permissions GROUP BY slug HAVING COUNT(*)>1 LIMIT 1')->fetchColumn())
+            throw new RuntimeException('MySQL: tenant or duplicate permissions found; consolidate them manually before this migration');
+        $q=$db->prepare('UPDATE permissions SET category=?,scope=? WHERE id=?');
+        foreach($db->query('SELECT id,slug FROM permissions')->fetchAll(PDO::FETCH_ASSOC)as$p)$q->execute([PermissionCatalog::category($p['slug']),PermissionCatalog::scope($p['slug']),$p['id']]);
+        $has=$db->query("SELECT 1 FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='permissions' AND index_name='permissions_catalog_slug_unique'")->fetchColumn();
+        if(!$has)$db->exec('CREATE UNIQUE INDEX permissions_catalog_slug_unique ON permissions(slug)');
+        $type=fn(string $c)=>$db->query("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='permissions' AND column_name='$c'")->fetchColumn();
+        $db->exec('ALTER TABLE permissions MODIFY slug '.$type('slug').' NOT NULL');
+        $db->exec('ALTER TABLE permissions MODIFY category '.$type('category')." NOT NULL DEFAULT 'Sistema'");
+        $db->exec('ALTER TABLE permissions MODIFY scope '.$type('scope')." NOT NULL DEFAULT 'tenant'");
+        echo "Permission catalog (MySQL): categories and scopes set, slug unique\n";
     }
     private function grants(PDO $db): array
     {

@@ -70,7 +70,7 @@ else
     git reset --hard origin/main 2>&1 || fail "git reset failed"
 
     while IFS= read -r f; do
-        [ -f "${KEEP_DIR}/files/$f" ] && { cat "${KEEP_DIR}/files/$f" > "${CMS_DIR}/$f" || warn "No se pudo reponer $f"; }
+        [ -f "${KEEP_DIR}/files/$f" ] && { mkdir -p "${CMS_DIR}/$(dirname "$f")" && cat "${KEEP_DIR}/files/$f" > "${CMS_DIR}/$f" || warn "No se pudo reponer $f"; }
     done < "${KEEP_DIR}/list"
     ok "Theme customizations kept ($(wc -l < "${KEEP_DIR}/list") files)"
     rm -rf "${KEEP_DIR}"

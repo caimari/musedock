@@ -64,8 +64,15 @@ CREATE TRIGGER editorial_post_scope_guard BEFORE UPDATE OF tenant_id ON blog_pos
  FOR EACH ROW EXECUTE FUNCTION editorial_post_scope();
 SQL);
         } elseif($driver==='mysql'){
+            // Triggers de integridad (protección extra). Con el registro binario activo, MySQL exige SUPER o
+            // log_bin_trust_function_creators para crearlos: si no hay permiso se avisa y se sigue (las tablas ya existen).
+            try {
             foreach(['INSERT','UPDATE'] as $event){$name='editorial_chapter_scope_'.strtolower($event);$q=$db->prepare('SELECT 1 FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name=?');$q->execute([$name]);if(!$q->fetchColumn())$db->exec("CREATE TRIGGER $name BEFORE $event ON editorial_collection_chapters FOR EACH ROW BEGIN IF NOT EXISTS(SELECT 1 FROM blog_posts WHERE id=NEW.post_id AND COALESCE(tenant_id,0)=NEW.site_id) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Chapter site mismatch'; END IF; END");}
             $q=$db->query("SELECT 1 FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name='editorial_post_scope_guard'");if(!$q->fetchColumn())$db->exec("CREATE TRIGGER editorial_post_scope_guard BEFORE UPDATE ON blog_posts FOR EACH ROW BEGIN IF COALESCE(OLD.tenant_id,0)<>COALESCE(NEW.tenant_id,0) AND EXISTS(SELECT 1 FROM editorial_collection_chapters WHERE post_id=OLD.id) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Detach collection chapters before changing site'; END IF; END");
+            } catch (PDOException $e) {
+                if (!in_array((int) ($e->errorInfo[1] ?? 0), [1419, 1227, 1142], true)) throw $e;
+                echo "! Triggers de colecciones editoriales no creados (MySQL sin privilegio): " . $e->getMessage() . "\n";
+            }
         } elseif ($driver==='sqlite') {
             foreach(['INSERT','UPDATE'] as $event)$db->exec("CREATE TRIGGER IF NOT EXISTS editorial_chapter_scope_".strtolower($event)." BEFORE $event ON editorial_collection_chapters BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM blog_posts WHERE id=NEW.post_id AND COALESCE(tenant_id,0)=NEW.site_id) THEN RAISE(ABORT,'Chapter site mismatch') END; END");
         }
