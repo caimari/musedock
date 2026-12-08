@@ -23,7 +23,8 @@ class Mailer
         ?string $from = null,
         ?string $fromName = null,
         ?int $tenantId = null,
-        ?string $replyToOverride = null
+        ?string $replyToOverride = null,
+        array $attachments = []
     ): bool {
         try {
             $tenantId = self::resolveTenantId($tenantId);
@@ -60,7 +61,7 @@ class Mailer
             $driver = strtolower((string)($config['mail_driver'] ?? 'mail'));
 
             if ($driver !== 'smtp') {
-                return self::sendViaMail($to, $from, $fromName, $subject, $htmlBody, $textBody, $replyTo);
+                return self::sendViaMail($to, $from, $fromName, $subject, $htmlBody, $textBody, $replyTo, $attachments);
             }
 
             // El respaldo global solo está disponible en contexto CMS o con autorización del superadmin.
@@ -81,7 +82,7 @@ class Mailer
                     $candReplyTo = $replyTo !== '' ? $replyTo : $from;
                 }
 
-                if (self::sendViaSMTP($to, $candFrom, $fromName, $subject, $htmlBody, $textBody, $smtp, $candReplyTo)) {
+                if (self::sendViaSMTP($to, $candFrom, $fromName, $subject, $htmlBody, $textBody, $smtp, $candReplyTo, $attachments)) {
                     if ($i > 0) {
                         error_log("Mailer: enviado por el servidor de respaldo {$smtp['smtp_host']} ({$smtp['source']}) a {$to}");
                     }
@@ -181,7 +182,8 @@ class Mailer
         string $subject,
         string $htmlBody,
         string $textBody,
-        string $replyTo = ''
+        string $replyTo = '',
+        array $attachments = []
     ): bool {
         // mail() está desactivada en el pool web (con putenv permitía saltarse disable_functions
         // vía LD_PRELOAD); en ese caso no se envía y se deja constancia, sin error fatal.
@@ -190,30 +192,17 @@ class Mailer
             return false;
         }
 
-        // Boundary para separar partes del email
-        $boundary = md5(uniqid(time()));
+        // Cuerpo del email (texto plano + HTML y, si los hay, adjuntos)
+        [$contentType, $body] = self::mimeBody($textBody, $htmlBody, $attachments, '7bit');
 
         // Headers
         $headers = [
             "From: {$fromName} <{$from}>",
             "Reply-To: " . ($replyTo !== '' ? $replyTo : $from),
             "MIME-Version: 1.0",
-            "Content-Type: multipart/alternative; boundary=\"{$boundary}\"",
+            "Content-Type: {$contentType}",
             "X-Mailer: MuseDock CMS Mailer"
         ];
-
-        // Cuerpo del email (multipart: texto plano + HTML)
-        $body = "--{$boundary}\r\n";
-        $body .= "Content-Type: text/plain; charset=UTF-8\r\n";
-        $body .= "Content-Transfer-Encoding: 7bit\r\n\r\n";
-        $body .= $textBody . "\r\n\r\n";
-
-        $body .= "--{$boundary}\r\n";
-        $body .= "Content-Type: text/html; charset=UTF-8\r\n";
-        $body .= "Content-Transfer-Encoding: 7bit\r\n\r\n";
-        $body .= $htmlBody . "\r\n\r\n";
-
-        $body .= "--{$boundary}--";
 
         // Enviar email
         $sent = mail($to, $subject, $body, implode("\r\n", $headers));
@@ -238,7 +227,8 @@ class Mailer
         string $htmlBody,
         string $textBody,
         array $config,
-        string $replyTo = ''
+        string $replyTo = '',
+        array $attachments = []
     ): bool {
         // Obtener configuración SMTP resuelta (tenant o global)
         $host = (string)($config['smtp_host'] ?? '');
@@ -366,7 +356,7 @@ class Mailer
             }
 
             // Construir mensaje completo
-            $boundary = md5(uniqid(time()));
+            [$contentType, $body] = self::mimeBody($textBody, $htmlBody, $attachments, 'quoted-printable');
             $fromDomain = self::domainOf($from) ?: $ehloDomain;
             $headers = "Date: " . date('r') . "\r\n";
             $headers .= "Message-ID: <" . bin2hex(random_bytes(16)) . "@{$fromDomain}>\r\n";
@@ -377,19 +367,8 @@ class Mailer
             $headers .= "To: <{$to}>\r\n";
             $headers .= "Subject: " . self::encodeHeader(str_replace(["\r", "\n"], ' ', $subject)) . "\r\n";
             $headers .= "MIME-Version: 1.0\r\n";
-            $headers .= "Content-Type: multipart/alternative; boundary=\"{$boundary}\"\r\n";
+            $headers .= "Content-Type: {$contentType}\r\n";
             $headers .= "X-Mailer: MuseDock CMS SMTP Mailer\r\n";
-
-            // Cuerpo en quoted-printable: UTF-8 seguro y líneas de menos de 998 caracteres
-            $body = "--{$boundary}\r\n";
-            $body .= "Content-Type: text/plain; charset=UTF-8\r\n";
-            $body .= "Content-Transfer-Encoding: quoted-printable\r\n\r\n";
-            $body .= quoted_printable_encode($textBody) . "\r\n\r\n";
-            $body .= "--{$boundary}\r\n";
-            $body .= "Content-Type: text/html; charset=UTF-8\r\n";
-            $body .= "Content-Transfer-Encoding: quoted-printable\r\n\r\n";
-            $body .= quoted_printable_encode($htmlBody) . "\r\n\r\n";
-            $body .= "--{$boundary}--\r\n";
 
             // Normalizar saltos de línea y "dot-stuffing" (una línea que empieza por "." cortaría el DATA)
             $message = preg_replace("/\r?\n/", "\r\n", $headers . "\r\n" . $body);
@@ -422,6 +401,47 @@ class Mailer
             }
             return false;
         }
+    }
+
+    /**
+     * Cuerpo MIME: texto plano + HTML (multipart/alternative) y, si hay adjuntos, todo dentro de multipart/mixed.
+     * Adjuntos: [['name' => 'recibo.pdf', 'content' => <bytes>, 'type' => 'application/pdf'], ...]
+     * Devuelve [Content-Type de la cabecera, cuerpo].
+     */
+    private static function mimeBody(string $textBody, string $htmlBody, array $attachments, string $encoding): array
+    {
+        $enc = $encoding === 'quoted-printable' ? fn ($s) => quoted_printable_encode($s) : fn ($s) => $s;
+        $alt = 'alt_' . bin2hex(random_bytes(12));
+        $altBody = "--{$alt}\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: {$encoding}\r\n\r\n"
+            . $enc($textBody) . "\r\n\r\n"
+            . "--{$alt}\r\n"
+            . "Content-Type: text/html; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: {$encoding}\r\n\r\n"
+            . $enc($htmlBody) . "\r\n\r\n"
+            . "--{$alt}--\r\n";
+
+        $files = array_values(array_filter($attachments, fn ($a) => is_array($a) && isset($a['content']) && (string) ($a['name'] ?? '') !== ''));
+        if (!$files) {
+            return ["multipart/alternative; boundary=\"{$alt}\"", $altBody];
+        }
+
+        $mix = 'mix_' . bin2hex(random_bytes(12));
+        $body = "--{$mix}\r\nContent-Type: multipart/alternative; boundary=\"{$alt}\"\r\n\r\n" . $altBody . "\r\n";
+        foreach ($files as $f) {
+            // Nombre sin saltos ni comillas (evita inyectar cabeceras); tipo por defecto, binario genérico
+            $name = str_replace(['"', "\r", "\n"], '', basename((string) $f['name']));
+            $type = preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', (string) ($f['type'] ?? '')) ? $f['type'] : 'application/octet-stream';
+            $body .= "--{$mix}\r\n"
+                . "Content-Type: {$type}; name=\"{$name}\"\r\n"
+                . "Content-Transfer-Encoding: base64\r\n"
+                . "Content-Disposition: attachment; filename=\"{$name}\"\r\n\r\n"
+                . chunk_split(base64_encode((string) $f['content']), 76, "\r\n") . "\r\n";
+        }
+        $body .= "--{$mix}--\r\n";
+
+        return ["multipart/mixed; boundary=\"{$mix}\"", $body];
     }
 
     /**

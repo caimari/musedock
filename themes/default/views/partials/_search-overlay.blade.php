@@ -34,7 +34,7 @@
     vertical-align: middle;
 }
 .header-search-toggle:hover {
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
 }
 .md-search-overlay {
     position: fixed;

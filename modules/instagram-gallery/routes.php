@@ -63,6 +63,10 @@ Route::get('/musedock/instagram/facebook/callback', 'Modules\InstagramGallery\Co
     ->middleware('superadmin');
 Route::post('/musedock/social-publisher/facebook/select-page', 'Modules\InstagramGallery\Controllers\Superadmin\ConnectionController@facebookSelectPage')
     ->middleware('superadmin');
+Route::post('/musedock/social-publisher/instagram/select-account', 'Modules\InstagramGallery\Controllers\Superadmin\ConnectionController@instagramSelectAccount')
+    ->middleware('superadmin');
+Route::get('/musedock/social-publisher/{id}/more-accounts', 'Modules\InstagramGallery\Controllers\Superadmin\ConnectionController@moreAccounts')
+    ->middleware('superadmin');
 Route::post('/musedock/social-publisher/{id}/facebook/disconnect', 'Modules\InstagramGallery\Controllers\Superadmin\ConnectionController@facebookDisconnect')
     ->middleware('superadmin');
 
@@ -114,6 +118,10 @@ Route::get('/admin/instagram/facebook/callback', 'Modules\InstagramGallery\Contr
     ->name('tenant.social.facebook.callback.legacy');
 Route::post('/admin/social-publisher/facebook/select-page', 'Modules\InstagramGallery\Controllers\Tenant\ConnectionController@facebookSelectPage')
     ->name('tenant.social.facebook.select');
+Route::post('/admin/social-publisher/instagram/select-account', 'Modules\InstagramGallery\Controllers\Tenant\ConnectionController@instagramSelectAccount')
+    ->name('tenant.social.instagram.select');
+Route::get('/admin/social-publisher/{id}/more-accounts', 'Modules\InstagramGallery\Controllers\Tenant\ConnectionController@moreAccounts')
+    ->name('tenant.social.instagram.more');
 Route::post('/admin/social-publisher/{id}/facebook/disconnect', 'Modules\InstagramGallery\Controllers\Tenant\ConnectionController@facebookDisconnect')
     ->name('tenant.social.facebook.disconnect');
 
@@ -140,7 +148,7 @@ foreach ([['admin', 'Tenant', null], ['musedock', 'Superadmin', 'superadmin']] a
     foreach ([
         ['get', 'queue', 'index'], ['get', 'compose', 'compose'], ['get', 'guide', 'guide'],
         ['post', 'compose/preview', 'preview'], ['post', 'compose/save', 'save'],
-        ['post', 'queue/{id}/approve', 'approve'], ['post', 'queue/{id}/cancel', 'cancel'], ['post', 'queue/{id}/resolve', 'resolve'], ['post', 'queue/{id}/collaborators', 'collaborators'],
+        ['post', 'queue/{id}/approve', 'approve'], ['post', 'queue/{id}/cancel', 'cancel'], ['post', 'queue/{id}/now', 'now'], ['get', 'queue/{id}/status', 'status'],['post', 'queue/{id}/resolve', 'resolve'], ['post', 'queue/{id}/collaborators', 'collaborators'],
     ] as [$__socialVerb, $__socialPath, $__socialAction]) {
         $__socialRoute = Route::$__socialVerb('/' . $__socialBase . '/social-publisher/' . $__socialPath, $__socialController . $__socialAction);
         if ($__socialGuard) {

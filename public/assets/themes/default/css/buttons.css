@@ -53,3 +53,43 @@
 .page-body .btn:not([class*="btn-"]):visited {
     color: var(--md-button-text, #111111) !important;
 }
+
+/* Bootstrap colour variants (btn-dark, btn-outline-dark…): the legacy template rule
+   `.btn{background:…;padding:27px 44px;line-height:0}` in style.css overrode them, and the
+   content link colour painted their text. Give them back their own Bootstrap colours. */
+.btn.btn-dark, .btn.btn-light, .btn.btn-secondary, .btn.btn-success, .btn.btn-danger,
+.btn.btn-warning, .btn.btn-info, .btn[class*="btn-outline-"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 42px;
+    padding: 10px 20px;
+    border: var(--bs-btn-border-width, 1px) solid var(--bs-btn-border-color);
+    border-radius: 6px;
+    background: var(--bs-btn-bg);
+    color: var(--bs-btn-color) !important;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: normal;
+    text-transform: none;
+    text-decoration: none;
+    overflow: visible;
+    box-shadow: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.btn.btn-dark:hover, .btn.btn-light:hover, .btn.btn-secondary:hover, .btn.btn-success:hover,
+.btn.btn-danger:hover, .btn.btn-warning:hover, .btn.btn-info:hover, .btn[class*="btn-outline-"]:hover,
+.btn.btn-dark:focus-visible, .btn[class*="btn-outline-"]:focus-visible {
+    background: var(--bs-btn-hover-bg);
+    border-color: var(--bs-btn-hover-border-color);
+    color: var(--bs-btn-hover-color) !important;
+    text-decoration: none;
+}
+.btn.btn-dark::before, .btn.btn-light::before, .btn.btn-secondary::before, .btn.btn-success::before,
+.btn.btn-danger::before, .btn.btn-warning::before, .btn.btn-info::before, .btn[class*="btn-outline-"]::before {
+    display: none;
+}

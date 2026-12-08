@@ -44,6 +44,24 @@ class UrlRedirects
         return $path === '/' ? '/' : rtrim($path, '/');
     }
 
+    /**
+     * Solo un destino terminado en ?{query} conserva la query original, sin recodificarla.
+     * Ejemplo: /?{query} → /?lang=en; sin query, queda /. Los demás destinos no cambian.
+     * Se omite la query si contiene CR/LF reales para no introducir saltos en Location.
+     */
+    public static function resolveTarget(string $target, string $query = ''): string
+    {
+        $suffix = '?{query}';
+        if (!str_ends_with($target, $suffix)) {
+            return $target;
+        }
+        $base = substr($target, 0, -strlen($suffix));
+        if ($query === '' || strpbrk($query, "\r\n") !== false) {
+            return $base;
+        }
+        return $base . '?' . $query;
+    }
+
     /** Llamado en cada petición web, antes de la caché HTML. */
     public static function handle(): void
     {
@@ -85,6 +103,7 @@ class UrlRedirects
         if (!in_array($code, [301, 302, 308], true) || !is_string($target) || $target === '') {
             return;
         }
+        $target = self::resolveTarget($target, (string) ($_SERVER['QUERY_STRING'] ?? ''));
         header('Cache-Control: public, max-age=3600');
         header('Location: ' . $target, true, $code);
         exit;

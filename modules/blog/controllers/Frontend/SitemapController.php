@@ -4,6 +4,7 @@ namespace Blog\Controllers\Frontend;
 
 use Screenart\Musedock\Database;
 use Screenart\Musedock\Services\TenantManager;
+use Screenart\Musedock\Services\UrlRedirects;
 
 /**
  * Controlador para generar el sitemap.xml por tenant
@@ -350,8 +351,45 @@ class SitemapController
                 $urls = apply_filters('musedock_sitemap_urls', $urls, $tenantId, $siteUrl, $pdo);
             }
 
+            $urls = $this->filterRedirectedUrls($pdo, $tenantId, $siteUrl, $urls);
+
             return $this->generateSitemapXml($urls);
         }
+    }
+
+    /**
+     * Excluye destinos de entrada que redirigen o son 410, también si los añade un plugin.
+     * Solo consulta el tenant actual y compara rutas exactas del mismo sitio, como UrlRedirects.
+     */
+    private function filterRedirectedUrls(\PDO $pdo, ?int $tenantId, string $siteUrl, array $urls): array
+    {
+        if ($tenantId === null) {
+            return $urls; // Las redirecciones pertenecen a tenants; no hay filas globales.
+        }
+        try {
+            $stmt = $pdo->prepare('SELECT source_path FROM url_redirects WHERE tenant_id = ? AND status_code IN (301, 302, 308, 410)');
+            $stmt->execute([$tenantId]);
+            $paths = [];
+            foreach ($stmt->fetchAll(\PDO::FETCH_COLUMN) as $path) {
+                $paths[UrlRedirects::normalizePath((string) $path)] = true;
+            }
+        } catch (\PDOException $e) {
+            if (!in_array($e->getCode(), ['42P01', '42S02'], true)) {
+                throw $e;
+            }
+            return $urls; // Instalaciones que todavía no tienen la tabla de redirecciones.
+        }
+        if (!$paths) {
+            return $urls;
+        }
+        $siteHost = UrlRedirects::normalizeHost((string) parse_url($siteUrl, PHP_URL_HOST));
+        return array_values(array_filter($urls, static function (array $url) use ($paths, $siteHost): bool {
+            $loc = (string) ($url['loc'] ?? '');
+            if (UrlRedirects::normalizeHost((string) parse_url($loc, PHP_URL_HOST)) !== $siteHost) {
+                return true;
+            }
+            return !isset($paths[UrlRedirects::normalizePath($loc)]);
+        }));
     }
 
     /**

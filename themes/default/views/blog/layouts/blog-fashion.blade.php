@@ -16,6 +16,15 @@
                 $bViews = is_object($b) ? ($b->view_count ?? 0) : ($b['view_count'] ?? 0);
                 return $bViews - $aViews;
             });
+            // El artículo más reciente abre siempre la portada; el resto, los más leídos.
+            $__newest = $postsArray[0] ?? null;
+            if ($__newest) {
+                $__newestId = is_object($__newest) ? ($__newest->id ?? 0) : ($__newest['id'] ?? 0);
+                $sortedByViews = array_values(array_filter($sortedByViews, function($p) use ($__newestId) {
+                    return (is_object($p) ? ($p->id ?? 0) : ($p['id'] ?? 0)) != $__newestId;
+                }));
+                array_unshift($sortedByViews, $__newest);
+            }
             $carouselPosts = array_slice($sortedByViews, 0, $carouselCount);
         }
         $carouselPostIds = array_map(function($p) {
@@ -28,6 +37,33 @@
 
         // Grid = ALL posts in original date order (independent of carousel)
         $rest = $postsArray;
+
+        // Portada (página 1): el artículo que abre el carrusel no se repite en el listado,
+        // y la última fila de la cuadrícula (3 columnas) se completa con los siguientes artículos.
+        $__fsHome = !empty($is_home) && (int)($pagination['current_page'] ?? 1) === 1 && !empty($carouselPosts);
+        if ($__fsHome) {
+            $__fsLeadId = (int)(is_object($carouselPosts[0]) ? $carouselPosts[0]->id : ($carouselPosts[0]['id'] ?? 0));
+            $rest = array_values(array_filter($rest, fn($p) => (int)(is_object($p) ? $p->id : ($p['id'] ?? 0)) !== $__fsLeadId));
+            if (count($rest) % 3 !== 0) {
+                try {
+                    $__fsNeed = 3 - count($rest) % 3;
+                    $__fsLang = detectLanguage();
+                    $__fsSkip = array_map(fn($p) => (int)(is_object($p) ? $p->id : ($p['id'] ?? 0)), $rest);
+                    $__fsSkip[] = $__fsLeadId;
+                    $__fsDb = \Screenart\Musedock\Database::connect();
+                    $__fsQ = $__fsDb->prepare("SELECT p.*, COALESCE(t.title, p.title) AS title, COALESCE(t.excerpt, p.excerpt) AS excerpt, COALESCE(t.content, p.content) AS content
+                        FROM blog_posts p LEFT JOIN blog_post_translations t ON t.post_id = p.id AND t.locale = ?
+                        WHERE p.tenant_id = ? AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
+                          AND COALESCE(p.post_type, 'post') NOT IN ('brief', 'docs') AND p.id NOT IN (" . implode(',', array_map('intval', $__fsSkip)) . ")
+                        ORDER BY p.published_at DESC LIMIT " . (int)$__fsNeed);
+                    $__fsQ->execute([$__fsLang, (int)tenant_id()]);
+                    foreach ($__fsQ->fetchAll(\PDO::FETCH_OBJ) as $__fsX) {
+                        try { $__fsP = \Screenart\Musedock\Services\LanguageUrl::postPaths($__fsX); if (isset($__fsP[$__fsLang])) $__fsX->public_url = $__fsP[$__fsLang]; } catch (\Throwable $e) {}
+                        $rest[] = $__fsX;
+                    }
+                } catch (\Throwable $e) { error_log('blog-fashion grid fill: ' . $e->getMessage()); }
+            }
+        }
     @endphp
 
     @include('blog.layouts._blog-header-ticker', ['tickerPosition' => 'top'])

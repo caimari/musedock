@@ -64,9 +64,14 @@ final class SocialCard
             $accent = $ink;
         }
         $k = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? '`key`' : 'key';
-        $q = $this->db->prepare("SELECT {$k} AS k, value FROM tenant_settings WHERE tenant_id = ? AND {$k} IN ('site_logo', 'show_logo')");
+        $q = $this->db->prepare("SELECT {$k} AS k, value FROM tenant_settings WHERE tenant_id = ? AND {$k} IN ('site_logo', 'show_logo', 'social_card_accent')");
         $q->execute([$tenant]);
         $set = array_column($q->fetchAll(PDO::FETCH_ASSOC), 'value', 'k');
+        // Color de acento propio de las tarjetas (p. ej. el amarillo de NYCultura), si el medio lo fija.
+        $own = $hex($set['social_card_accent'] ?? null, '');
+        if ($own !== '' && abs(self::luma($paper) - self::luma($own)) >= 60) {
+            $accent = $own;
+        }
         $logo = null;
         if (($set['show_logo'] ?? '1') !== '0' && !empty($set['site_logo'])) {
             $path = (string) parse_url((string) $set['site_logo'], PHP_URL_PATH);

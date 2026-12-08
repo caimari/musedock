@@ -328,7 +328,7 @@ class ThemesController
                 $pdo = \Screenart\Musedock\Database::connect();
                 $accent = $options['header']['header_link_hover_color']
                        ?? $options['scroll_to_top']['scroll_to_top_bg_color']
-                       ?? '#ff5e15';
+                       ?? '#111827';
                 $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
                 $keyCol = \Screenart\Musedock\Database::qi('key');
                 $upsertSetting = function($key, $value) use ($pdo, $tenantId, $driver, $keyCol) {

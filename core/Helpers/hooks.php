@@ -76,3 +76,8 @@ add_filter('the_content', function ($content) {
     return \Screenart\Musedock\Helpers\SliderHelper::processShortcodes($content);
 }, 10);
 
+// [blog_grid per_page="6"]: últimos artículos con foto redonda y paginador, para portadas que son una página fija
+add_filter('the_content', function ($content) {
+    return \Screenart\Musedock\Services\BlogGridShortcode::process($content);
+}, 15);
+

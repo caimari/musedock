@@ -125,8 +125,8 @@
     position: relative;
 }
 .md-search-page-input-wrap:focus-within {
-    border-color: var(--header-link-hover-color, #ff5e15);
-    box-shadow: 0 0 0 3px rgba(255,94,21,0.08);
+    border-color: var(--header-link-hover-color, #111827);
+    box-shadow: 0 0 0 3px rgba(17,24,39,0.08);
 }
 .md-search-page-icon {
     position: absolute;
@@ -147,7 +147,7 @@
 .md-search-page-input::placeholder { color: #bbb; }
 .md-search-page-btn {
     border: none;
-    background: var(--header-link-hover-color, #ff5e15);
+    background: var(--header-link-hover-color, #111827);
     color: #fff;
     padding: 14px 24px;
     font-size: 14px;
@@ -218,7 +218,7 @@
     line-height: 1.3;
 }
 .md-search-result-card:hover .md-search-result-title {
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
 }
 .md-search-result-date {
     font-size: 12px;
@@ -253,7 +253,7 @@
     display: inline-block;
     margin-top: 12px;
     font-size: 14px;
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
     text-decoration: none;
 }
 .md-search-home-link:hover { text-decoration: underline; }

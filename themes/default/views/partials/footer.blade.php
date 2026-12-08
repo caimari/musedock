@@ -330,7 +330,7 @@
                         @elseif($hasContactData)
                             <div class="footer-tittle">
                                 <div class="footer-heading" style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--footer-heading-color, #333);">{{ site_setting('footer_col4_title', __('footer.contact')) }}</div>
-                                <ul style="word-break: break-word;">
+                                <ul class="footer-contact-list" style="word-break: break-word;">
                                     @if(site_setting('contact_phone'))<li><span>{{ site_setting('contact_phone') }}</span></li>@endif
                                     @if(site_setting('contact_email'))<li><span>{{ site_setting('contact_email') }}</span></li>@endif
                                     @if(site_setting('contact_address'))<li><span>{{ site_setting('contact_address') }}</span></li>@endif

@@ -58,6 +58,20 @@ class SocialPostController extends \Modules\InstagramGallery\Controllers\Tenant\
         return parent::cancel($id);
     }
 
+    public function now($id)
+    {
+        $this->checkPermission('instagram.edit');
+
+        return parent::now($id);
+    }
+
+    public function status($id)
+    {
+        $this->checkPermission('instagram.view');
+
+        return parent::status($id);
+    }
+
     public function resolve($id)
     {
         $this->checkPermission('instagram.edit');
@@ -94,7 +108,7 @@ class SocialPostController extends \Modules\InstagramGallery\Controllers\Tenant\
             header('Location: /musedock/social-publisher');
             exit;
         }
-        $q = $this->pdo->prepare('SELECT tenant_id, auto_propose, locale FROM social_account_sites WHERE connection_id = ?');
+        $q = $this->pdo->prepare('SELECT tenant_id, auto_propose, locale, networks FROM social_account_sites WHERE connection_id = ?');
         $q->execute([$account->id]);
         $assigned = array_column($q->fetchAll(\PDO::FETCH_ASSOC), null, 'tenant_id');
         $k = $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? '`key`' : 'key';
@@ -127,6 +141,7 @@ class SocialPostController extends \Modules\InstagramGallery\Controllers\Tenant\
         $wanted = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['sites'] ?? [])))));
         $auto = array_map('intval', (array) ($_POST['auto'] ?? []));
         $locales = (array) ($_POST['locale'] ?? []);
+        $nets = (array) ($_POST['networks'] ?? []);
         $valid = array_map('intval', $this->pdo->query("SELECT id FROM tenants WHERE status = 'active'")->fetchAll(\PDO::FETCH_COLUMN));
         $wanted = array_values(array_intersect($wanted, $valid));
         $now = gmdate('Y-m-d H:i:s');
@@ -136,13 +151,14 @@ class SocialPostController extends \Modules\InstagramGallery\Controllers\Tenant\
             $q->execute([$account->id]);
             $old = array_column($q->fetchAll(\PDO::FETCH_ASSOC), null, 'tenant_id');
             $this->pdo->prepare('DELETE FROM social_account_sites WHERE connection_id = ?')->execute([$account->id]);
-            $i = $this->pdo->prepare('INSERT INTO social_account_sites (connection_id, tenant_id, auto_propose, locale, auto_since) VALUES (?, ?, ?, ?, ?)');
+            $i = $this->pdo->prepare('INSERT INTO social_account_sites (connection_id, tenant_id, auto_propose, locale, auto_since, networks) VALUES (?, ?, ?, ?, ?, ?)');
             foreach ($wanted as $tenant) {
                 $on = in_array($tenant, $auto, true);
                 $locale = (string) ($locales[$tenant] ?? '');
                 // Al activarlo cuenta desde ahora: no propone artículos antiguos
                 $since = $on && !empty($old[$tenant]['auto_propose']) ? $old[$tenant]['auto_since'] : $now;
-                $i->execute([$account->id, $tenant, $on ? 1 : 0, preg_match('/^[a-z]{2}$/', $locale) ? $locale : null, $since]);
+                $net = (string) ($nets[$tenant] ?? '');
+                $i->execute([$account->id, $tenant, $on ? 1 : 0, preg_match('/^[a-z]{2}$/', $locale) ? $locale : null, $since, in_array($net, ['instagram', 'facebook'], true) ? $net : null]);
             }
             $account->update(['min_gap_minutes' => min(1440, max(0, (int) ($_POST['min_gap_minutes'] ?? 90)))]);
             $this->pdo->commit();

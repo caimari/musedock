@@ -135,14 +135,43 @@ class SocialPostController
     {
         $this->checkPermission('instagram.view');
         $view = in_array($_GET['view'] ?? '', ['pending', 'scheduled', 'problems', 'done', 'discarded'], true) ? $_GET['view'] : 'pending';
-        $rows = $this->queue->all($this->tenants, $view);
+        $network = in_array($_GET['network'] ?? '', ['instagram', 'facebook'], true) ? $_GET['network'] : '';
+        $rows = $this->queue->all($this->tenants, $view, 100, $network);
         foreach ($rows as &$row) {
             $row['slides'] = json_decode((string) $row['slides'], true) ?: [];
             $row['when'] = self::show($row['status'] === 'published' ? $row['published_at'] : $row['scheduled_at']);
             $row['made'] = self::show($row['created_at']);
+            // En marcha: subiéndose, o forzada con «Publicar ahora» (hora ya cumplida y sin esperar turno) → botón con spinner
+            $row['busy'] = $row['status'] === 'publishing'
+                || ($row['status'] === 'approved' && (int) $row['skip_gap'] === 1 && !empty($row['scheduled_at']) && strtotime($row['scheduled_at'] . ' UTC') <= time());
         }
 
-        return $this->render('queue', ['rows' => $rows, 'view' => $view, 'counts' => $this->queue->counts($this->tenants), 'canApprove' => userCan('instagram.edit') && userCan('blog.publish')]);
+        return $this->render('queue', ['rows' => $rows, 'view' => $view, 'network' => $network, 'counts' => $this->queue->counts($this->tenants, $network), 'canApprove' => userCan('instagram.edit') && userCan('blog.publish')]);
+    }
+
+    /** Estado de una publicación para seguirla desde el modal de «Publicar ahora» (2026-12-07). */
+    public function status($id)
+    {
+        $this->checkPermission('instagram.view');
+        $row = $this->loadRow((int) $id);
+        $this->json([
+            'ok' => true, 'status' => $row['status'], 'last_error' => (string) ($row['last_error'] ?? ''),
+            'permalink' => (string) ($row['permalink'] ?? ''), 'network' => $row['network'], 'attempts' => (int) ($row['attempts'] ?? 0),
+        ]);
+    }
+
+    /** Programada → sale ya (en la próxima vuelta de la cola, sin esperar su hora ni el hueco de la cuenta). */
+    public function now($id)
+    {
+        $this->checkPermission('instagram.edit');
+        $this->checkPermission('blog.publish');
+        $row = $this->loadRow((int) $id);
+        $actor = $this->actor();
+        $this->attempt(function () use ($row, $actor) {
+            $done = $this->queue->publishNow((int) $row['id'], $actor['id']);
+
+            return ['message' => 'Saldrá en un minuto.', 'attempts' => (int) ($done['attempts'] ?? 0)];
+        });
     }
 
     public function approve($id)
@@ -216,7 +245,8 @@ class SocialPostController
                 continue;
             }
             $accounts[] = ['id' => $c->id, 'username' => $c->username, 'shared' => $c->isShared(), 'gap' => $c->min_gap_minutes,
-                'instagram' => $c->instagramReady(), 'facebook' => $c->facebookReady(), 'page' => (string) $c->facebook_page_name];
+                'instagram' => $c->instagramReady() && $c->networkAllowedFor((int) $post['tenant_id'], 'instagram'),
+                'facebook' => $c->facebookReady() && $c->networkAllowedFor((int) $post['tenant_id'], 'facebook'), 'page' => (string) $c->facebook_page_name];
         }
         $q = $this->pdo->prepare('SELECT connection_id, locale FROM social_account_sites WHERE tenant_id = ?');
         $q->execute([$post['tenant_id']]);

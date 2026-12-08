@@ -81,7 +81,7 @@
                                 {{ site_setting('footer_col4_title', $currentLang === 'en' ? 'Contact' : 'Contacto') }}
                                 <span class="footer-sidebar-accent" style="background: {{ $sidebarAccentColor }};"></span>
                             </h4>
-                            <ul class="footer-sidebar-contact-list">
+                            <ul class="footer-sidebar-contact-list footer-contact-list">
                                 @if(site_setting('contact_email'))
                                     <li><i class="far fa-envelope me-2"></i> {{ strtoupper(site_setting('contact_email')) }}</li>
                                 @endif

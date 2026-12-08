@@ -390,7 +390,7 @@
                 .post-nav-inner { display: flex; justify-content: space-between; gap: 1rem; }
                 .post-nav-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #333; padding: 12px 16px; border-radius: 8px; transition: all 0.2s; flex: 1; min-width: 0; }
                 .post-nav-link:hover { background: #f8f8f8; color: #333; }
-                .post-nav-link:hover svg { color: var(--header-link-hover-color, #ff5e15); }
+                .post-nav-link:hover svg { color: var(--header-link-hover-color, #111827); }
                 .post-nav-link svg { flex-shrink: 0; color: #aaa; transition: color 0.2s; }
                 .post-nav-next { justify-content: flex-end; text-align: right; }
                 .post-nav-text { display: flex; flex-direction: column; min-width: 0; }

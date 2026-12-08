@@ -71,7 +71,7 @@
                 $unionSql = implode(' UNION ', $unionParts);
 
                 if ($tenantId) {
-                    $sql = "SELECT bp.id, bp.title, bp.slug, bp.featured_image, bp.hide_featured_image, bp.published_at, bp.created_at
+                    $sql = "SELECT bp.id, bp.tenant_id, bp.base_locale, bp.title, bp.slug, bp.featured_image, bp.hide_featured_image, bp.published_at, bp.created_at
                             FROM blog_posts bp
                             WHERE bp.id IN ({$unionSql})
                               AND bp.id != ?
@@ -82,7 +82,7 @@
                     $stmt = $pdo->prepare($sql);
                     $stmt->execute(array_merge($unionParams, [$currentPostId, $tenantId]));
                 } else {
-                    $sql = "SELECT bp.id, bp.title, bp.slug, bp.featured_image, bp.hide_featured_image, bp.published_at, bp.created_at
+                    $sql = "SELECT bp.id, bp.tenant_id, bp.base_locale, bp.title, bp.slug, bp.featured_image, bp.hide_featured_image, bp.published_at, bp.created_at
                             FROM blog_posts bp
                             WHERE bp.id IN ({$unionSql})
                               AND bp.id != ?
@@ -106,7 +106,7 @@
                 $excludePlaceholders = implode(',', array_fill(0, count($excludeIds), '?'));
                 if ($tenantId) {
                     $stmt = $pdo->prepare("
-                        SELECT id, title, slug, featured_image, hide_featured_image, published_at, created_at
+                        SELECT id, tenant_id, base_locale, title, slug, featured_image, hide_featured_image, published_at, created_at
                         FROM blog_posts
                         WHERE id NOT IN ({$excludePlaceholders})
                           AND tenant_id = ?
@@ -117,7 +117,7 @@
                     $stmt->execute(array_merge($excludeIds, [$tenantId]));
                 } else {
                     $stmt = $pdo->prepare("
-                        SELECT id, title, slug, featured_image, hide_featured_image, published_at, created_at
+                        SELECT id, tenant_id, base_locale, title, slug, featured_image, hide_featured_image, published_at, created_at
                         FROM blog_posts
                         WHERE id NOT IN ({$excludePlaceholders})
                           AND tenant_id IS NULL
@@ -129,6 +129,29 @@
                 }
                 $fillPosts = $stmt->fetchAll(\PDO::FETCH_OBJ);
                 $sidebarRelatedPosts = array_merge($sidebarRelatedPosts, $fillPosts);
+            }
+
+            // En /es/… (u otro idioma no base): título y enlace de la traducción, como «Anterior/Siguiente»
+            $__relLang = function_exists('detectLanguage') ? (string) detectLanguage() : '';
+            if ($sidebarRelatedPosts && $__relLang !== '') {
+                $__relPaths = \Screenart\Musedock\Services\LanguageUrl::postPathsBatch($sidebarRelatedPosts);
+                $__relTr = [];
+                $__relIds = array_map(fn ($p) => (int) $p->id, $sidebarRelatedPosts);
+                $__q = $pdo->prepare('SELECT post_id, title FROM blog_post_translations WHERE locale = ? AND post_id = ANY (?::int[])');
+                $__q->execute([$__relLang, '{' . implode(',', $__relIds) . '}']);
+                foreach ($__q->fetchAll(\PDO::FETCH_OBJ) as $__r) {
+                    $__relTr[(int) $__r->post_id] = trim((string) $__r->title);
+                }
+                foreach ($sidebarRelatedPosts as $__rp) {
+                    $__own = $__relPaths[(int) $__rp->id] ?? [];
+                    if (count($__own) < 2 || empty($__own[$__relLang])) {
+                        continue;
+                    }
+                    $__rp->public_url = $__own[$__relLang];
+                    if ($__relLang !== (string) ($__rp->base_locale ?: site_default_language()) && !empty($__relTr[(int) $__rp->id])) {
+                        $__rp->title = $__relTr[(int) $__rp->id];
+                    }
+                }
             }
         }
 
@@ -247,7 +270,7 @@
         <form action="{{ url('/search') }}" method="GET">
             <div style="display:flex; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
                 <input type="text" name="q" placeholder="{{ __('search.search') }}..." required minlength="2" style="flex:1; border:none; padding: 10px 14px; font-size: 14px; outline:none;">
-                <button type="submit" style="border:none; background: var(--header-link-hover-color, #ff5e15); color: #fff; padding: 10px 16px; cursor:pointer;">
+                <button type="submit" style="border:none; background: var(--header-link-hover-color, #111827); color: #fff; padding: 10px 16px; cursor:pointer;">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                 </button>
             </div>
@@ -260,7 +283,7 @@
         <h5 class="sidebar-extras-title">{{ __('blog.related_posts') }}</h5>
         @foreach($sidebarRelatedPosts as $relatedPost)
         <div class="sidebar-related-card mb-3">
-            <a href="{{ blog_url($relatedPost->slug) }}" class="d-flex text-decoration-none">
+            <a href="{{ $relatedPost->public_url ?? blog_url($relatedPost->slug) }}" class="d-flex text-decoration-none">
                 @php
                     if ($relatedPost->featured_image && !($relatedPost->hide_featured_image ?? false)) {
                         $relImgOrig = (str_starts_with($relatedPost->featured_image, '/') || str_starts_with($relatedPost->featured_image, 'http'))

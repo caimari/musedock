@@ -126,8 +126,8 @@ document.addEventListener('DOMContentLoaded', function() {
             endpoint: 'http://localhost:11434/api/chat'
         },
         minimax: {
-            models: ['MiniMax-M2.5', 'MiniMax-M2.5-highspeed', 'MiniMax-M2.1', 'MiniMax-M2.1-highspeed', 'MiniMax-M2'],
-            defaultModel: 'MiniMax-M2.5',
+            models: ['MiniMax-M3', 'MiniMax-M3.1-Flash'],
+            defaultModel: 'MiniMax-M3',
             endpoint: 'https://api.minimax.io/v1/chat/completions'
         },
         other: {

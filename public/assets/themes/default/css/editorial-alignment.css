@@ -15,7 +15,7 @@ html body.md-editorial-aligned .header-layout-logo-above .header-brand-logo{obje
 .cross-publish-links a{display:inline-flex!important;align-items:center;gap:.4rem;transition:background-color .15s,border-color .15s}
 .cross-publish-links a:hover{background:rgba(127,127,127,.1);border-color:rgba(127,127,127,.55)!important}
 .cross-publish-links a::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f0ac";font-size:.85em;opacity:.75;line-height:1}
-.cross-publish-links a[href*="instagram.com"],.cross-publish-links a[href*="facebook.com"],.cross-publish-links a[href*="youtube.com"],.cross-publish-links a[href*="youtu.be"],.cross-publish-links a[href*="vimeo.com"],.cross-publish-links a[href*="spotify.com"],.cross-publish-links a[href*="imdb.com"],.cross-publish-links a[href*="twitter.com"],.cross-publish-links a[href*="//x.com"],.cross-publish-links a[href*="linkedin.com"],.cross-publish-links a[href*="amazon."]{width:2.3rem;height:2.3rem;padding:0!important;justify-content:center;font-size:0!important;gap:0}
+.cross-publish-links a[href*="instagram.com"],.cross-publish-links a[href*="facebook.com"],.cross-publish-links a[href*="youtube.com"],.cross-publish-links a[href*="youtu.be"],.cross-publish-links a[href*="vimeo.com"],.cross-publish-links a[href*="spotify.com"],.cross-publish-links a[href*="imdb.com"],.cross-publish-links a[href*="twitter.com"],.cross-publish-links a[href*="//x.com"],.cross-publish-links a[href*="linkedin.com"],.cross-publish-links a[href*="amazon."]{width:2.3rem;height:2.3rem;padding:0!important;justify-content:center;font-size:0!important;gap:0!important}
 .cross-publish-links a[href*="instagram.com"]::before,.cross-publish-links a[href*="facebook.com"]::before,.cross-publish-links a[href*="youtube.com"]::before,.cross-publish-links a[href*="youtu.be"]::before,.cross-publish-links a[href*="vimeo.com"]::before,.cross-publish-links a[href*="spotify.com"]::before,.cross-publish-links a[href*="imdb.com"]::before,.cross-publish-links a[href*="twitter.com"]::before,.cross-publish-links a[href*="//x.com"]::before,.cross-publish-links a[href*="linkedin.com"]::before,.cross-publish-links a[href*="amazon."]::before{font-family:"Font Awesome 5 Brands";font-weight:400;font-size:1.05rem;opacity:1}
 .cross-publish-links a[href*="instagram.com"]::before{content:"\f16d"}
 .cross-publish-links a[href*="facebook.com"]::before{content:"\f39e"}
@@ -28,6 +28,9 @@ html body.md-editorial-aligned .header-layout-logo-above .header-brand-logo{obje
 .cross-publish-links a[href*="amazon."]::before{content:"\f270"}
 .cross-publish-links a[href*="tiktok.com"]::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f001"}
 .cross-publish-links a[href*="podbean.com"]::before{font-family:"Font Awesome 5 Free";font-weight:900;content:"\f2ce"}
+/* El icono lo pone ::before; un <i>/<svg> dentro del enlace (lo escriben algunos artículos) se oculta del todo:
+   aunque con font-size:0 no se ve, seguía ocupando sitio y descentraba el icono del botón redondo. */
+.cross-publish-links a > i,.cross-publish-links a > svg,.interview .interview-links a > i,.interview .interview-links a > svg{display:none!important}
 /* Enlaces al pie de las entrevistas de los festivales (.interview-links): mismos botones e iconos que en los medios editoriales. */
 .interview .interview-links{list-style:none!important;padding:0!important;margin:1rem 0 0!important;display:flex;flex-wrap:wrap;gap:.5rem}
 .interview .interview-links li{margin:0!important;padding:0!important}

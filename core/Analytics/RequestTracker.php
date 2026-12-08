@@ -122,6 +122,10 @@ class RequestTracker
      */
     public static function track(?int $tenantId, ?string $tenantDomain, string $sessionId, ?string $visitorId = null): void
     {
+        // Apply the same preference as the browser and the analytics API, before any identifier or write.
+        if (!\Screenart\Musedock\Services\WebAnalytics::trackingAllowed()) {
+            return;
+        }
         $visitorId = $visitorId ?? self::visitorId();
 
         // Referrer

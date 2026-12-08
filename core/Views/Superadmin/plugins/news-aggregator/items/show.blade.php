@@ -93,12 +93,58 @@
                             <i class="bi bi-pencil"></i> Editar Post
                         </a>
                     @endif
+                    @if(class_exists(\EditorialContacts\Services\Contacts::class))
+                        <button type="button" class="btn btn-outline-success" data-bs-toggle="collapse" data-bs-target="#ecSaveCandidate" aria-expanded="false">
+                            <i class="bi bi-person-plus"></i> Guardar como candidato
+                        </button>
+                    @endif
                     <a href="/musedock/news-aggregator/items?tenant={{ $tenantId }}" class="btn btn-outline-secondary">
                         <i class="bi bi-arrow-left"></i> Volver
                     </a>
                 </div>
             </div>
         </div>
+
+        {{-- Contactos editoriales: guardar a la persona del chivato como candidata --}}
+        @if(class_exists(\EditorialContacts\Services\Contacts::class))
+            @php
+                $ecSaved = \EditorialContacts\Services\Contacts::fromNewsItem((int) $item->id);
+                $ecTenants = \EditorialContacts\Services\Contacts::tenants();
+                $ecPublisher = $ecTenants[(int) $tenantId]['publisher'] ?? null;
+            @endphp
+            @if($ecSaved)
+                <div class="alert alert-success py-2 mb-3">
+                    <i class="bi bi-person-check"></i> Ya en Contactos editoriales:
+                    @foreach($ecSaved as $p)<a href="/musedock/editorial-contacts/people/{{ $p['id'] }}">{{ $p['full_name'] }}</a>@if(!$loop->last), @endif @endforeach
+                </div>
+            @endif
+            <div class="collapse mb-4" id="ecSaveCandidate">
+                <form class="card border-0 shadow-sm" method="POST" action="/musedock/editorial-contacts/from-news">
+                    @csrf
+                    <input type="hidden" name="news_item_id" value="{{ $item->id }}">
+                    <div class="card-body row g-2 align-items-end">
+                        <div class="col-md-3"><label class="form-label small mb-1">Persona *</label><input name="full_name" class="form-control form-control-sm" required maxlength="255" placeholder="Nombre y apellidos"></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Disciplina</label><input name="field" class="form-control form-control-sm" placeholder="Actriz, inventor…"></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Ciudad</label><input name="city" class="form-control form-control-sm"></div>
+                        <div class="col-md-1"><label class="form-label small mb-1">País</label><input name="country" class="form-control form-control-sm"></div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Medio</label>
+                            <select name="tenant_id" class="form-select form-select-sm">
+                                @foreach($ecTenants as $t)
+                                    @if($t['publisher'] === $ecPublisher)<option value="{{ $t['id'] }}" @selected((int) $t['id'] === (int) $tenantId)>{{ $t['name'] }}</option>@endif
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small mb-1">Formato</label>
+                            <select name="format" class="form-select form-select-sm"><option value="interview">Entrevista</option><option value="profile">Perfil</option></select>
+                        </div>
+                        <div class="col-md-1 d-grid"><button class="btn btn-sm btn-success">Guardar</button></div>
+                        <div class="col-12"><input name="notes" class="form-control form-control-sm" placeholder="Por qué interesa (opcional). El título y el enlace del chivato se guardan solos."></div>
+                    </div>
+                </form>
+            </div>
+        @endif
 
         {{-- Cotejo entre medios --}}
         @if($sourceCount >= 2)

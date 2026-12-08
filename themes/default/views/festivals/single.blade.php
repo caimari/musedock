@@ -93,58 +93,108 @@
       </div>
       @endif
 
-      {{-- Noticias y entrevistas (titular, fecha y extracto corto; el texto completo está en la web del festival) --}}
+      {{-- Noticias y entrevistas: foto, fecha, titular y extracto corto; el texto completo está en la web del festival --}}
       @php
-        $__per = preg_match('/^(3|10|25|50|100|all)$/', (string) ($_GET['news_per'] ?? '')) ? (string) $_GET['news_per'] : '';
+        $__per = preg_match('/^(3|6|10|25|50|100|all)$/', (string) ($_GET['news_per'] ?? '')) ? (string) $_GET['news_per'] : '6';
         $__np = class_exists('\FestivalDirectory\Services\NewsBlock') ? \FestivalDirectory\Services\NewsBlock::pageFor($festival, (int) ($_GET['news_page'] ?? 1), $__per) : ['items' => [], 'page' => 1, 'pages' => 1, 'total' => 0, 'per' => ''];
         $__news = $__np['items'];
-        // Enlace a una página/tamaño del bloque, conservando el tamaño elegido
+        // Enlace a una página del bloque, conservando el tamaño elegido (6 por defecto)
         $__nl = function ($p, $per) use ($festival) {
             $q = [];
             if ($p > 1) { $q[] = 'news_page=' . (int) $p; }
-            if ($per !== '') { $q[] = 'news_per=' . $per; }
+            if ($per !== '' && $per !== '6') { $q[] = 'news_per=' . $per; }
             return festival_url($festival->slug) . ($q ? '?' . implode('&', $q) : '') . '#news';
         };
+        // Números de página: todos si son pocos; si no, primera, última y las vecinas con «…»
+        $__pg = [];
+        if ($__np['pages'] > 1) {
+            for ($__i = 1; $__i <= $__np['pages']; $__i++) {
+                if ($__np['pages'] <= 7 || $__i === 1 || $__i === $__np['pages'] || abs($__i - $__np['page']) <= 1) {
+                    $__pg[] = $__i;
+                } elseif (end($__pg) !== '…') {
+                    $__pg[] = '…';
+                }
+            }
+        }
+        $__months = ['en' => [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                     'es' => [1 => 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']];
+        $__ml = (function_exists('fd_lang') && fd_lang() === 'en') ? 'en' : 'es';
       @endphp
       @if(!empty($__news))
+      <style>
+        .fd-news .fd-news-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+        .fd-news .fd-news-head h5{margin:0}
+        .fd-news .fd-news-count{font-size:.8rem;color:#6c757d}
+        .fd-news-list{list-style:none;margin:0;padding:0}
+        .fd-news-item{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;padding:18px 0;border-top:1px solid rgba(0,0,0,.08)}
+        .fd-news-item:first-child{border-top:0;padding-top:0}
+        .fd-news-item.no-img{grid-template-columns:1fr}
+        .fd-news-thumb{display:block;aspect-ratio:3/2;overflow:hidden;border-radius:4px;background:#eceae4;position:relative}
+        .fd-news-thumb img{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;object-fit:cover;transition:transform .3s}
+        .fd-news-item:hover .fd-news-thumb img{transform:scale(1.04)}
+        .fd-news-date{display:block;font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a8f98;margin-bottom:6px}
+        .fd-scope .fd-news-item h6 a,.fd-news-item h6 a{font-size:1.08rem;line-height:1.3;font-weight:600;text-decoration:none;color:inherit}
+        .fd-news-item h6{margin:0 0 8px}
+        .fd-news-item h6 a:hover{text-decoration:underline}
+        .fd-news-item p{font-size:.9rem;line-height:1.65;color:#5f6670;margin:0 0 8px}
+        .fd-news-item .fd-news-more{font-size:.8rem;font-weight:600;text-decoration:none}
+        .fd-news-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid rgba(0,0,0,.08);padding-top:16px;margin-top:6px}
+        .fd-news-pages{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+        .fd-news-pager a,.fd-news-pager span.fd-pg{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:38px;padding:0 12px;border:1px solid rgba(0,0,0,.15);border-radius:4px;font-size:.85rem;font-weight:600;text-decoration:none;color:inherit;background:#fff}
+        .fd-news-pager a:hover{border-color:currentColor}
+        .fd-news-pager span.fd-pg.is-current{background:#16161a;border-color:#16161a;color:#fff}
+        .fd-news-pager span.fd-pg.is-gap{border:0;background:transparent;min-width:20px;padding:0}
+        .fd-news-pager span.fd-pg.is-off{opacity:.35}
+        .fd-news-pageinfo{font-size:.8rem;color:#6c757d;width:100%;text-align:center;margin-top:4px}
+        @media(max-width:575px){.fd-news-item{grid-template-columns:1fr;gap:12px}.fd-news-pager .fd-news-prev,.fd-news-pager .fd-news-next{flex:1}.fd-news-pages{order:3;width:100%;justify-content:center}}
+      </style>
       <div class="card mb-4 fd-news" id="news">
         <div class="card-body">
-          <h5 class="card-title"><i class="bi bi-newspaper me-2"></i>{{ fd_t('Noticias y entrevistas') }}</h5>
-          <ul class="list-unstyled mb-0">
+          <div class="fd-news-head">
+            <h5 class="card-title"><i class="bi bi-newspaper me-2"></i>{{ fd_t('Noticias y entrevistas') }}</h5>
+            <span class="fd-news-count">{{ fd_t('{n} entrevistas y noticias', ['n' => $__np['total']]) }}</span>
+          </div>
+          <ul class="fd-news-list">
             @foreach($__news as $__n)
-            <li class="mb-3">
-              <a href="{{ $__n['url'] }}" target="_blank" rel="noopener" class="fw-semibold">{{ $__n['title'] }}</a>
-              @if(!empty($__n['published_at']))<small class="text-muted d-block">{{ date('d M Y', strtotime($__n['published_at'])) }}</small>@endif
-              @if(!empty($__n['excerpt']))<span class="small d-block">{{ $__n['excerpt'] }}</span>@endif
+            @php
+              $__host = preg_replace('/^www\./', '', (string) parse_url((string) $__n['url'], PHP_URL_HOST));
+              $__ts = !empty($__n['published_at']) ? strtotime($__n['published_at']) : null;
+            @endphp
+            <li class="fd-news-item {{ empty($__n['image_url']) ? 'no-img' : '' }}">
+              @if(!empty($__n['image_url']))
+              <a class="fd-news-thumb" href="{{ $__n['url'] }}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="{{ $__n['image_url'] }}" alt="" loading="lazy"></a>
+              @endif
+              <div>
+                @if($__ts)<span class="fd-news-date">{{ date('j', $__ts) . ' ' . $__months[$__ml][(int) date('n', $__ts)] . ' ' . date('Y', $__ts) }}</span>@endif
+                <h6><a href="{{ $__n['url'] }}" target="_blank" rel="noopener">{{ $__n['title'] }}</a></h6>
+                @if(!empty($__n['excerpt']))<p>{{ $__n['excerpt'] }}</p>@endif
+                <a class="fd-news-more" href="{{ $__n['url'] }}" target="_blank" rel="noopener">{{ fd_t('Leer en {site}', ['site' => $__host]) }} ↗</a>
+              </div>
             </li>
             @endforeach
           </ul>
-          @if($__np['total'] > 3)
-          <div class="small text-muted mt-2 mb-2">
-            {{ fd_t('Mostrar') }}:
-            @foreach(['3', '10', '25', '50', '100', 'all'] as $__c)
-              @php $__active = ($__np['per'] === $__c); @endphp
-              <a href="{{ $__nl(1, $__c) }}" rel="nofollow" class="{{ $__active ? 'fw-bold text-decoration-none' : '' }}">{{ $__c === 'all' ? fd_t('Todas') : $__c }}</a>{{ $__c !== 'all' ? ' · ' : '' }}
-            @endforeach
-          </div>
-          @endif
           @if($__np['pages'] > 1)
-          <nav aria-label="{{ fd_t('Noticias y entrevistas') }}" class="mb-3">
-            <ul class="pagination pagination-sm mb-0 flex-wrap">
-              @if($__np['page'] > 1)
-                <li class="page-item"><a class="page-link" href="{{ $__nl($__np['page'] - 1, $__np['per']) }}" rel="nofollow">&laquo;</a></li>
-              @endif
-              @for($__i = max(1, $__np['page'] - 2); $__i <= min($__np['pages'], $__np['page'] + 2); $__i++)
-                <li class="page-item {{ $__i === $__np['page'] ? 'active' : '' }}"><a class="page-link" href="{{ $__nl($__i, $__np['per']) }}" rel="nofollow">{{ $__i }}</a></li>
-              @endfor
-              @if($__np['page'] < $__np['pages'])
-                <li class="page-item"><a class="page-link" href="{{ $__nl($__np['page'] + 1, $__np['per']) }}" rel="nofollow">&raquo;</a></li>
-              @endif
-            </ul>
+          <nav class="fd-news-pager" aria-label="{{ fd_t('Noticias y entrevistas') }}">
+            @if($__np['page'] > 1)
+              <a class="fd-news-prev" href="{{ $__nl($__np['page'] - 1, $__np['per'] ?: '6') }}" rel="nofollow">‹ {{ fd_t('Anterior') }}</a>
+            @else
+              <span class="fd-pg is-off fd-news-prev">‹ {{ fd_t('Anterior') }}</span>
+            @endif
+            <span class="fd-news-pages">
+              @foreach($__pg as $__i)
+                @if($__i === '…')<span class="fd-pg is-gap">…</span>
+                @elseif($__i === $__np['page'])<span class="fd-pg is-current" aria-current="page">{{ $__i }}</span>
+                @else<a href="{{ $__nl($__i, $__np['per'] ?: '6') }}" rel="nofollow">{{ $__i }}</a>
+                @endif
+              @endforeach
+            </span>
+            @if($__np['page'] < $__np['pages'])
+              <a class="fd-news-next" href="{{ $__nl($__np['page'] + 1, $__np['per'] ?: '6') }}" rel="nofollow">{{ fd_t('Siguiente') }} ›</a>
+            @else
+              <span class="fd-pg is-off fd-news-next">{{ fd_t('Siguiente') }} ›</span>
+            @endif
+            <span class="fd-news-pageinfo">{{ fd_t('Página {p} de {n}', ['p' => $__np['page'], 'n' => $__np['pages']]) }}</span>
           </nav>
-          @endif
-          @if($festival->website_url)
-          <a href="{{ $festival->website_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary mt-1">{{ fd_t('Ver más en la web del festival') }}</a>
           @endif
         </div>
       </div>
@@ -241,6 +291,29 @@
             @endif
             @if($festival->phone)
             <li class="mb-2"><i class="bi bi-telephone me-2 text-primary"></i>{{ $festival->phone }}</li>
+            @endif
+            {{-- Sin web: el canal oficial que haya (Instagram) para que el recuadro nunca quede vacío --}}
+            @if(!$festival->website_url && $festival->social_instagram)
+            <li class="mb-2"><i class="bi bi-instagram me-2 text-primary"></i><a href="{{ $festival->social_instagram }}" target="_blank" rel="noopener noreferrer">{{ fd_t('Instagram oficial') }}</a></li>
+            @endif
+            @if($festival->city || $festival->country)
+            <li class="mb-2"><i class="bi bi-geo-alt me-2 text-primary"></i>{{ $festival->city ? $festival->city . ', ' : '' }}{{ $festival->country }}</li>
+            @endif
+            @if($festival->venue)
+            <li class="mb-2"><i class="bi bi-building me-2 text-primary"></i>{{ $festival->venue }}</li>
+            @endif
+            @if($festival->start_date)
+            @php
+              $__fs = strtotime($festival->start_date);
+              $__fe = $festival->end_date ? strtotime($festival->end_date) : null;
+              $__mEs = [1 => 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+              $__fmt = fn ($t) => fd_lang() === 'en' ? date('j M Y', $t) : (date('j', $t) . ' ' . $__mEs[(int) date('n', $t)] . ' ' . date('Y', $t));
+              $__dates = $__fe && $__fe !== $__fs ? $__fmt($__fs) . ' – ' . $__fmt($__fe) : $__fmt($__fs);
+            @endphp
+            <li class="mb-2"><i class="bi bi-calendar-event me-2 text-primary"></i>{{ $__dates }}</li>
+            @endif
+            @if($festival->edition_number || $festival->frequency)
+            <li class="mb-2"><i class="bi bi-award me-2 text-primary"></i>{{ $festival->edition_number ? fd_edition($festival->edition_number) : '' }}{{ $festival->edition_number && $festival->frequency ? ' · ' : '' }}{{ $festival->frequency ? fd_t($frequencies[$festival->frequency] ?? $festival->frequency) : '' }}</li>
             @endif
           </ul>
         </div>

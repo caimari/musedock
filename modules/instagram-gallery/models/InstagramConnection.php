@@ -25,6 +25,10 @@ class InstagramConnection
     public ?string $fb_app_id = null;
     public ?string $fb_app_secret = null;
     public ?string $fb_config_id = null;
+    /** 'instagram' (inicio de sesión de Instagram, apps antiguas) o 'unified' (inicio de sesión unificado de Meta, apps nuevas). */
+    public string $login_type = 'instagram';
+    /** Identificador de configuración del inicio de sesión unificado (solo login_type = 'unified'). */
+    public ?string $ig_config_id = null;
     public int $min_gap_minutes = 90;
     public ?string $checked_at = null;
     public ?string $alerted_at = null;
@@ -63,9 +67,34 @@ class InstagramConnection
         return (bool) $q->fetchColumn();
     }
 
+    /**
+     * ¿Puede este sitio publicar con esta cuenta en esa red? Las cuentas compartidas pueden limitarse
+     * por sitio a una red (social_account_sites.networks; NULL = las dos). 2026-12-07.
+     */
+    public function networkAllowedFor(int $tenantId, string $network): bool
+    {
+        if (!$this->isShared()) {
+            return true;
+        }
+        try {
+            $q = self::getPdo()->prepare('SELECT networks FROM social_account_sites WHERE connection_id = ? AND tenant_id = ?');
+            $q->execute([$this->id, $tenantId]);
+            $n = trim((string) $q->fetchColumn());
+        } catch (\Throwable $e) {
+            return true; // sin la columna (migración pendiente) se comporta como antes
+        }
+
+        return $n === '' || in_array($network, array_map('trim', explode(',', $n)), true);
+    }
+
     public function facebookReady(): bool
     {
         return !empty($this->facebook_page_id) && !empty($this->facebook_page_token) && !empty($this->facebook_enabled);
+    }
+
+    public function isUnified(): bool
+    {
+        return $this->login_type === 'unified';
     }
 
     public function instagramReady(): bool
@@ -275,6 +304,7 @@ class InstagramConnection
             'facebook_page_id', 'facebook_page_name', 'facebook_page_token',
             'facebook_user_token', 'facebook_enabled',
             'instagram_user_id', 'fb_app_id', 'fb_app_secret', 'fb_config_id', 'min_gap_minutes', 'checked_at', 'alerted_at',
+            'login_type', 'ig_config_id',
         ];
 
         foreach ($allowedFields as $field) {
@@ -390,6 +420,8 @@ class InstagramConnection
         $instance->fb_app_id = $data['fb_app_id'] ?? null;
         $instance->fb_app_secret = $data['fb_app_secret'] ?? null;
         $instance->fb_config_id = $data['fb_config_id'] ?? null;
+        $instance->login_type = ($data['login_type'] ?? '') === 'unified' ? 'unified' : 'instagram';
+        $instance->ig_config_id = $data['ig_config_id'] ?? null;
         $instance->min_gap_minutes = (int) ($data['min_gap_minutes'] ?? 90);
         $instance->checked_at = $data['checked_at'] ?? null;
         $instance->alerted_at = $data['alerted_at'] ?? null;

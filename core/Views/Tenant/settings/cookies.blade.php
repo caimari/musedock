@@ -191,15 +191,15 @@
             <div class="col-md-3">
               <label class="form-label">Botón Aceptar</label>
               <div class="input-group">
-                <input type="color" class="form-control form-control-color" id="cookies_btn_accept_bg" name="cookies_btn_accept_bg" value="{{ $settings['cookies_btn_accept_bg'] ?? '#4CAF50' }}">
-                <input type="text" class="form-control" value="{{ $settings['cookies_btn_accept_bg'] ?? '#4CAF50' }}" data-sync="cookies_btn_accept_bg" maxlength="7">
+                <input type="color" class="form-control form-control-color" id="cookies_btn_accept_bg" name="cookies_btn_accept_bg" value="{{ $settings['cookies_btn_accept_bg'] ?? '#111827' }}">
+                <input type="text" class="form-control" value="{{ $settings['cookies_btn_accept_bg'] ?? '#111827' }}" data-sync="cookies_btn_accept_bg" maxlength="7">
               </div>
             </div>
             <div class="col-md-3">
               <label class="form-label">Botón Rechazar</label>
               <div class="input-group">
-                <input type="color" class="form-control form-control-color" id="cookies_btn_reject_bg" name="cookies_btn_reject_bg" value="{{ $settings['cookies_btn_reject_bg'] ?? '#f44336' }}">
-                <input type="text" class="form-control" value="{{ $settings['cookies_btn_reject_bg'] ?? '#f44336' }}" data-sync="cookies_btn_reject_bg" maxlength="7">
+                <input type="color" class="form-control form-control-color" id="cookies_btn_reject_bg" name="cookies_btn_reject_bg" value="{{ $settings['cookies_btn_reject_bg'] ?? '#374151' }}">
+                <input type="text" class="form-control" value="{{ $settings['cookies_btn_reject_bg'] ?? '#374151' }}" data-sync="cookies_btn_reject_bg" maxlength="7">
               </div>
             </div>
           </div>

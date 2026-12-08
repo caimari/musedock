@@ -51,12 +51,92 @@ class InstagramApiService
         $this->redirectUri = $redirectUri;
     }
 
+    // ------------------------------------------------------------------------
+    // Dos sistemas de Meta, mismo panel:
+    //  - «instagram» (apps anteriores a finales de 2026): instagram.com/oauth/authorize,
+    //    graph.instagram.com, permiso de 60 días que se renueva.
+    //  - «unified» (apps nuevas): facebook.com/dialog/oauth con config_id, graph.facebook.com,
+    //    permiso de usuario del sistema que normalmente no caduca. El nodo es el id de la cuenta.
+    // ------------------------------------------------------------------------
+
+    private bool $unified = false;
+    private ?string $configId = null;
+    private ?string $igUserId = null;
+
+    /** Inicio de sesión unificado con el identificador de configuración de Meta. */
+    public function useUnifiedLogin(string $configId): self
+    {
+        $this->unified = true;
+        $this->configId = $configId;
+
+        return $this;
+    }
+
+    /** Cuenta profesional de Instagram sobre la que se trabaja (obligatoria en el sistema unificado). */
+    public function forAccount(?string $igUserId): self
+    {
+        $this->igUserId = $igUserId !== null && $igUserId !== '' && !str_starts_with($igUserId, 'draft-') ? $igUserId : null;
+
+        return $this;
+    }
+
+    public function isUnified(): bool
+    {
+        return $this->unified;
+    }
+
+    /** Servicio listo para una conexión guardada, sea del sistema antiguo o del nuevo. */
+    public static function forConnection(\Modules\InstagramGallery\Models\InstagramConnection $c, ?string $redirectUri = null): self
+    {
+        $api = new self((string) $c->app_id, (string) $c->app_secret, (string) ($redirectUri ?? $c->redirect_uri));
+        if ($c->isUnified()) {
+            $api->useUnifiedLogin((string) $c->ig_config_id);
+        }
+
+        return $api->forAccount($c->instagram_user_id ?? null);
+    }
+
+    /** Raíz versionada de la API de Instagram según el sistema. */
+    private function graphBase(): string
+    {
+        return ($this->unified ? rtrim(self::FB_GRAPH_HOST, '/') : self::GRAPH_API_URL) . '/' . self::version();
+    }
+
+    /** Nodo de la cuenta: «me» en el sistema antiguo; el id de la cuenta en el unificado. */
+    private function accountNode(): string
+    {
+        if (!$this->unified) {
+            return 'me';
+        }
+        if ($this->igUserId === null) {
+            throw new Exception('Falta el identificador de la cuenta de Instagram (inicio de sesión unificado).');
+        }
+
+        return $this->igUserId;
+    }
+
     /**
      * Paso 1: URL de autorización OAuth (Business Login).
      * Lleva al usuario a instagram.com para que conceda permisos.
      */
     public function getAuthorizationUrl(string $state = null): string
     {
+        if ($this->unified) {
+            // Los permisos van en la configuración (config_id), no en scope
+            $params = [
+                'client_id' => $this->appId,
+                'redirect_uri' => $this->redirectUri,
+                'response_type' => 'code',
+                'config_id' => (string) $this->configId,
+                'override_default_response_type' => 'true',
+            ];
+            if ($state) {
+                $params['state'] = $state;
+            }
+
+            return 'https://www.facebook.com/' . self::version() . '/dialog/oauth?' . http_build_query($params);
+        }
+
         $params = [
             'client_id' => $this->appId,
             'redirect_uri' => $this->redirectUri,
@@ -77,6 +157,20 @@ class InstagramApiService
      */
     public function getAccessToken(string $code): array
     {
+        if ($this->unified) {
+            $r = $this->makeGetRequest(self::FB_GRAPH_HOST . self::version() . '/oauth/access_token?' . http_build_query([
+                'client_id' => $this->appId,
+                'client_secret' => $this->appSecret,
+                'redirect_uri' => $this->redirectUri,
+                'code' => $code,
+            ]));
+            if (empty($r['access_token'])) {
+                throw new Exception('Meta no devolvió el permiso de acceso: ' . ($r['error']['message'] ?? 'sin detalle'));
+            }
+
+            return ['access_token' => (string) $r['access_token'], 'token_type' => 'bearer', 'expires_in' => $this->unifiedExpiresIn((string) $r['access_token'], (int) ($r['expires_in'] ?? 0))];
+        }
+
         $data = [
             'client_id' => $this->appId,
             'client_secret' => $this->appSecret,
@@ -137,6 +231,17 @@ class InstagramApiService
      */
     public function refreshToken(string $accessToken): array
     {
+        if ($this->unified) {
+            // Usuario del sistema: no caduca. Si la configuración da un permiso de usuario (60 días), se alarga.
+            $left = $this->unifiedExpiresIn($accessToken, 0);
+            if ($left >= self::NEVER_EXPIRES - 86400) {
+                return ['access_token' => $accessToken, 'token_type' => 'bearer', 'expires_in' => $left];
+            }
+            $r = $this->getFacebookLongLivedUserToken($accessToken);
+
+            return ['access_token' => (string) $r['access_token'], 'token_type' => 'bearer', 'expires_in' => $this->unifiedExpiresIn((string) $r['access_token'], (int) ($r['expires_in'] ?? 0))];
+        }
+
         $url = self::GRAPH_API_URL . '/refresh_access_token';
 
         $params = [
@@ -162,6 +267,18 @@ class InstagramApiService
      */
     public function getUserProfile(string $accessToken): array
     {
+        if ($this->unified) {
+            $r = $this->makeGetRequest($this->graphBase() . '/' . $this->accountNode() . '?' . http_build_query([
+                'fields' => 'id,username,profile_picture_url,media_count',
+                'access_token' => $accessToken,
+            ]));
+            if (empty($r['id']) || empty($r['username'])) {
+                throw new Exception('Meta no devolvió los datos de la cuenta de Instagram.');
+            }
+            // Misma forma que el sistema antiguo: user_id = cuenta profesional que publica
+            return $r + ['user_id' => (string) $r['id']];
+        }
+
         $url = self::GRAPH_API_URL . '/' . self::version() . '/me';
 
         $params = [
@@ -183,7 +300,7 @@ class InstagramApiService
      */
     public function getUserMedia(string $accessToken, int $limit = 25, ?string $after = null): array
     {
-        $url = self::GRAPH_API_URL . '/' . self::version() . '/me/media';
+        $url = $this->graphBase() . '/' . $this->accountNode() . '/media';
 
         $params = [
             'fields' => 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,username',
@@ -236,7 +353,7 @@ class InstagramApiService
      */
     public function getMedia(string $mediaId, string $accessToken): array
     {
-        $url = self::GRAPH_API_URL . '/' . self::version() . '/' . $mediaId;
+        $url = $this->graphBase() . '/' . $mediaId;
 
         $params = [
             'fields' => 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,username',
@@ -276,7 +393,7 @@ class InstagramApiService
             $data['alt_text'] = mb_substr($alt, 0, 900);
         }
 
-        return $this->idOf($this->makePostRequest(self::GRAPH_API_URL . '/' . self::version() . '/' . $igUserId . '/media', $data));
+        return $this->idOf($this->makePostRequest($this->graphBase() . '/' . $igUserId . '/media', $data));
     }
 
     /**
@@ -295,13 +412,13 @@ class InstagramApiService
             $data['collaborators'] = json_encode(array_values($collaborators));
         }
 
-        return $this->idOf($this->makePostRequest(self::GRAPH_API_URL . '/' . self::version() . '/' . $igUserId . '/media', $data));
+        return $this->idOf($this->makePostRequest($this->graphBase() . '/' . $igUserId . '/media', $data));
     }
 
     /** EXPIRED, ERROR, FINISHED, IN_PROGRESS o PUBLISHED */
     public function containerStatus(string $containerId, string $token): string
     {
-        $r = $this->makeGetRequest(self::GRAPH_API_URL . '/' . self::version() . '/' . $containerId . '?' . http_build_query(['fields' => 'status_code', 'access_token' => $token]));
+        $r = $this->makeGetRequest($this->graphBase() . '/' . $containerId . '?' . http_build_query(['fields' => 'status_code', 'access_token' => $token]));
 
         return (string) ($r['status_code'] ?? '');
     }
@@ -309,7 +426,7 @@ class InstagramApiService
     /** @return string id de la publicación */
     public function publishContainer(string $igUserId, string $containerId, string $token): string
     {
-        return $this->idOf($this->makePostRequest(self::GRAPH_API_URL . '/' . self::version() . '/' . $igUserId . '/media_publish', [
+        return $this->idOf($this->makePostRequest($this->graphBase() . '/' . $igUserId . '/media_publish', [
             'creation_id' => $containerId,
             'access_token' => $token,
         ]));
@@ -319,7 +436,7 @@ class InstagramApiService
     public function publishingLimit(string $igUserId, string $token): ?array
     {
         try {
-            $r = $this->makeGetRequest(self::GRAPH_API_URL . '/' . self::version() . '/' . $igUserId . '/content_publishing_limit?' . http_build_query(['fields' => 'config,quota_usage', 'access_token' => $token]));
+            $r = $this->makeGetRequest($this->graphBase() . '/' . $igUserId . '/content_publishing_limit?' . http_build_query(['fields' => 'config,quota_usage', 'access_token' => $token]));
             $d = $r['data'][0] ?? null;
 
             return $d ? ['used' => (int) ($d['quota_usage'] ?? 0), 'total' => (int) ($d['config']['quota_total'] ?? 50)] : null;
@@ -494,6 +611,92 @@ class InstagramApiService
             'id' => $resp['post_id'] ?? $resp['id'],
             'permalink' => $permalink,
         ];
+    }
+
+    // ========================================================================
+    // INICIO DE SESIÓN UNIFICADO: caducidad y cuentas autorizadas
+    // ========================================================================
+
+    /** «No caduca»: se guarda como 10 años para que el resto del módulo no cambie. */
+    public const NEVER_EXPIRES = 315360000;
+
+    /** Información del permiso (debug_token con el permiso de la app). */
+    private function debugToken(string $token): array
+    {
+        $r = $this->makeGetRequest(self::FB_GRAPH_HOST . self::version() . '/debug_token?' . http_build_query([
+            'input_token' => $token,
+            'access_token' => $this->appId . '|' . $this->appSecret,
+        ]));
+
+        return is_array($r['data'] ?? null) ? $r['data'] : [];
+    }
+
+    /** Segundos de vida del permiso; expires_at = 0 significa que no caduca. */
+    private function unifiedExpiresIn(string $token, int $fallback): int
+    {
+        try {
+            $d = $this->debugToken($token);
+            if (array_key_exists('expires_at', $d)) {
+                $at = (int) $d['expires_at'];
+
+                return $at === 0 ? self::NEVER_EXPIRES : max(0, $at - time());
+            }
+        } catch (Exception $e) {
+            // sin detalle: se usa lo que dijo Meta al dar el permiso
+        }
+
+        return $fallback > 0 ? $fallback : self::NEVER_EXPIRES;
+    }
+
+    /**
+     * Cuentas de Instagram que este permiso puede usar.
+     * Meta las da en /me/assigned_instagram_accounts; cuando la app y la cuenta son del mismo
+     * portfolio esa lista puede venir vacía, y entonces salen de los permisos concedidos
+     * (debug_token → granular_scopes → target_ids). Solo se devuelven las que se pueden leer.
+     * @return array<int, array{id:string, username:string, profile_picture_url:?string}>
+     */
+    public function unifiedAccounts(string $token): array
+    {
+        $ids = [];
+        try {
+            $url = self::FB_GRAPH_HOST . self::version() . '/me/assigned_instagram_accounts?' . http_build_query(['fields' => 'id,username', 'limit' => 100, 'access_token' => $token]);
+            for ($page = 0; $url && $page < 10; $page++) {
+                $r = $this->makeGetRequest($url);
+                foreach ($r['data'] ?? [] as $a) {
+                    if (!empty($a['id'])) {
+                        $ids[(string) $a['id']] = true;
+                    }
+                }
+                $url = $r['paging']['next'] ?? null;
+            }
+        } catch (Exception $e) {
+            // se prueba con los permisos concedidos
+        }
+        try {
+            foreach ($this->debugToken($token)['granular_scopes'] ?? [] as $g) {
+                if (str_starts_with((string) ($g['scope'] ?? ''), 'instagram_')) {
+                    foreach ($g['target_ids'] ?? [] as $id) {
+                        $ids[(string) $id] = true;
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            // sin permisos detallados
+        }
+
+        $out = [];
+        foreach (array_keys($ids) as $id) {
+            try {
+                $a = $this->makeGetRequest(self::FB_GRAPH_HOST . self::version() . '/' . rawurlencode((string) $id) . '?' . http_build_query(['fields' => 'id,username,profile_picture_url', 'access_token' => $token]));
+                if (!empty($a['id']) && !empty($a['username'])) {
+                    $out[] = ['id' => (string) $a['id'], 'username' => (string) $a['username'], 'profile_picture_url' => $a['profile_picture_url'] ?? null];
+                }
+            } catch (Exception $e) {
+                // ese id no es una cuenta de Instagram legible con este permiso
+            }
+        }
+
+        return $out;
     }
 
     public function validateToken(string $accessToken): bool

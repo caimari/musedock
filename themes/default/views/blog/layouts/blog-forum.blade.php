@@ -17,9 +17,14 @@ $fEn=detectLanguage()==='en';
 <a class="forum-read" href="{{ ($fLead->public_url ?? blog_url($fLead->slug)) }}">{{ $fEn?((int)tenant_id() === 39?'Read the article':'Read the guide'):'Leer el artículo' }} <span aria-hidden="true">↗</span></a>
 </div>
 @if(!empty($fLead->featured_image)&&empty($fLead->hide_featured_image))
-<a class="forum-lead-art" href="{{ ($fLead->public_url ?? blog_url($fLead->slug)) }}" tabindex="-1" aria-hidden="true"><img src="{{ media_thumb_url($fLead->featured_image,'large') }}" alt=""></a>
+@php
+$fTs=!empty($fLead->published_at)?strtotime((string)$fLead->published_at):false;
+$fMes=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+$fDate=$fTs?($fEn?date('F j, Y',$fTs):date('j',$fTs).' de '.$fMes[(int)date('n',$fTs)-1].' de '.date('Y',$fTs)):'';
+@endphp
+<a class="forum-lead-art forum-lead-mat" href="{{ ($fLead->public_url ?? blog_url($fLead->slug)) }}" tabindex="-1" aria-hidden="true"><span class="forum-mat-side">{{ $fEn?'Art / Ideas / City':'Arte / Ideas / Ciudad' }}</span><span class="forum-mat-frame"><img src="{{ media_thumb_url($fLead->featured_image,'large') }}" alt=""></span><span class="forum-mat-caption"><em>{{ $fEn?'Featured reading':'Lectura destacada' }}</em>@if($fDate)<span>{{ $fDate }}</span>@endif</span></a>
 @else
-<div class="forum-lead-art forum-artwork" aria-hidden="true"><span class="forum-art-orbit"></span><span class="forum-art-block"></span><span class="forum-art-disc"></span><span class="forum-art-caption">ARTE / IDEAS / CIUDAD</span></div>
+<div class="forum-lead-art forum-artwork" aria-hidden="true"><span class="forum-art-orbit"></span><span class="forum-art-block"></span><span class="forum-art-disc"></span><span class="forum-art-caption">{{ $fEn?'ART / IDEAS / CITY':'ARTE / IDEAS / CIUDAD' }}</span></div>
 @endif
 </article>
 @endif

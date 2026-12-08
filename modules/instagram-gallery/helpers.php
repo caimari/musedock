@@ -828,7 +828,7 @@ function sync_instagram_posts(int $connectionId): array
         throw new Exception('Instagram API credentials missing for this connection');
     }
 
-    $api = new \Modules\InstagramGallery\Services\InstagramApiService($appId, $appSecret, $redirectUri);
+    $api = \Modules\InstagramGallery\Services\InstagramApiService::forConnection($connection);
 
     // Get max posts setting
     $maxPosts = InstagramSetting::get('max_posts_per_gallery', $connection->tenant_id, 50);

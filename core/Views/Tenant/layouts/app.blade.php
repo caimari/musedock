@@ -405,11 +405,9 @@ try {
 
         // Filtrar menús:
         // 1. Menús sin module_id (menús del sistema) siempre se muestran
-        // 2. Menús con module_id solo si:
-        //    - El módulo está activo globalmente (m.active = 1)
-        //    - Y está habilitado para el tenant:
-        //      - Si existe registro en tenant_modules: usar tmod.enabled
-        //      - Si NO existe registro: usar m.tenant_enabled_default
+        // 2. Menús con module_id solo si el módulo está activo globalmente Y habilitado para el tenant en
+        //    tenant_modules. Misma regla que core/modules_loader.php: si el módulo no se carga, su menú daría 404.
+        //    (tenant_enabled_default solo decide qué módulos se activan al CREAR un tenant.)
         $stmt = $pdo->prepare("
             SELECT tm.*
             FROM tenant_menus tm
@@ -421,10 +419,7 @@ try {
                 tm.module_id IS NULL  -- Menús del sistema
                 OR (
                   m.active = 1  -- Módulo activo globalmente
-                  AND (
-                    (tmod.enabled IS NOT NULL AND tmod.enabled = 1)  -- Registro explícito: habilitado
-                    OR (tmod.enabled IS NULL AND m.tenant_enabled_default = 1)  -- Sin registro: usar default del módulo
-                  )
+                  AND tmod.enabled = 1  -- Habilitado para este tenant (como el cargador de módulos)
                 )
               )
             ORDER BY tm.parent_id IS NOT NULL, tm.parent_id, tm.order_position ASC
@@ -513,7 +508,23 @@ $adminMenus = \Screenart\Musedock\Services\SettingsNavigation::synchronize($admi
 // Funciones auxiliares
 $isUrlActive = function($url, $currentUrl) {
     if (empty($url) || $url === '#') return false;
-    return str_starts_with($currentUrl, $url) || $currentUrl === $url;
+    // Comparar rutas sin query y solo por segmentos completos (/festgate-connect no activa /festgate-connect-otro)
+    $path = rtrim((string) parse_url($url, PHP_URL_PATH), '/');
+    $current = rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/');
+    if ($path === '') return false;
+    return $current === $path || str_starts_with($current, $path . '/');
+};
+
+// Entre hermanos solo se marca el más específico (p. ej. «Guía» y no también «Ajustes» en /festgate-connect/guide)
+$activeChildUrl = function($menuData, $currentUrl) use ($isUrlActive) {
+    $best = null;
+    foreach ($menuData['children'] ?? [] as $child) {
+        $u = $child['url'] ?? '#';
+        if ($isUrlActive($u, $currentUrl) && strlen(rtrim((string) parse_url($u, PHP_URL_PATH), '/')) > strlen(rtrim((string) parse_url((string) $best, PHP_URL_PATH), '/'))) {
+            $best = $u;
+        }
+    }
+    return $best;
 };
 
 $hasActiveChild = function($menuData, $currentUrl) use ($isUrlActive) {
@@ -598,10 +609,11 @@ function generate_id($prefix = 'menu-') {
                             <ul id="{{ $menuId }}" 
                                 class="sidebar-dropdown list-unstyled collapse {{ $isMenuOrChildActive ? 'show' : '' }}" 
                                 data-bs-parent=".sidebar-nav">
+                                @php $bestChildUrl = $activeChildUrl($menuData, $currentUrl); @endphp
                                 @foreach($menuData['children'] as $childKey => $childData)
                                     @php
                                         $childUrl = $childData['url'] ?? '#';
-                                        $isChildActive = $isUrlActive($childUrl, $currentUrl);
+                                        $isChildActive = $bestChildUrl !== null && $childUrl === $bestChildUrl;
                                         $childTitle = $childData['title'] ?? ucfirst($childKey);
                                         $childIcon = $childData['icon'] ?? 'circle';
                                         $childIconType = $childData['icon_type'] ?? 'bi';

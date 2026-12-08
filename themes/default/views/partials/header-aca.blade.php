@@ -17,7 +17,7 @@
     $showSubtitle = site_setting('show_subtitle', '1') === '1';
     $logoPath = site_setting('site_logo', '');
     $defaultLogo = asset('img/musedock_logo.png');
-    $logoTextColor = themeOption('header.header_logo_text_color', '#1a2a40');
+    $logoTextColor = themeOption('header.header_logo_text_color', '#111827');
     $logoFontFamily = themeOption('header.header_logo_font', 'inherit');
     $logoMaxHeight = themeOption('header.header_logo_max_height', '55');
 @endphp

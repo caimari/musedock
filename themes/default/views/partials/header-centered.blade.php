@@ -72,7 +72,7 @@
 
                             @if($showTitle)
                                 @php
-                                    $logoTextColor = themeOption('header.header_logo_text_color', '#1a2a40');
+                                    $logoTextColor = themeOption('header.header_logo_text_color', '#111827');
                                     $logoFontFamily = themeOption('header.header_logo_font', 'inherit');
                                 @endphp
                                 <span class="site-title" style="font-size: 24px; font-weight: bold; color: {{ $logoTextColor }}; font-family: {!! $logoFontFamily !!};">

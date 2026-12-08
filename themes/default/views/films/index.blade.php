@@ -159,11 +159,11 @@
   border: 1px solid #d1d5db !important;
 }
 .films-input:focus {
-  border-color: var(--header-link-hover-color, #ff5e15) !important;
-  box-shadow: 0 0 0 0.2rem rgba(255,94,21,0.12) !important;
+  border-color: var(--header-link-hover-color, #111827) !important;
+  box-shadow: 0 0 0 0.2rem rgba(17,24,39,0.12) !important;
 }
 .films-btn {
-  background: var(--header-link-hover-color, #ff5e15) !important;
+  background: var(--header-link-hover-color, #111827) !important;
   color: #fff !important;
   border: none !important;
   font-weight: 600 !important;
@@ -215,18 +215,18 @@
 .films-country-option input[type="checkbox"] {
   width: 16px;
   height: 16px;
-  accent-color: var(--header-link-hover-color, #ff5e15);
+  accent-color: var(--header-link-hover-color, #111827);
   cursor: pointer;
   flex-shrink: 0;
 }
 .film-card { transition: transform 0.2s, box-shadow 0.2s; overflow: hidden; border-radius: 8px; }
 .film-card:hover { transform: translateY(-4px); box-shadow: 0 8px 25px rgba(0,0,0,0.15) !important; }
 .films-page .page-item.active .page-link {
-  background-color: var(--header-link-hover-color, #ff5e15);
-  border-color: var(--header-link-hover-color, #ff5e15);
+  background-color: var(--header-link-hover-color, #111827);
+  border-color: var(--header-link-hover-color, #111827);
 }
 .films-page .page-link { color: var(--content-text-color, #334155); }
-.films-page .page-link:hover { color: var(--header-link-hover-color, #ff5e15); }
+.films-page .page-link:hover { color: var(--header-link-hover-color, #111827); }
 /* TMDb result cards */
 .tmdb-card {
   border-radius: 6px;

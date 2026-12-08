@@ -16,7 +16,7 @@ foreach ($pdo->query('SELECT id FROM instagram_connections ORDER BY id')->fetchA
         continue;
     }
     $problem = '';
-    $api = new InstagramApiService((string) $c->app_id, (string) $c->app_secret, (string) $c->redirect_uri);
+    $api = InstagramApiService::forConnection($c);
     $days = (int) floor((strtotime($c->token_expires_at) - time()) / 86400);
     if ($c->is_active && $c->access_token !== '' && $days >= 0 && $days < 25) {
         try {
@@ -33,6 +33,23 @@ foreach ($pdo->query('SELECT id FROM instagram_connections ORDER BY id')->fetchA
         }
     } elseif ($c->is_active && $days < 0) {
         $problem = "Instagram @{$c->username}: el permiso ha caducado. Pulsa «Reautorizar IG» en Redes sociales.";
+    }
+    // Inicio de sesión unificado: el permiso no caduca, pero Meta puede retirarlo (cuenta fuera del
+    // portfolio, acceso de la app quitado…). Se comprueba cada día leyendo el perfil.
+    if ($problem === '' && $c->is_active && $c->isUnified() && $c->access_token !== '') {
+        try {
+            $api->getUserProfile($c->access_token);
+            if ($c->last_error) {
+                $c->update(['last_error' => null]);
+            }
+        } catch (\Modules\InstagramGallery\Services\MetaApiException $e) {
+            if (!$e->uncertain) {
+                $c->update(['last_error' => mb_substr($e->getMessage(), 0, 500)]);
+                $problem = "Instagram @{$c->username}: Meta ya no acepta el permiso. Pulsa «Reautorizar IG» en Redes sociales. " . $e->getMessage();
+            }
+        } catch (\Throwable $e) {
+            $log("@{$c->username}: no se pudo comprobar: " . $e->getMessage());
+        }
     }
     if ($c->facebookReady()) {
         try {

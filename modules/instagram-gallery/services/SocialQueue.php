@@ -62,6 +62,9 @@ final class SocialQueue
         if (!$account || !$account->usableBy((int) $post['tenant_id'])) {
             return 'Este sitio no puede usar esa cuenta.';
         }
+        if (!$account->networkAllowedFor((int) $post['tenant_id'], $network)) {
+            return 'Este sitio no usa esa cuenta para ' . ($network === 'instagram' ? 'Instagram' : 'Facebook') . ' (mira «Sitios» de la cuenta).';
+        }
         if ($network === 'instagram' && !$account->instagramReady()) {
             return 'La cuenta de Instagram está desconectada o su permiso ha caducado: hay que volver a autorizarla.';
         }
@@ -261,6 +264,27 @@ final class SocialQueue
         return $this->find($id);
     }
 
+    /**
+     * Forzar una programada (2026-12-07): sale en la próxima vuelta de la cola (cada minuto),
+     * sin esperar su hora ni el hueco mínimo entre publicaciones de la cuenta.
+     */
+    public function publishNow(int $id, int $actor): array
+    {
+        $row = $this->find($id);
+        if (!$row || $row['status'] !== 'approved') {
+            throw new \DomainException('Esa publicación ya no está programada.');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $u = $this->db->prepare("UPDATE social_posts SET scheduled_at = ?, skip_gap = 1, updated_at = ? WHERE id = ? AND status = 'approved'");
+        $u->execute([$now, $now, $id]);
+        if ($u->rowCount() !== 1) {
+            throw new \DomainException('La publicación ha cambiado. Actualiza la página.');
+        }
+        self::audit('social_post.forced', $row, $actor);
+
+        return $this->find($id);
+    }
+
     public function cancel(int $id, int $actor): void
     {
         $row = $this->find($id);
@@ -330,7 +354,8 @@ final class SocialQueue
             if (!$account || !$account->isShared()) {
                 continue;
             }
-            $networks = array_filter(SocialComposer::NETWORKS, static fn ($n) => $n === 'instagram' ? $account->instagramReady() : $account->facebookReady());
+            $networks = array_filter(SocialComposer::NETWORKS, static fn ($n) => ($n === 'instagram' ? $account->instagramReady() : $account->facebookReady())
+                && $account->networkAllowedFor((int) $site['tenant_id'], $n)); // redes limitadas por sitio (2026-12-07)
             foreach ($networks as $network) {
                 if ($done >= $limit) {
                     return $done;
@@ -410,7 +435,7 @@ final class SocialQueue
             return $this->finish($row, 'failed', $why);
         }
         try {
-            $api = $this->api ? ($this->api)($account, $row['network']) : new InstagramApiService((string) $account->app_id, (string) $account->app_secret, (string) $account->redirect_uri);
+            $api = $this->api ? ($this->api)($account, $row['network']) : InstagramApiService::forConnection($account);
 
             return $row['network'] === 'instagram' ? $this->toInstagram($row, $post, $account, $api) : $this->toFacebook($row, $account, $api);
         } catch (MetaApiException $e) {
@@ -437,14 +462,27 @@ final class SocialQueue
         if ($container === '') {
             $slides = $this->ensureSlides($row, $post);
             $base = 'https://' . $this->composer->host((int) $row['tenant_id']);
-            if (count($slides) === 1) {
-                $container = $api->createImage($ig, $base . $slides[0]['path'], $token, $row['caption'], false, (string) $slides[0]['alt'], self::collaboratorsOf($row));
-            } else {
-                $children = [];
+            $collab = self::collaboratorsOf($row);
+            $children = [];
+            if (count($slides) > 1) {
                 foreach (array_slice($slides, 0, SocialComposer::SLIDES_MAX) as $slide) {
                     $children[] = $api->createImage($ig, $base . $slide['path'], $token, '', true, (string) $slide['alt']);
                 }
-                $container = $api->createCarousel($ig, $children, $row['caption'], $token, self::collaboratorsOf($row));
+            }
+            $make = fn (array $c) => count($slides) === 1
+                ? $api->createImage($ig, $base . $slides[0]['path'], $token, $row['caption'], false, (string) $slides[0]['alt'], $c)
+                : $api->createCarousel($ig, $children, $row['caption'], $token, $c);
+            try {
+                $container = $make($collab);
+            } catch (MetaApiException $e) {
+                // Un colaborador que Meta no reconoce (cuenta privada, cambiada o que no admite colaboraciones)
+                // no debe tumbar la publicación: se reintenta una vez sin colaboradores y se deja constancia.
+                if (!$collab || $e->uncertain) {
+                    throw $e;
+                }
+                $container = $make([]);
+                $note = 'Publicado sin colaboradores (@' . implode(', @', $collab) . '): ' . mb_substr($e->getMessage(), 0, 300);
+                $this->db->prepare('UPDATE social_posts SET collaborators = NULL, last_error = ? WHERE id = ?')->execute([$note, $row['id']]);
             }
             $this->db->prepare('UPDATE social_posts SET remote_container = ? WHERE id = ?')->execute([$container, $row['id']]);
         }
@@ -518,7 +556,8 @@ final class SocialQueue
         if (!preg_match('#^https://(www\.)?(instagram|facebook)\.com/#', $permalink)) {
             $permalink = '';
         }
-        $this->db->prepare("UPDATE social_posts SET status = 'published', remote_id = ?, permalink = ?, published_at = ?, last_error = NULL, updated_at = ? WHERE id = ?")
+        // Se conserva solo la nota de «publicado sin colaboradores»; cualquier otro error previo se limpia
+        $this->db->prepare("UPDATE social_posts SET status = 'published', remote_id = ?, permalink = ?, published_at = ?, last_error = CASE WHEN last_error LIKE 'Publicado sin colaboradores%' THEN last_error ELSE NULL END, updated_at = ? WHERE id = ?")
             ->execute([$id ?: null, $permalink ?: null, $now, $now, $row['id']]);
         $this->track($row, $id, $permalink);
         self::audit('social_post.published', $row, (int) $row['approved_by']);
@@ -541,8 +580,11 @@ final class SocialQueue
             if (function_exists('sync_instagram_posts')) {
                 sync_instagram_posts($connectionId);
             }
-            $q = $this->db->prepare("SELECT DISTINCT tenant_id FROM widget_instances WHERE CAST(config AS TEXT) LIKE ?");
-            $q->execute(['%connection=' . $connectionId . '%']);
+            // Sitios con un widget [instagram connection=N] o con la franja de Instagram del tema (ajuste instagram_strip_connection)
+            $k = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? '`key`' : 'key';
+            $q = $this->db->prepare("SELECT DISTINCT tenant_id FROM widget_instances WHERE CAST(config AS TEXT) LIKE ?
+                UNION SELECT tenant_id FROM tenant_settings WHERE {$k} = 'instagram_strip_connection' AND value = ?");
+            $q->execute(['%connection=' . $connectionId . '%', (string) $connectionId]);
             foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $tenant) {
                 if (class_exists(\Screenart\Musedock\Cache\HtmlCache::class)) {
                     \Screenart\Musedock\Cache\HtmlCache::purgeSite($tenant !== null ? (int) $tenant : null);
@@ -604,7 +646,7 @@ final class SocialQueue
                 $account = InstagramConnection::find((int) $row['connection_id']);
                 if ($account) {
                     try {
-                        $api = $this->api ? ($this->api)($account, 'instagram') : new InstagramApiService((string) $account->app_id, (string) $account->app_secret, (string) $account->redirect_uri);
+                        $api = $this->api ? ($this->api)($account, 'instagram') : InstagramApiService::forConnection($account);
                         if ($api->containerStatus((string) $row['remote_container'], $account->access_token) === 'PUBLISHED') {
                             $this->done($row, '', '');
                             continue;
@@ -634,7 +676,7 @@ final class SocialQueue
     // ------------------------------------------------------------------ listados
 
     /** @param int[]|null $tenants null = todos (superadmin) */
-    public function all(?array $tenants, string $view, int $limit = 100): array
+    public function all(?array $tenants, string $view, int $limit = 100, string $network = ''): array
     {
         $views = ['pending' => ['proposed'], 'scheduled' => ['approved', 'publishing'], 'problems' => ['failed', 'uncertain'], 'done' => ['published'], 'discarded' => ['cancelled']];
         $statuses = $views[$view] ?? $views['pending'];
@@ -646,8 +688,12 @@ final class SocialQueue
             }
             $where .= ' AND s.tenant_id IN (' . implode(',', array_map('intval', $tenants)) . ')';
         }
+        if (in_array($network, ['instagram', 'facebook'], true)) {
+            $where .= ' AND s.network = ?';
+            $params[] = $network;
+        }
         $order = $view === 'scheduled' ? 's.scheduled_at, s.id' : 's.updated_at DESC';
-        $q = $this->db->prepare("SELECT s.*, p.title AS post_title, t.domain, c.username, c.facebook_page_name FROM social_posts s
+        $q = $this->db->prepare("SELECT s.*, p.title AS post_title, t.domain, c.username, c.facebook_page_name, c.facebook_page_id FROM social_posts s
             LEFT JOIN blog_posts p ON p.id = s.post_id LEFT JOIN tenants t ON t.id = s.tenant_id LEFT JOIN instagram_connections c ON c.id = s.connection_id
             WHERE {$where} ORDER BY {$order} LIMIT " . (int) $limit);
         $q->execute($params);
@@ -656,9 +702,12 @@ final class SocialQueue
     }
 
     /** @return array<string,int> */
-    public function counts(?array $tenants): array
+    public function counts(?array $tenants, string $network = ''): array
     {
         $where = $tenants === null ? '1 = 1' : ($tenants ? 'tenant_id IN (' . implode(',', array_map('intval', $tenants)) . ')' : '1 = 0');
+        if (in_array($network, ['instagram', 'facebook'], true)) {
+            $where .= " AND network = '" . $network . "'";
+        }
         $by = [];
         foreach ($this->db->query("SELECT status, COUNT(*) AS n FROM social_posts WHERE {$where} GROUP BY status")->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $by[$r['status']] = (int) $r['n'];

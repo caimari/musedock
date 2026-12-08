@@ -288,7 +288,7 @@
         "topbar_bg_color": {
           "type": "color",
           "label": "Color de fondo",
-          "default": "#1a2a40"
+          "default": "#111827"
         },
         "topbar_text_color": {
           "type": "color",
@@ -403,7 +403,7 @@
         "header_logo_text_color": {
           "type": "color",
           "label": "Color del texto del logo",
-          "default": "#1a2a40",
+          "default": "#111827",
           "description": "Color del título del sitio cuando se muestra como texto"
         },
         "header_logo_font": {
@@ -439,7 +439,7 @@
         "header_link_hover_color": {
           "type": "color",
           "label": "Color de enlaces al pasar el ratón",
-          "default": "#ff5e15",
+          "default": "#111827",
           "description": "Color de los enlaces de navegación al pasar el ratón"
         },
         "header_menu_font": {
@@ -514,7 +514,7 @@
         "header_cta_bg_color": {
           "type": "color",
           "label": "Color de fondo del botón CTA",
-          "default": "#ff5e15"
+          "default": "#111827"
         },
         "header_cta_text_color": {
           "type": "color",
@@ -695,7 +695,7 @@
         "content_link_color": {
           "type": "color",
           "label": "Color de los enlaces",
-          "default": "#3b82f6",
+          "default": "#1d4ed8",
           "description": "Color de los enlaces dentro del contenido"
         },
         "content_auto_lightbox": {
@@ -1039,7 +1039,7 @@
         "footer_link_hover_color": {
           "type": "color",
           "label": "Color de los enlaces al pasar el ratón",
-          "default": "#ff5e15"
+          "default": "#111827"
         },
         "footer_icon_color": {
           "type": "color",
@@ -1107,7 +1107,7 @@
         "scroll_to_top_bg_color": {
           "type": "color",
           "label": "Color de fondo del botón",
-          "default": "#ff5e15",
+          "default": "#111827",
           "description": "Color de fondo del botón volver arriba"
         },
         "scroll_to_top_icon_color": {
@@ -1119,7 +1119,7 @@
         "scroll_to_top_hover_bg_color": {
           "type": "color",
           "label": "Color de fondo al pasar el ratón",
-          "default": "#e54c08",
+          "default": "#374151",
           "description": "Color de fondo cuando el usuario pasa el ratón sobre el botón"
         }
       }

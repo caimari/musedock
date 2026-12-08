@@ -276,7 +276,7 @@
                             @if($__hasContactData)
                             <div class="footer-tittle">
                                 <div class="footer-heading" style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--footer-heading-color, #333);">{{ site_setting('footer_col4_title', __('footer.contact')) }}</div>
-                                <ul>
+                                <ul class="footer-contact-list">
                                     @if($__contactPhone)<li><span>{{ $__contactPhone }}</span></li>@endif
                                     @if($__contactEmail)<li><span>{{ $__contactEmail }}</span></li>@endif
                                     @if($__contactAddress)<li><span>{{ $__contactAddress }}</span></li>@endif

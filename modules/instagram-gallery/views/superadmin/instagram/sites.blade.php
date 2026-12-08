@@ -15,7 +15,7 @@
         @if($isNew)<div class="alert alert-info">Están marcados los sitios que ya enlazan {{ '@' . $account->username }} en sus redes. Revísalos y guarda.</div>@endif
         <div class="table-responsive bg-white border rounded">
         <table class="table table-sm align-middle mb-0">
-            <thead><tr><th style="width:60px">Usa</th><th>Sitio</th><th>Preparar solo</th><th>Idioma</th></tr></thead>
+            <thead><tr><th style="width:60px">Usa</th><th>Sitio</th><th>Preparar solo</th><th>Idioma</th><th>Redes</th></tr></thead>
             <tbody>
             @foreach($sites as $s)
             @php $__on = $s['assigned'] !== null || ($isNew && $s['suggested']); @endphp
@@ -28,6 +28,10 @@
                 <td><select class="form-select form-select-sm" style="width:140px" name="locale[{{ $s['id'] }}]" aria-label="Idioma: {{ $s['domain'] }}">
                     <option value="">El del artículo</option>
                     @foreach(array_filter(explode(',', (string) $s['langs'])) as $__l)<option value="{{ $__l }}" {{ ($s['assigned']['locale'] ?? '') === $__l ? 'selected' : '' }}>{{ strtoupper($__l) }}</option>@endforeach
+                </select></td>
+                {{-- Redes que usa este sitio con esta cuenta (2026-12-07): p. ej. MuseDiary solo Facebook aquí --}}
+                <td><select class="form-select form-select-sm" style="width:170px" name="networks[{{ $s['id'] }}]" aria-label="Redes: {{ $s['domain'] }}">
+                    @foreach(['' => 'Instagram y Facebook', 'instagram' => 'Solo Instagram', 'facebook' => 'Solo Facebook'] as $__nv => $__nl)<option value="{{ $__nv }}" {{ (string) ($s['assigned']['networks'] ?? '') === $__nv ? 'selected' : '' }}>{{ $__nl }}</option>@endforeach
                 </select></td>
             </tr>
             @endforeach

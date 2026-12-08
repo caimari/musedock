@@ -8,7 +8,7 @@
     $total = $pagination['total_pages'];
     $window = 2;
     $paginationStyle = themeOption('blog.blog_pagination_style', 'minimal');
-    $accentColor = themeOption('header.header_link_hover_color', '#ff5e15');
+    $accentColor = themeOption('header.header_link_hover_color', '#111827');
 
     $pages = [];
     $pages[] = 1;

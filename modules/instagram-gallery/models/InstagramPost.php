@@ -262,7 +262,10 @@ class InstagramPost
             ORDER BY timestamp DESC
             LIMIT ?
         ');
-        $stmt->execute([$connectionId, $keepCount]);
+        // LIMIT como entero: en MySQL/MariaDB un LIMIT entre comillas es un error de sintaxis
+        $stmt->bindValue(1, $connectionId, PDO::PARAM_INT);
+        $stmt->bindValue(2, $keepCount, PDO::PARAM_INT);
+        $stmt->execute();
         $keepIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
         if (empty($keepIds)) {

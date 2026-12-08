@@ -129,6 +129,11 @@ class DefaultLegalPagesService
         $usState = trim((string) site_setting('legal_us_state', ''));
         if ($jurisdiction === 'US') {
             $pages = array_merge($pages, self::getUsTemplates($locale));
+            // Explicit opt-in: existing customer notices are unchanged unless a profile is selected.
+            $pages = array_merge($pages, SharedUsLegalPagesService::getTemplates(
+                $locale,
+                (string) site_setting('legal_content_profile', '')
+            ));
         }
 
         if (!isset($pages[$slug])) {
@@ -145,6 +150,7 @@ class DefaultLegalPagesService
             '{{legal_email}}' => $legalEmail,
             '{{contact_address}}' => $legalAddress,
             '{{legal_address}}' => $legalAddress,
+            '{{legal_address_parenthetical}}' => empty($legalAddress) ? '' : ' (' . $legalAddress . ')',
             '{{legal_nif}}' => $legalNif,
             '{{legal_registry_data}}' => $legalRegistryData,
             '{{supervisory_authority}}' => $supervisoryAuthority,
@@ -891,7 +897,7 @@ HTML
                     'title' => 'Términos de uso',
                     'content' => <<<'HTML'
 <h2>1. Aceptación</h2>
-<p>Estos términos regulan el uso de <strong>{{site_name}}</strong>, publicado por {{legal_name}} ({{legal_address}}). Al usar el sitio los aceptas. Si no estás de acuerdo, no lo uses.</p>
+<p>Estos términos regulan el uso de <strong>{{site_name}}</strong>, publicado por {{legal_name}}{{legal_address_parenthetical}}. Al usar el sitio los aceptas. Si no estás de acuerdo, no lo uses.</p>
 
 <h2>2. Uso del sitio</h2>
 <p>Puedes leer y compartir nuestros contenidos para uso personal y no comercial, enlazando al original. No puedes usar el sitio para fines ilícitos, intentar acceder a zonas restringidas, interferir en su funcionamiento ni extraer contenidos de forma masiva o automatizada sin autorización.</p>
@@ -1024,7 +1030,7 @@ HTML
                 'title' => 'Terms of Use',
                 'content' => <<<'HTML'
 <h2>1. Acceptance</h2>
-<p>These terms govern your use of <strong>{{site_name}}</strong>, published by {{legal_name}} ({{legal_address}}). By using the website you agree to them. If you do not agree, please do not use it.</p>
+<p>These terms govern your use of <strong>{{site_name}}</strong>, published by {{legal_name}}{{legal_address_parenthetical}}. By using the website you agree to them. If you do not agree, please do not use it.</p>
 
 <h2>2. Use of the website</h2>
 <p>You may read and share our content for personal, non-commercial use, linking to the original. You may not use the website for unlawful purposes, attempt to access restricted areas, interfere with its operation, or scrape content in bulk or by automated means without permission.</p>

@@ -163,7 +163,7 @@ $editorialBreadcrumb=[
     line-height: 1.3;
 }
 .cat-card:hover .cat-card-title {
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
 }
 .cat-card-desc {
     font-size: 0.82rem;
@@ -181,7 +181,7 @@ $editorialBreadcrumb=[
     transition: color 0.2s, transform 0.2s;
 }
 .cat-card:hover .cat-card-arrow {
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
     transform: translateX(3px);
 }
 @media (max-width: 575px) {

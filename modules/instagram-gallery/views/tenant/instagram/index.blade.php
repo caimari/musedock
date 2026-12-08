@@ -19,7 +19,15 @@
     .ig-field-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; }
     .ig-field-row label { min-width: 200px; font-size: 0.8rem; padding-top: 6px; color: #495057; }
     .ig-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-    .ig-btns .btn { font-size: 0.78rem; padding: 4px 10px; }
+    .ig-btns .btn { font-size: 0.78rem; padding: 4px 10px; white-space: nowrap; }
+    /* Iconos siempre cuadrados/redondos: que el flex no los estreche */
+    .ig-avatar { flex: 0 0 40px; }
+    .ig-head-icon { width: 48px; height: 48px; flex: 0 0 48px; border-radius: 12px; }
+    /* Tarjeta: datos arriba y toda la botonera en una sola línea debajo, alineada con el texto */
+    .ig-card-head { flex-wrap: wrap; row-gap: 10px; }
+    .ig-card-head > .ig-btns { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding: 0 0 2px 54px; scrollbar-width: thin; }
+    .ig-card-head > .ig-btns > .btn:last-child { margin-left: auto; }
+    .ig-card-head > .flex-grow-1 { min-width: 0; }
     .ig-help-steps .accordion-button { font-size: 0.82rem; padding: 8px 12px; background: #fff; }
     .ig-help-steps code { font-size: 0.78rem; }
 </style>
@@ -32,7 +40,7 @@
         {{-- CABECERA --}}
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div class="d-flex align-items-center gap-3">
-                <div class="ig-avatar" style="width:48px;height:48px;border-radius:12px;">
+                <div class="ig-avatar ig-head-icon">
                     <i class="bi bi-megaphone" style="font-size:1.35rem;"></i>
                 </div>
                 <div>
@@ -44,7 +52,7 @@
                     <p class="text-muted mb-0" style="font-size:0.85rem;">Cada cuenta es una pareja: Instagram + su Página de Facebook. Sirve para dos cosas: <strong>publicar artículos</strong> en ambas redes (siempre con aprobación) y <strong>mostrar tu Instagram en la web</strong> (botón «Galería web» de cada cuenta).</p>
                 </div>
             </div>
-            <div class="d-flex gap-2 flex-wrap justify-content-end">
+            <div class="d-flex gap-2 justify-content-end flex-shrink-0 ms-3" style="white-space:nowrap;">
             <a href="/{{ $basePath }}/social-publisher/queue" class="btn btn-outline-primary"><i class="bi bi-calendar2-check"></i> Publicaciones</a>
             <a href="/{{ $basePath }}/social-publisher/guide" class="btn btn-outline-secondary"><i class="bi bi-book"></i> Guía</a>
             <button type="button" class="btn btn-primary" id="btnAddAccount" style="background:linear-gradient(135deg,#f09433,#dc2743,#bc1888);border:none;">
@@ -108,8 +116,13 @@
                         <div style="font-weight:700;">{{ '@' . $c->username }}</div>
                         <div style="font-size:0.78rem;color:#6c757d;">
                             <span class="ig-status-dot {{ $__statusClass }}"></span>{{ $__statusText }}
-                            @if($__expDays !== null)
+                            @if($__expDays !== null && $__expDays > 3000)
+                                · permiso sin caducidad
+                            @elseif($__expDays !== null)
                                 · token: {{ $__expDays }} días
+                            @endif
+                            @if($c->isUnified())
+                                · <span class="badge bg-light text-dark border" title="Inicio de sesión unificado de Meta (Unified login, apps nuevas)">Inicio de sesión unificado</span>
                             @endif
                             @if($__fbEnabled)
                                 · <i class="bi bi-facebook" style="color:#1877f2;"></i> <strong>{{ $c->facebook_page_name ?: 'Página FB' }}</strong>
@@ -130,9 +143,12 @@
                         <button type="button" class="btn btn-outline-primary" onclick="syncConnection({{ $c->id }})"><i class="bi bi-arrow-repeat"></i> Sincronizar</button>
                         <a href="/{{ $basePath }}/social-publisher/{{ $c->id }}/posts" class="btn btn-outline-secondary"><i class="bi bi-grid-3x3"></i> Posts</a>
                         <a href="/{{ $basePath }}/social-publisher/{{ $c->id }}/gallery" class="btn btn-outline-success"><i class="bi bi-grid-3x3-gap"></i> Galería web</a>
-                        <a href="/{{ $basePath }}/social-publisher/connect?connection_id={{ $c->id }}" class="btn btn-outline-warning" title="Reautorizar Instagram"><i class="bi bi-shield-check"></i> Reautorizar IG</a>
+                        <a href="/{{ $basePath }}/social-publisher/connect?connection_id={{ $c->id }}" class="btn btn-outline-warning js-busy" data-busy="Abriendo Meta…" title="Reautorizar Instagram"><i class="bi bi-shield-check"></i> Reautorizar IG</a>
+                        @if($c->isUnified() && $c->instagramReady())
+                        <a href="/{{ $basePath }}/social-publisher/{{ $c->id }}/more-accounts" class="btn btn-outline-danger js-busy" data-busy="Consultando a Meta las cuentas autorizadas…" title="Conectar otras cuentas que este permiso ya autoriza (mismo portfolio), sin volver a Meta"><i class="bi bi-plus-circle"></i> Más cuentas</a>
+                        @endif
                         @if(!$__fbLinked)
-                            <a href="/{{ $basePath }}/social-publisher/facebook/connect?connection_id={{ $c->id }}" class="btn btn-outline-primary" style="background:#1877f2;color:#fff;border-color:#1877f2;" title="Vincular Página de Facebook"><i class="bi bi-facebook"></i> Vincular FB</a>
+                            <a href="/{{ $basePath }}/social-publisher/facebook/connect?connection_id={{ $c->id }}" class="btn btn-outline-primary" style="background:#1877f2;color:#fff;border-color:#1877f2;" data-busy="Abriendo Facebook…" title="Vincular Página de Facebook"><i class="bi bi-facebook"></i> Vincular FB</a>
                         @else
                             <button type="button" class="btn btn-outline-primary btn-disconnect-fb" data-connection-id="{{ $c->id }}" data-page-name="{{ htmlspecialchars($c->facebook_page_name ?? '') }}" style="background:#1877f2;color:#fff;border-color:#1877f2;" title="Desvincular Página de Facebook"><i class="bi bi-facebook"></i> Desvincular FB</button>
                         @endif
@@ -152,6 +168,8 @@
                             'fb_app_id' => $c->fb_app_id ?? '',
                             'fb_config_id' => $c->fb_config_id ?? '',
                             'has_fb_secret' => !empty($c->fb_app_secret),
+                            'login_type' => $c->login_type,
+                            'ig_config_id' => $c->ig_config_id ?? '',
                             'redirect_uri' => $c->redirect_uri ?: $__defaultRedirect,
                             'hashtags_preset' => $c->hashtags_preset ?? '',
                         ];
@@ -172,7 +190,7 @@
                         <div style="font-size:0.78rem;color:#856404;">Ya has guardado credenciales. Falta completar el OAuth en Instagram.</div>
                     </div>
                     <div class="ig-btns">
-                        <a href="/{{ $basePath }}/social-publisher/connect?connection_id={{ $c->id }}" class="btn btn-primary" style="background:linear-gradient(135deg,#f09433,#dc2743,#bc1888);border:none;">
+                        <a href="/{{ $basePath }}/social-publisher/connect?connection_id={{ $c->id }}" class="btn btn-primary" data-busy="Abriendo Meta…" style="background:linear-gradient(135deg,#f09433,#dc2743,#bc1888);border:none;">
                             <i class="bi bi-instagram"></i> Conectar con Instagram
                         </a>
                         <button type="button" class="btn btn-outline-dark btn-edit-credentials" data-connection-id="{{ $c->id }}"><i class="bi bi-key"></i> Editar credenciales</button>
@@ -188,6 +206,8 @@
                             'fb_app_id' => $c->fb_app_id ?? '',
                             'fb_config_id' => $c->fb_config_id ?? '',
                             'has_fb_secret' => !empty($c->fb_app_secret),
+                            'login_type' => $c->login_type,
+                            'ig_config_id' => $c->ig_config_id ?? '',
                             'redirect_uri' => $c->redirect_uri ?: $__defaultRedirect,
                             'hashtags_preset' => $c->hashtags_preset ?? '',
                         ];
@@ -285,7 +305,8 @@
      * al guardar redirige al OAuth. Si isNew=false edita una existente y
      * al guardar solo cierra y refresca.
      */
-    function openCredentialsModal({ isNew, connectionId, appId, appSecret, redirectUri, hasSecret, fbAppId, fbConfigId, hasFbSecret }) {
+    function openCredentialsModal({ isNew, connectionId, appId, appSecret, redirectUri, hasSecret, fbAppId, fbConfigId, hasFbSecret, loginType, igConfigId }) {
+        const unified0 = loginType === 'unified';
         const title = isNew ? '<i class="bi bi-plus-circle"></i> Añadir cuenta de Instagram'
                              : '<i class="bi bi-key"></i> Editar credenciales';
         const subtitle = isNew
@@ -296,12 +317,24 @@
             <div style="text-align:left;font-size:0.9rem;">
                 <p style="color:#6c757d;">${subtitle}</p>
                 <div class="mb-3">
-                    <label class="form-label"><strong>Identificador de la aplicación de Instagram</strong></label>
+                    <label class="form-label"><strong>Tipo de app de Meta</strong></label>
+                    <div style="display:flex;flex-direction:column;gap:4px;">
+                        <label style="cursor:pointer;"><input type="radio" name="swal-login-type" value="instagram" ${unified0 ? '' : 'checked'}> App antigua: <em>inicio de sesión de Instagram</em> (tiene «Identificador de la aplicación de Instagram»)</label>
+                        <label style="cursor:pointer;"><input type="radio" name="swal-login-type" value="unified" ${unified0 ? 'checked' : ''}> App nueva: <em>inicio de sesión unificado</em> («API setup with Unified login»)</label>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label"><strong id="swal-app-id-label">Identificador de la aplicación de Instagram</strong></label>
                     <input type="text" class="form-control" id="swal-app-id" placeholder="Ej. 2105474446975015" value="${escapeAttr(appId || '')}">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label"><strong>Clave secreta de la aplicación de Instagram</strong></label>
+                    <label class="form-label"><strong id="swal-app-secret-label">Clave secreta de la aplicación de Instagram</strong></label>
                     <input type="password" class="form-control" id="swal-app-secret" autocomplete="new-password" placeholder="${hasSecret ? 'Guardada. Déjala vacía para no cambiarla' : 'Pulsa «Mostrar» en Meta y pega aquí (vacía si es la misma app que otra cuenta ya conectada)'}" value="${escapeAttr(appSecret || '')}">
+                </div>
+                <div class="mb-3" id="swal-ig-config-box" style="display:none;">
+                    <label class="form-label"><strong>Identificador de configuración</strong></label>
+                    <input type="text" class="form-control" id="swal-ig-config" placeholder="Ej. 1713133656821964" value="${escapeAttr(igConfigId || '')}">
+                    <small class="text-muted">En Meta → Casos de uso → API de Instagram → «API setup with Unified login» → «1. Configura tu aplicación». La configuración debe incluir la cuenta de Instagram y el permiso instagram_content_publish.</small>
                 </div>
                 <div class="mb-3">
                     <label class="form-label"><strong>Valid OAuth Redirect URI</strong></label>
@@ -320,7 +353,7 @@
                         <input type="password" class="form-control mb-2" id="swal-fb-secret" autocomplete="new-password" placeholder="${hasFbSecret ? 'Guardada. Déjala vacía para no cambiarla' : ''}">
                         <label class="form-label">Identificador de configuración (solo «Inicio de sesión con Facebook para empresas»)</label>
                         <input type="text" class="form-control mb-2" id="swal-fb-config" value="${escapeAttr(fbConfigId || '')}">
-                        <small class="text-muted">En Meta, añade esta URL como redirección válida de OAuth: <code>${window.location.origin}/${adminPath}/social-publisher/facebook/callback</code></small>
+                        <small class="text-muted">En Meta, añade esta URL como redirección válida de OAuth: <code>${window.location.origin}/${adminPath}/social-publisher/facebook/callback</code>. Con una app nueva (inicio de sesión unificado) puedes dejar vacíos el identificador y la clave: basta el identificador de configuración con los permisos de Páginas, y se usa la misma app.</small>
                     </div>
                 </details>
                 <div id="swal-message" style="min-height:24px;font-size:0.85rem;"></div>
@@ -341,6 +374,15 @@
             reverseButtons: true,
             focusConfirm: false,
             didOpen: () => {
+                // Tipo de app: cambia los textos y muestra el identificador de configuración
+                const syncType = () => {
+                    const uni = document.querySelector('input[name="swal-login-type"]:checked')?.value === 'unified';
+                    document.getElementById('swal-ig-config-box').style.display = uni ? '' : 'none';
+                    document.getElementById('swal-app-id-label').textContent = uni ? 'Identificador de la app (Configuración → Información básica)' : 'Identificador de la aplicación de Instagram';
+                    document.getElementById('swal-app-secret-label').textContent = uni ? 'Clave secreta de la app (Configuración → Información básica)' : 'Clave secreta de la aplicación de Instagram';
+                };
+                document.querySelectorAll('input[name="swal-login-type"]').forEach(el => el.addEventListener('change', syncType));
+                syncType();
                 // Copiar URL
                 document.getElementById('swal-copy-redirect').addEventListener('click', function() {
                     const input = document.getElementById('swal-redirect');
@@ -359,6 +401,8 @@
                 fd.append('app_id', document.getElementById('swal-app-id').value.trim());
                 fd.append('app_secret', document.getElementById('swal-app-secret').value.trim());
                 fd.append('redirect_uri', document.getElementById('swal-redirect').value.trim());
+                fd.append('login_type', document.querySelector('input[name="swal-login-type"]:checked')?.value || 'instagram');
+                fd.append('ig_config_id', document.getElementById('swal-ig-config').value.trim());
                 fd.append('_csrf', csrf());
                 if (!isNew) fd.append('connection_id', connectionId);
                 try {
@@ -392,6 +436,8 @@
                 fd.append('fb_app_id', document.getElementById('swal-fb-app-id').value.trim());
                 fd.append('fb_app_secret', document.getElementById('swal-fb-secret').value.trim());
                 fd.append('fb_config_id', document.getElementById('swal-fb-config').value.trim());
+                fd.append('login_type', document.querySelector('input[name="swal-login-type"]:checked')?.value || 'instagram');
+                fd.append('ig_config_id', document.getElementById('swal-ig-config').value.trim());
                 fd.append('_csrf', csrf());
                 if (!isNew) fd.append('connection_id', connectionId);
 
@@ -417,7 +463,7 @@
                 // Si es nueva, redirigir a OAuth. Si es edición, solo refrescar.
                 if (isNew && result.value.connection_id) {
                     Swal.fire({
-                        title: 'Redirigiendo a Instagram…',
+                        title: 'Redirigiendo a Meta…',
                         allowOutsideClick: false,
                         didOpen: () => Swal.showLoading(),
                     });
@@ -454,6 +500,7 @@
             appSecret: '',
             hasSecret: data.has_secret,
             fbAppId: data.fb_app_id, fbConfigId: data.fb_config_id, hasFbSecret: data.has_fb_secret,
+            loginType: data.login_type, igConfigId: data.ig_config_id,
             redirectUri: data.redirect_uri,
         });
     });
@@ -636,6 +683,8 @@
             confirmButtonText: 'Vincular',
             cancelButtonText: 'Cancelar',
             confirmButtonColor: '#1877f2',
+            showLoaderOnConfirm: true,
+            allowOutsideClick: () => !Swal.isLoading(),
             preConfirm: async () => {
                 const picked = document.querySelector('input[name="fb-page"]:checked')?.value;
                 if (!picked) { Swal.showValidationMessage('Selecciona una página'); return false; }
@@ -663,6 +712,74 @@
         });
     })();
     @endif
+
+    // --- Picker de cuenta de Instagram (inicio de sesión unificado con varias cuentas autorizadas) ---
+    @php
+        // Cuentas ya conectadas en otra tarjeta: salen marcadas y sin casilla (se pasan con «Reautorizar IG»)
+        $__igTaken = [];
+        foreach (($connections ?? []) as $__cc) {
+            if (!empty($_SESSION['ig_pending']['clone_all']) || (int) $__cc->id !== (int) ($_SESSION['ig_pending']['connection_id'] ?? 0)) {
+                $__igTaken[(string) $__cc->instagram_user_id] = true;
+            }
+        }
+        $__igAccounts = json_encode(array_map(fn ($a) => ['id' => (string) $a['id'], 'username' => (string) $a['username'], 'taken' => isset($__igTaken[(string) $a['id']])], $_SESSION['ig_pending']['accounts'] ?? []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    @endphp
+    @if(!empty($_SESSION['ig_pending']) && !empty($_GET['ig_pick']))
+    (function(){
+        const accounts = {!! $__igAccounts !!};
+        const connectionId = {{ (int)($_SESSION['ig_pending']['connection_id'] ?? 0) }};
+        if (!accounts.length || !connectionId) return;
+        const optionsHtml = accounts.map(a => a.taken ? `
+            <div style="padding:10px;border:1px solid #e9ecef;border-radius:6px;margin-bottom:6px;color:#6c757d;background:#f8f9fa;">
+                <i class="bi bi-check-circle" style="margin-right:8px;"></i><strong>@${escapeAttr(a.username)}</strong> <small>· ya conectada (para pasarla a esta app: «Credenciales» y «Reautorizar IG» en su tarjeta)</small>
+            </div>` : `
+            <label style="display:block;padding:10px;border:1px solid #e9ecef;border-radius:6px;margin-bottom:6px;cursor:pointer;">
+                <input type="checkbox" name="ig-account" value="${escapeAttr(a.id)}" style="margin-right:8px;">
+                <strong>@${escapeAttr(a.username)}</strong>
+            </label>`).join('');
+        Swal.fire({
+            title: '<i class="bi bi-instagram"></i> Elegir cuentas de Instagram',
+            html: `<div style="text-align:left;font-size:0.9rem;"><p class="text-muted">Meta ha autorizado varias cuentas. Marca las que quieras conectar: cada una tendrá su propia tarjeta, con sus sitios, su cola y su Página.</p>${optionsHtml}</div>`,
+            width: 560,
+            showCancelButton: true,
+            confirmButtonText: 'Conectar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#dc2743',
+            showLoaderOnConfirm: true,
+            allowOutsideClick: () => !Swal.isLoading(),
+            preConfirm: async () => {
+                const picked = [...document.querySelectorAll('input[name="ig-account"]:checked')].map(el => el.value);
+                if (!picked.length) { Swal.showValidationMessage('Marca al menos una cuenta'); return false; }
+                const fd = new FormData();
+                fd.append('connection_id', connectionId);
+                picked.forEach(id => fd.append('account_ids[]', id));
+                fd.append('_csrf', csrf());
+                const res = await fetch(`/${adminPath}/social-publisher/instagram/select-account`, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf() },
+                    body: fd
+                });
+                const data = await res.json();
+                if (!data.ok) { Swal.showValidationMessage(data.message || 'Error'); return false; }
+                return data;
+            }
+        }).then(r => {
+            if (r.isConfirmed) {
+                Swal.fire({ icon: 'success', title: 'Listo', text: r.value.message || 'Cuenta conectada', timer: 2500, showConfirmButton: false })
+                    .then(() => window.location.href = `/${adminPath}/social-publisher`);
+            } else {
+                window.location.href = `/${adminPath}/social-publisher`;
+            }
+        });
+    })();
+    @endif
+
+    // --- Enlaces que tardan (van a Meta o consultan a Meta): aviso con rueda para que se vea que trabaja ---
+    document.addEventListener('click', function(e) {
+        const a = e.target.closest('a.js-busy, a[data-busy]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        Swal.fire({ title: a.dataset.busy || 'Un momento…', text: 'Puede tardar unos segundos.', allowOutsideClick: false, showConfirmButton: false, didOpen: () => Swal.showLoading() });
+    });
 
     // --- Desconectar ---
     window.confirmDisconnect = function(id, username) {

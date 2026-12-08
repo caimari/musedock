@@ -194,23 +194,60 @@ final class SocialComposer
     /**
      * Colaboradores propuestos para Instagram: las cuentas enlazadas en el artículo y la del festival o
      * sitio de donde procede la historia (source_url → sitio del CMS con ese dominio → su «social_instagram»).
-     * Nunca inventados. El hueco del festival se reserva: hasta 2 del artículo + 1 del origen.
+     * Nunca inventados. Si la cuenta que publica no es la del propio medio (p. ej. @muselayermedia publicando
+     * MuseDiary), entra también el Instagram del medio («social_instagram» del sitio del artículo).
+     * Huecos reservados para el medio y el origen; el resto, cuentas del artículo (máx. 3 en total).
      * @return string[] usuarios sin @
      */
     public function suggestedCollaborators(array $post, string $locale, string $ownUsername = ''): array
     {
         $own = strtolower($ownUsername);
-        $origin = $this->originInstagram((int) $post['id'], (int) $post['tenant_id']);
+        $reserved = [];
+        // + cuentas fijas del sitio (ajuste social_instagram_collab_extra, p. ej. MuseDiary → muselayermedia; 2026-12-07)
+        foreach (array_merge([$this->siteInstagram((int) $post['tenant_id'], true), $this->originInstagram((int) $post['id'], (int) $post['tenant_id'])], $this->extraCollaborators((int) $post['tenant_id'])) as $u) {
+            if ($u !== '' && $u !== $own) {
+                $reserved[$u] = $u;
+            }
+        }
         $people = [];
         foreach ($this->mentions($this->text($post, $locale)['content'], $ownUsername) as $m) {
             $u = strtolower(ltrim($m, '@'));
-            if ($u !== $own && $u !== $origin) {
+            if ($u !== $own && !isset($reserved[$u])) {
                 $people[$u] = $u;
             }
         }
-        $out = array_slice(array_values($people), 0, $origin !== '' ? self::COLLABORATORS_MAX - 1 : self::COLLABORATORS_MAX);
-        if ($origin !== '' && $origin !== $own) {
-            $out[] = $origin;
+        $out = array_slice(array_values($people), 0, max(0, self::COLLABORATORS_MAX - count($reserved)));
+
+        return array_slice(array_merge($out, array_values($reserved)), 0, self::COLLABORATORS_MAX);
+    }
+
+    /**
+     * Instagram propio del sitio («social_instagram»), o ''. $asCollaborator: el del propio medio solo
+     * entra si el sitio no lo excluye con social_instagram_collab = 0 (p. ej. concursos aparte).
+     */
+    private function siteInstagram(int $tenantId, bool $asCollaborator = false): string
+    {
+        if ($asCollaborator && $this->setting($tenantId, 'social_instagram_collab', '1') === '0') {
+            return '';
+        }
+        $ig = $this->setting($tenantId, 'social_instagram');
+        if (!preg_match('#instagram\.com/([A-Za-z0-9_.]{1,30})#i', $ig, $m) && !preg_match('/^@?([A-Za-z0-9_.]{1,30})$/', trim($ig), $m)) {
+            return '';
+        }
+        $u = strtolower(rtrim($m[1], '.'));
+
+        return in_array($u, ['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts'], true) ? '' : $u;
+    }
+
+    /** Colaboradoras fijas del sitio (ajuste social_instagram_collab_extra: usuarios separados por comas). @return string[] */
+    private function extraCollaborators(int $tenantId): array
+    {
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', $this->setting($tenantId, 'social_instagram_collab_extra')) ?: [] as $raw) {
+            $u = strtolower(trim(ltrim(trim($raw), '@'), '.'));
+            if ($u !== '' && preg_match('/^[a-z0-9._]{1,30}$/', $u)) {
+                $out[] = $u;
+            }
         }
 
         return $out;
@@ -232,13 +269,8 @@ final class SocialComposer
         if ($origin <= 0 || $origin === $tenantId) {
             return '';
         }
-        $ig = $this->setting($origin, 'social_instagram');
-        if (!preg_match('#instagram\.com/([A-Za-z0-9_.]{1,30})#i', $ig, $m) && !preg_match('/^@?([A-Za-z0-9_.]{1,30})$/', trim($ig), $m)) {
-            return '';
-        }
-        $u = strtolower(rtrim($m[1], '.'));
 
-        return in_array($u, ['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts'], true) ? '' : $u;
+        return $this->siteInstagram($origin, true);
     }
 
     /** Cuentas de Instagram enlazadas en el bloque de enlaces del artículo (nunca inventadas). @return string[] con @ */

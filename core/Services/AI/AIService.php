@@ -381,8 +381,8 @@ class AIService // Nombre de clase Correcto
                 case 'minimax':
                     Logger::info("Ejecutando lógica para proveedor MiniMax", ['providerId' => $providerId]);
 
-                    $model = $options['model'] ?? $provider['model'] ?? 'MiniMax-M2.5';
-                    if (empty($model)) $model = 'MiniMax-M2.5';
+                    $model = $options['model'] ?? $provider['model'] ?? 'MiniMax-M3';
+                    if (empty($model)) $model = 'MiniMax-M3';   // la familia M2.x se retiró el 18-11-2026
 
                     $temperature = $options['temperature'] ?? $provider['temperature'] ?? 0.7;
                     // MiniMax API: temperature range (0, 1]

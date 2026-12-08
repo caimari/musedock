@@ -253,9 +253,10 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
     <link rel="stylesheet" href="/assets/vendor/bootstrap/css/bootstrap.min.css">
     <link rel="stylesheet" href="{{ asset('themes/default/css/fontawesome-all.min.css') }}">
     <link rel="stylesheet" href="{{ asset('themes/default/css/themify-icons.css') }}">
-    <link rel="stylesheet" href="{{ asset('themes/default/css/style.css') }}">
     {{-- Versión = fecha de modificación del fichero (antes time(): URL distinta cada segundo, el navegador nunca reutilizaba la caché) --}}
     @php $cssVer = fn(string $f) => @filemtime(public_path("assets/themes/default/css/{$f}")) ?: 1; @endphp
+    <link rel="stylesheet" href="{{ asset('themes/default/css/style.css') }}?v={{ $cssVer('style.css') }}">
+
     <link rel="stylesheet" href="{{ asset('themes/default/css/responsive.css') }}?v={{ $cssVer('responsive.css') }}">
 
     {{-- CSS Personalizado - Espaciado y estilos del tema --}}
@@ -322,7 +323,7 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
         --md-button-border: {{ themeOption('buttons.button_border_color', '#d1d5db') }};
         --md-button-hover: {{ themeOption('buttons.button_hover_color', '#e5e7eb') }};
         --md-button-focus: {{ themeOption('buttons.button_focus_color', '#64748b') }};
-        --topbar-bg-color: {{ themeOption('topbar.topbar_bg_color', '#1a2a40') }};
+        --topbar-bg-color: {{ themeOption('topbar.topbar_bg_color', '#111827') }};
         --topbar-text-color: {{ themeOption('topbar.topbar_text_color', '#ffffff') }};
         /* Hero */
         --hero-title-color: {{ themeOption('hero.hero_title_color', '#ffffff') }};
@@ -333,34 +334,48 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
         /* Header */
         --header-logo-max-height: {{ themeOption('header.header_logo_max_height', '45') }}px;
         --header-bg-color: {{ themeOption('header.header_bg_color', '#f8f9fa') }};
-        --header-logo-text-color: {{ themeOption('header.header_logo_text_color', '#1a2a40') }};
+        --header-logo-text-color: {{ themeOption('header.header_logo_text_color', '#111827') }};
         --header-logo-font: {!! themeOption('header.header_logo_font', 'inherit') !!};
         --header-link-color: {{ themeOption('header.header_link_color', '#333333') }};
-        --header-link-hover-color: {{ themeOption('header.header_link_hover_color', '#ff5e15') }};
+        --header-link-hover-color: {{ themeOption('header.header_link_hover_color', '#111827') }};
         --header-menu-font: {!! themeOption('header.header_menu_font', 'Poppins, sans-serif') !!};
         --header-menu-text-transform: {{ themeOption('header.header_menu_uppercase', true) ? 'uppercase' : 'none' }};
         --header-tagline-color: {{ themeOption('header.header_tagline_color', '#111827') }};
-        --header-cta-bg-color: {{ themeOption('header.header_cta_bg_color', '#ff5e15') }};
+        --header-cta-bg-color: {{ themeOption('header.header_cta_bg_color', '#111827') }};
         --header-cta-text-color: {{ themeOption('header.header_cta_text_color', '#ffffff') }};
-        --header-cta-hover-color: {{ themeOption('header.header_cta_hover_color', '#e54c08') }};
+        --header-cta-hover-color: {{ themeOption('header.header_cta_hover_color', '#374151') }};
         --footer-bg-color: {{ themeOption('footer.footer_bg_color', '#f8fafe') }};
         --footer-text-color: {{ themeOption('footer.footer_text_color', '#333333') }};
         --footer-heading-color: {{ themeOption('footer.footer_heading_color', '#333333') }};
         --footer-link-color: {{ themeOption('footer.footer_link_color', '#333333') }};
-        --footer-link-hover-color: {{ themeOption('footer.footer_link_hover_color', '#ff5e15') }};
+        --footer-link-hover-color: {{ themeOption('footer.footer_link_hover_color', '#111827') }};
         --footer-icon-color: {{ themeOption('footer.footer_icon_color', '#333333') }};
         --footer-border-color: {{ themeOption('footer.footer_border_color', '#e5e5e5') }};
         --footer-bottom-bg-color: {{ themeOption('footer.footer_bottom_bg_color', '#ffffff') }};
         /* Scroll to top button */
-        --scroll-to-top-bg-color: {{ themeOption('scroll_to_top.scroll_to_top_bg_color', '#ff5e15') }};
+        @php
+            // Botón «volver arriba»: si su color se confunde con el del pie, se usa el color de acento del sitio
+            $__stBg = (string) themeOption('scroll_to_top.scroll_to_top_bg_color', '#111827');
+            $__stHover = (string) themeOption('scroll_to_top.scroll_to_top_hover_bg_color', '#374151');
+            $__stRgb = static function (string $h): ?array { $h = ltrim(trim($h), '#'); if (strlen($h) === 3) { $h = $h[0].$h[0].$h[1].$h[1].$h[2].$h[2]; } return preg_match('/^[0-9a-f]{6}$/i', $h) ? array_map('hexdec', str_split($h, 2)) : null; };
+            $__stNear = static function (string $a, string $b) use ($__stRgb): bool { $x = $__stRgb($a); $y = $__stRgb($b); return $x && $y && sqrt(($x[0]-$y[0])**2 + ($x[1]-$y[1])**2 + ($x[2]-$y[2])**2) < 60; };
+            $__stFooters = [(string) themeOption('footer.footer_bg_color', '#f8fafe'), (string) themeOption('footer.footer_bottom_bg_color', '#ffffff')];
+            $__stClash = static function (string $c) use ($__stNear, $__stFooters): bool { foreach ($__stFooters as $f) { if ($__stNear($c, $f)) { return true; } } return false; };
+            if ($__stClash($__stBg)) {
+                foreach ([(string) themeOption('typography.content_link_color', ''), (string) themeOption('header.header_link_hover_color', ''), (string) themeOption('header.header_cta_bg_color', '')] as $__stAlt) {
+                    if ($__stRgb($__stAlt) && !$__stClash($__stAlt)) { $__stBg = $__stAlt; $__stHover = $__stAlt; break; }
+                }
+            }
+        @endphp
+        --scroll-to-top-bg-color: {{ $__stBg }};
         --scroll-to-top-icon-color: {{ themeOption('scroll_to_top.scroll_to_top_icon_color', '#ffffff') }};
-        --scroll-to-top-hover-bg-color: {{ themeOption('scroll_to_top.scroll_to_top_hover_bg_color', '#e54c08') }};
+        --scroll-to-top-hover-bg-color: {{ $__stHover }};
         /* Tipografía del contenido */
         --content-heading-font: {!! themeOption('typography.content_heading_font', 'inherit') !!};
         --content-body-font: {!! themeOption('typography.content_body_font', 'inherit') !!};
         --content-text-color: {{ themeOption('typography.content_text_color', '#334155') }};
         --content-heading-color: {{ themeOption('typography.content_heading_color', '#0f172a') }};
-        --content-link-color: {{ themeOption('typography.content_link_color', '#3b82f6') }};
+        --content-link-color: {{ themeOption('typography.content_link_color', '#1d4ed8') }};
         @php
             $__typoScale = themeOption('typography.content_type_scale', 'normal');
             $__typoScales = [
@@ -601,15 +616,15 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
         color: #333;
     }
     /* === ENLACES - Links tradicionales azules === */
-    .page-content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)), .page-body a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)), .content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)), article a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)) {
+    .page-content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])), .page-body a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])), .content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])), article a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])) {
         color: #0066cc !important;
         text-decoration: underline;
     }
-    .page-content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):hover, .page-body a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):hover, .content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):hover, article a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):hover {
+    .page-content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):hover, .page-body a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):hover, .content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):hover, article a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):hover {
         color: #0052a3 !important;
         text-decoration: underline;
     }
-    .page-content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):visited, .page-body a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):visited, .content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):visited, article a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a)):visited {
+    .page-content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):visited, .page-body a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):visited, .content a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):visited, article a:not(:where(.btn,[class*="btn-"],[class*="-btn"],.button,[role="button"],.md-cta-link,.element-button a,[style*="background"])):visited {
         color: #551a8b !important;
     }
     /* Enlaces que contienen imágenes: sin decoración ni color heredado */
@@ -794,7 +809,7 @@ html.mobile-menu-open {
 /* ================================================ */
 
 .header-top {
-    background-color: var(--topbar-bg-color, #1a2a40);
+    background-color: var(--topbar-bg-color, #111827);
     padding: 10px 0;
     color: var(--topbar-text-color, white);
     font-size: 14px;
@@ -929,7 +944,7 @@ html.mobile-menu-open {
 }
 
 .header-info-right .header-social a:hover {
-    color: #ff5e15;         /* Cambiar a tu color naranja de acento al pasar el ratón */
+    color: var(--header-link-hover-color, #111827);
 }
 
 .header-info-right .header-social a i {
@@ -1020,7 +1035,7 @@ html.mobile-menu-open {
     transition: color 0.2s;
 }
 .header-search-icon:hover {
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
 }
 .logo-above-brand-left {
     /* empty spacer for balance (centered layout) */
@@ -1702,7 +1717,7 @@ body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.
 }
 
 .main-navigation a:hover {
-    color: #ff5e15; /* Color de hover (tu color naranja) */
+    color: var(--header-link-hover-color, #111827);
 }
 
 /* Estilos básicos para submenús desplegables */
@@ -1757,7 +1772,7 @@ body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.
 }
 .main-navigation .submenu a:hover {
     background: rgba(128,128,128,0.10);
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
 }
 /* Nested submenus (sub-sub) */
 .main-navigation .submenu .submenu {
@@ -1792,7 +1807,7 @@ body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.
     transition: color 0.2s, background 0.2s;
 }
 .header-social-icons a:hover {
-    color: var(--header-link-hover-color, #ff5e15);
+    color: var(--header-link-hover-color, #111827);
     background: rgba(0,0,0,0.04);
 }
 
@@ -1816,7 +1831,7 @@ body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.
 .header-btn {
     display: inline-block;
     padding: 8px 20px; /* Tamaño del botón */
-    background-color: var(--header-cta-bg-color, #ff5e15); /* Color dinámico */
+    background-color: var(--header-cta-bg-color, #111827); /* Color dinámico */
     color: var(--header-cta-text-color, #fff) !important; /* Color texto dinámico */
     text-decoration: none !important; /* Quitar subrayado */
     border-radius: 4px;
@@ -1829,7 +1844,7 @@ body.header-boxed main > .container-fluid:not(.has-full-width-slider):not(:has(.
 }
 
 .header-btn:hover {
-    background-color: var(--header-cta-hover-color, #e54c08); /* Color hover dinámico */
+    background-color: var(--header-cta-hover-color, #374151); /* Color hover dinámico */
     color: var(--header-cta-text-color, #fff) !important;
 }
 
@@ -2104,7 +2119,7 @@ html body .lang-select .lang-btn { padding-right: 32px !important; }
  font-family: var(--header-menu-font);
 }
 .mobile-nav a:hover {
-    color: #ff5e15;
+    color: var(--header-link-hover-color, #111827);
 }
 
 /* Submenús móviles: colapsados por defecto, expandibles */
@@ -2192,8 +2207,8 @@ html body .lang-select .lang-btn { padding-right: 32px !important; }
 /* Estilo focus para el select */
  .mobile-lang-select select:focus {
      outline: none;
-     border-color: #ff5e15; /* Borde naranja al enfocar */
-     box-shadow: 0 0 0 2px rgba(255, 94, 21, 0.2); /* Sombra suave */
+     border-color: var(--header-link-hover-color, #111827);
+     box-shadow: 0 0 0 2px rgba(17,24,39,0.2); /* Sombra suave */
  }
 
 /* Botón de acción (CTA) en el menú móvil */
@@ -2229,7 +2244,7 @@ html body .lang-select .lang-btn { padding-right: 32px !important; }
 .mobile-menu .mobile-submenu a { color: var(--header-link-color, #555); opacity: .85; }
 .mobile-menu .close-menu:hover,
 .mobile-menu .mobile-nav a:hover,
-.mobile-menu .mobile-submenu a:hover { color: var(--header-link-hover-color, #ff5e15); opacity: 1; }
+.mobile-menu .mobile-submenu a:hover { color: var(--header-link-hover-color, #111827); opacity: 1; }
 .mobile-menu .mobile-item.has-children > a::after { border-color: currentColor; opacity: .55; }
 .mobile-menu .mobile-lang-select select {
     background-color: transparent;
@@ -2535,7 +2550,9 @@ body.mobile-menu-open {
         $themeBase = APP_ROOT . "/themes/tenant_{$tenantId}/{$themeSlug}";
     }
     $headerPartialPath = $themeBase . '/views/partials/header-' . $headerLayout . '.blade.php';
-    if (!file_exists($headerPartialPath)) {
+    // Un tenant con alguna vista propia (themes/tenant_N/…) sigue usando los partials del tema compartido.
+    $sharedHeaderPartialPath = APP_ROOT . "/themes/{$themeSlug}/views/partials/header-{$headerLayout}.blade.php";
+    if (!file_exists($headerPartialPath) && !file_exists($sharedHeaderPartialPath)) {
         $headerPartial = 'partials.header-default';
     }
 @endphp
@@ -2592,7 +2609,7 @@ body.mobile-menu-open {
             <form action="{{ url('/search') }}" method="GET">
                 <div style="display:flex; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
                     <input type="text" name="q" placeholder="{{ ['en' => 'Search...', 'ca' => 'Cercar...', 'de' => 'Suchen...'][$currentLang ?? 'es'] ?? 'Buscar...' }}" required minlength="2" style="flex:1; border:none; padding: 10px 14px; font-size: 15px; outline:none; background: #f8f8f8;">
-                    <button type="submit" aria-label="{{ ($currentLang ?? 'es') === 'en' ? 'Search' : 'Buscar' }}" style="border:none; background: var(--header-link-hover-color, #ff5e15); color:#fff; padding: 10px 14px; cursor:pointer;">
+                    <button type="submit" aria-label="{{ ($currentLang ?? 'es') === 'en' ? 'Search' : 'Buscar' }}" style="border:none; background: var(--header-link-hover-color, #111827); color:#fff; padding: 10px 14px; cursor:pointer;">
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     </button>
                 </div>
@@ -2923,6 +2940,13 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
 
     {!! render_ad_slot('footer-above') !!}
 
+    {{-- Franja de Instagram del sitio (ajuste instagram_strip_connection) --}}
+    @include('partials._instagram-strip')
+    {{-- Segunda franja solo en la portada (ajuste instagram_strip_home_connection; MuseDiary → muselayermedia, 2026-12-07) --}}
+    @if(!empty($__isHomeReq) && (int) tenant_setting('instagram_strip_home_connection', 0) > 0)
+        @include('partials._instagram-strip', ['igsConnection' => (int) tenant_setting('instagram_strip_home_connection', 0)])
+    @endif
+
     @if($headerLayout === 'sidebar')
         @include('partials.footer-sidebar')
     </div>
@@ -2940,11 +2964,11 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
             $cookieLayout = themeOption('footer.footer_cookie_banner_layout', site_setting('cookies_banner_layout', 'card'));
             $cookieBg     = site_setting('cookies_bg_color', '#ffffff');
             $cookieText   = site_setting('cookies_text_color', '#333333');
-            $cookieBtnAccept = site_setting('cookies_btn_accept_bg', '#2e7d32');
-            $cookieBtnReject = site_setting('cookies_btn_reject_bg', '#d32f2f');
+            $cookieBtnAccept = site_setting('cookies_btn_accept_bg', '#111827');
+            $cookieBtnReject = site_setting('cookies_btn_reject_bg', '#374151');
             // Los antiguos valores por defecto no llegan a contraste AA con texto blanco
-            if (strcasecmp($cookieBtnAccept, '#4CAF50') === 0) $cookieBtnAccept = '#2e7d32';
-            if (strcasecmp($cookieBtnReject, '#f44336') === 0) $cookieBtnReject = '#d32f2f';
+            if (strcasecmp($cookieBtnAccept, '#4CAF50') === 0) $cookieBtnAccept = '#111827';
+            if (strcasecmp($cookieBtnReject, '#f44336') === 0) $cookieBtnReject = '#374151';
 
             // Resolver URLs legales inteligentemente (buscar páginas reales del tenant)
             $cookiePdo = \Screenart\Musedock\Database::connect();

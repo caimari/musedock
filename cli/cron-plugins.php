@@ -235,6 +235,22 @@ foreach ($rows as $row) {
     $tenantId = is_object($row) ? $row->tenant_id : $row['tenant_id'];
     $slug = is_object($row) ? $row->slug : $row['slug'];
 
+    // Registro genérico: un plugin puede traer su propio cron.php que devuelve
+    // ['name' => ..., 'handler' => fn(int $tenantId, string $pluginDir), 'settings_check' => fn(int $tenantId), 'format_result' => fn(array)]
+    if (!isset($pluginCronHandlers[$slug])) {
+        $dir = resolveCronPluginDir((int) $tenantId, (string) $slug);
+        if ($dir && is_file($dir . '/cron.php')) {
+            try {
+                $def = require $dir . '/cron.php';
+                if (is_array($def) && isset($def['handler']) && is_callable($def['handler'])) {
+                    $pluginCronHandlers[$slug] = $def + ['name' => $slug, 'settings_check' => fn () => true];
+                }
+            } catch (\Throwable $e) {
+                echo "⚠️  {$slug}: cron.php no se pudo cargar: {$e->getMessage()}\n";
+            }
+        }
+    }
+
     // Solo procesar plugins que tengan handler registrado
     if (!isset($pluginCronHandlers[$slug])) {
         continue;
@@ -272,18 +288,7 @@ foreach ($tenantPlugins as $tenantId => $plugins) {
 
     foreach ($plugins as $slug) {
         $handler = $pluginCronHandlers[$slug];
-        $pluginDir = APP_ROOT . "/storage/tenants/{$tenantId}/plugins/{$slug}";
-        if (!is_dir($pluginDir)) {
-            $pluginDir = APP_ROOT . "/plugins/tenant-shared/{$slug}";
-        }
-        // Plugins privados fuera del repositorio (PRIVATE_PLUGINS_PATH/tenant-shared): sin esto
-        // el cron decía «No existe en disco» y no se ejecutaban nunca
-        if (!is_dir($pluginDir)) {
-            $privatePath = function_exists('env') ? env('PRIVATE_PLUGINS_PATH') : ($_ENV['PRIVATE_PLUGINS_PATH'] ?? null);
-            if ($privatePath) {
-                $pluginDir = rtrim((string) $privatePath, '/') . "/tenant-shared/{$slug}";
-            }
-        }
+        $pluginDir = resolveCronPluginDir((int) $tenantId, (string) $slug) ?? APP_ROOT . "/plugins/tenant-shared/{$slug}";
 
         // Verificar que existe en disco
         if (!is_dir($pluginDir)) {
@@ -362,6 +367,29 @@ exit($totalResults['errors'] > 0 ? 1 : 0);
 // ============================================================================
 // FUNCIONES AUXILIARES
 // ============================================================================
+
+/**
+ * Carpeta de un plugin para un tenant: propia del tenant, compartida del repositorio o privada
+ * (PRIVATE_PLUGINS_PATH/tenant-shared). Null si no existe en disco.
+ */
+function resolveCronPluginDir(int $tenantId, string $slug): ?string
+{
+    $candidates = [
+        APP_ROOT . "/storage/tenants/{$tenantId}/plugins/{$slug}",
+        APP_ROOT . "/plugins/tenant-shared/{$slug}",
+    ];
+    $privatePath = function_exists('env') ? env('PRIVATE_PLUGINS_PATH') : ($_ENV['PRIVATE_PLUGINS_PATH'] ?? null);
+    if ($privatePath) {
+        $candidates[] = rtrim((string) $privatePath, '/') . "/tenant-shared/{$slug}";
+    }
+    foreach ($candidates as $dir) {
+        if (is_dir($dir)) {
+            return $dir;
+        }
+    }
+
+    return null;
+}
 
 /**
  * Registrar autoloader PSR-4 para un plugin

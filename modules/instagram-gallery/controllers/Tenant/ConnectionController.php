@@ -167,14 +167,31 @@ class ConnectionController
         if ($fb['fb_app_secret'] === '' && $fb['fb_app_id'] !== '') {
             $fb['fb_app_secret'] = $conn && $conn->fb_app_id === $fb['fb_app_id'] ? (string) $conn->fb_app_secret : (string) ($same && $same->fb_app_id === $fb['fb_app_id'] ? $same->fb_app_secret : '');
         }
+        // Sistema de Meta: «instagram» (apps antiguas) o «unified» (apps nuevas, con identificador de configuración)
+        $loginType = ($_POST['login_type'] ?? '') === 'unified' ? 'unified' : 'instagram';
+        $igConfigId = trim((string) ($_POST['ig_config_id'] ?? ''));
+        if ($loginType === 'unified') {
+            if (!preg_match('/^[0-9]{6,}$/', $igConfigId)) {
+                echo json_encode(['ok' => false, 'message' => 'Con el inicio de sesión unificado hace falta el identificador de configuración de Instagram (numérico).']);
+                return;
+            }
+            // Misma app para la Página: si no se indica otra, se reutilizan sus claves
+            if ($fb['fb_app_id'] === '' && $fb['fb_config_id'] !== '') {
+                $fb['fb_app_id'] = $appId;
+                $fb['fb_app_secret'] = $appSecret;
+            }
+        } else {
+            $igConfigId = '';
+        }
         $fb = array_map(static fn ($v) => $v !== '' ? $v : null, $fb);
+        $login = ['login_type' => $loginType, 'ig_config_id' => $igConfigId !== '' ? $igConfigId : null];
 
         if ($conn) {
             $conn->update([
                 'app_id' => $appId,
                 'app_secret' => $appSecret,
                 'redirect_uri' => $redirectUri,
-            ] + $fb);
+            ] + $fb + $login);
             echo json_encode(['ok' => true, 'message' => 'Credenciales guardadas.', 'connection_id' => $conn->id]);
             return;
         }
@@ -193,7 +210,7 @@ class ConnectionController
             'token_expires_at' => date('Y-m-d H:i:s', time() + 60), // se sobrescribe en callback
             'is_active' => 0,
         ]);
-        $new->update($fb);
+        $new->update($fb + $login);
         echo json_encode([
             'ok' => true,
             'message' => 'Credenciales guardadas. Ahora pulsa «Conectar con Instagram» para autorizar.',
@@ -235,8 +252,12 @@ class ConnectionController
         $_SESSION['instagram_oauth_tenant_id'] = $this->tenantId;
         $_SESSION['instagram_oauth_connection_id'] = $conn->id;
 
-        $api = new InstagramApiService($conn->app_id, $conn->app_secret, $redirectUri);
-        redirect($api->getAuthorizationUrl($state));
+        if ($conn->isUnified() && empty($conn->ig_config_id)) {
+            $_SESSION['error'] = 'Falta el identificador de configuración del inicio de sesión unificado. Edita las credenciales.';
+            redirect('/' . $this->basePath . '/social-publisher');
+            return;
+        }
+        redirect(InstagramApiService::forConnection($conn, $redirectUri)->getAuthorizationUrl($state));
     }
 
     /**
@@ -250,6 +271,16 @@ class ConnectionController
         $expectedState = $_SESSION['instagram_oauth_state'] ?? '';
 
         if (!InstagramApiService::validateState($receivedState, $expectedState)) {
+            // Vuelta repetida (doble clic o recarga mientras la primera aún consultaba a Meta): el código
+            // ya se usó; si quedó una elección de cuenta pendiente, se lleva a ella sin dar error.
+            if ($expectedState === '' && !empty($_SESSION['ig_pending']['connection_id'])) {
+                redirect('/' . $this->basePath . '/social-publisher?ig_pick=' . (int) $_SESSION['ig_pending']['connection_id']);
+                return;
+            }
+            if ($expectedState === '' && isset($_GET['code']) && !empty($_SESSION['success'])) {
+                redirect('/' . $this->basePath . '/social-publisher');
+                return;
+            }
             $_SESSION['error'] = __instagram('connection.invalid_state');
             redirect('/' . $this->basePath . '/social-publisher');
             return;
@@ -289,46 +320,213 @@ class ConnectionController
 
         try {
             $redirectUri = $conn->redirect_uri ?: url($this->legacyCallbackPath);
-            $api = new InstagramApiService($conn->app_id, $conn->app_secret, $redirectUri);
+            $api = InstagramApiService::forConnection($conn, $redirectUri)->forAccount(null);
 
             $tokenData = $api->getAccessToken($code);
-            $profile = $api->getUserProfile($tokenData['access_token']);
-            $expiresAt = InstagramApiService::calculateExpirationDate($tokenData['expires_in']);
-            // user_id = cuenta profesional (la que publica); id = identificador interno de la app
-            $igUserId = (string) ($profile['user_id'] ?? $profile['id']);
-
-            // ¿El id de Instagram ya pertenece a otra conexión distinta?
-            // Si sí (y no es la actual), unificamos: mantenemos la conexión
-            // actual con los datos nuevos y borramos la duplicada.
-            $existing = InstagramConnection::findByInstagramUserId($igUserId, $tenantId);
-            if ($existing && $existing->id !== $conn->id) {
-                // Los sitios asignados y las publicaciones pasan a la conexión nueva
-                $this->pdo->prepare('UPDATE social_account_sites SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
-                $this->pdo->prepare('UPDATE social_posts SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
-                if ($existing->facebookReady() && !$conn->facebookReady()) {
-                    $conn->update(['facebook_page_id' => $existing->facebook_page_id, 'facebook_page_name' => $existing->facebook_page_name, 'facebook_page_token' => $existing->facebook_page_token,
-                        'facebook_user_token' => $existing->facebook_user_token, 'facebook_enabled' => 1]);
+            if ($conn->isUnified()) {
+                // Inicio de sesión unificado: Meta da un permiso y la lista de cuentas que puede usar
+                $accounts = $api->unifiedAccounts($tokenData['access_token']);
+                if (!$accounts) {
+                    throw new Exception('Meta no ha dado acceso a ninguna cuenta de Instagram. En la ventana de Meta, marca la cuenta al elegir los activos, y comprueba que la configuración incluye «Cuenta de Instagram» y el permiso instagram_content_publish.');
                 }
-                $existing->delete();
+                $same = array_values(array_filter($accounts, fn ($a) => $a['id'] === $conn->instagram_user_id));
+                if (count($accounts) > 1 && !$same) {
+                    $_SESSION['ig_pending'] = ['connection_id' => $conn->id, 'tenant_id' => $tenantId, 'token' => $tokenData, 'accounts' => $accounts];
+                    $_SESSION['success'] = 'Meta ha autorizado varias cuentas de Instagram. Elige cuál es esta.';
+                    redirect('/' . $this->basePath . '/social-publisher?ig_pick=' . $conn->id);
+                    return;
+                }
+                $this->finishInstagramLink($conn, $tenantId, $api, $tokenData, ($same[0] ?? $accounts[0])['id']);
+                // Si el permiso trae cuentas que aún no están en el panel, se dice (se conectan con «Más cuentas»)
+                $free = [];
+                foreach ($accounts as $a) {
+                    if (!InstagramConnection::findByInstagramUserId($a['id'], $tenantId)) {
+                        $free[] = '@' . $a['username'];
+                    }
+                }
+                if ($free) {
+                    $_SESSION['success'] = ($_SESSION['success'] ?? '') . ' Este permiso también autoriza ' . implode(', ', $free) . ': pulsa «Más cuentas» en esta tarjeta para conectarlas.';
+                }
+            } else {
+                $this->finishInstagramLink($conn, $tenantId, $api, $tokenData, null);
             }
-
-            $conn->update([
-                'instagram_user_id' => $igUserId,
-                'username' => $profile['username'],
-                'access_token' => $tokenData['access_token'],
-                'token_expires_at' => $expiresAt,
-                'is_active' => 1,
-                'last_error' => null,
-                'alerted_at' => null,
-            ]);
-
-            $_SESSION['success'] = 'Cuenta @' . $profile['username'] . ' autorizada correctamente.' . ($this->tenantId === null ? ' Ahora elige qué sitios la usan.' : '');
         } catch (Exception $e) {
             error_log('Instagram OAuth error: ' . $e->getMessage());
             $_SESSION['error'] = 'Error al completar OAuth: ' . $e->getMessage();
         }
 
         redirect('/' . $this->basePath . '/social-publisher');
+    }
+
+    /**
+     * POST social-publisher/instagram/select-account — cuando el inicio de sesión unificado autoriza
+     * varias cuentas, el usuario elige aquí cuál corresponde a esta conexión (AJAX).
+     */
+    public function instagramSelectAccount()
+    {
+        $this->checkPermission('instagram.create');
+        header('Content-Type: application/json; charset=utf-8');
+
+        $connectionId = (int) ($_POST['connection_id'] ?? 0);
+        // Una o varias cuentas: la primera va a esta conexión y cada una de las demás a una conexión nueva
+        $picked = array_values(array_unique(array_filter(array_map('strval', (array) ($_POST['account_ids'] ?? [$_POST['account_id'] ?? ''])), 'strlen')));
+        $pending = $_SESSION['ig_pending'] ?? null;
+        if (!$pending || (int) ($pending['connection_id'] ?? 0) !== $connectionId) {
+            echo json_encode(['ok' => false, 'message' => 'La sesión ha caducado. Vuelve a conectar la cuenta.']);
+            return;
+        }
+        $conn = InstagramConnection::find($connectionId);
+        if (!$conn || !$this->connectionOwnedForWrite($conn) || !$conn->isUnified()) {
+            echo json_encode(['ok' => false, 'message' => 'Conexión no válida']);
+            return;
+        }
+        $tenantId = $pending['tenant_id'] ?? $this->tenantId;
+        $names = array_column($pending['accounts'] ?? [], 'username', 'id');
+        if (!$picked) {
+            echo json_encode(['ok' => false, 'message' => 'Elige al menos una cuenta.']);
+            return;
+        }
+        $done = [];
+        $skipped = [];
+        $cloneAll = !empty($pending['clone_all']);
+        $target = $cloneAll ? null : $conn;
+        foreach ($picked as $accountId) {
+            if (!isset($names[$accountId])) {
+                $skipped[] = $accountId . ' (no autorizada)';
+                continue;
+            }
+            // Las ya conectadas en otra tarjeta no se tocan aquí: se pasan con «Credenciales» + «Reautorizar IG»
+            $other = InstagramConnection::findByInstagramUserId($accountId, $tenantId);
+            if ($other && ($cloneAll || $other->id !== $conn->id)) {
+                $skipped[] = '@' . $names[$accountId] . ' (ya conectada)';
+                continue;
+            }
+            try {
+                if ($target === null) {
+                    $target = $this->cloneConnection($conn);
+                }
+                $this->finishInstagramLink($target, $tenantId, InstagramApiService::forConnection($target), (array) $pending['token'], $accountId);
+                $done[] = '@' . $target->username;
+                $target = null;
+            } catch (Exception $e) {
+                $skipped[] = '@' . $names[$accountId] . ' (' . $e->getMessage() . ')';
+            }
+        }
+        if ($target !== null && $target->id !== $conn->id && !$target->instagramReady()) {
+            $target->delete();
+        }
+        if (!$done) {
+            echo json_encode(['ok' => false, 'message' => 'No se ha conectado ninguna cuenta: ' . implode(', ', $skipped)]);
+            return;
+        }
+        unset($_SESSION['ig_pending'], $_SESSION['success']);
+        $msg = (count($done) > 1 ? 'Cuentas conectadas: ' : 'Cuenta conectada: ') . implode(', ', $done) . '.' . ($skipped ? ' Sin cambios: ' . implode(', ', $skipped) . '.' : '');
+        $_SESSION['success'] = $msg . ($this->tenantId === null ? ' Ahora elige qué sitios usa cada una.' : '');
+        echo json_encode(['ok' => true, 'message' => $msg]);
+    }
+
+    /**
+     * GET social-publisher/{id}/more-accounts — inicio de sesión unificado: el permiso guardado vale para
+     * todas las cuentas que Meta autorizó (todo el portfolio). Enseña el selector sin volver a Meta;
+     * cada cuenta marcada va a una tarjeta nueva con la misma app.
+     */
+    public function moreAccounts($id)
+    {
+        $this->checkPermission('instagram.create');
+        $conn = InstagramConnection::find((int) $id);
+        if (!$conn || !$this->connectionOwnedForWrite($conn) || !$conn->isUnified() || !$conn->instagramReady()) {
+            $_SESSION['error'] = 'Solo se puede desde una cuenta activa del inicio de sesión unificado.';
+            redirect('/' . $this->basePath . '/social-publisher');
+            return;
+        }
+        try {
+            $accounts = InstagramApiService::forConnection($conn)->unifiedAccounts($conn->access_token);
+        } catch (Exception $e) {
+            $accounts = [];
+        }
+        if (!$accounts) {
+            $_SESSION['error'] = 'Meta no devuelve ninguna cuenta con este permiso. Pulsa «Reautorizar IG» y marca las cuentas en la ventana de Meta.';
+            redirect('/' . $this->basePath . '/social-publisher');
+            return;
+        }
+        $_SESSION['ig_pending'] = ['connection_id' => $conn->id, 'tenant_id' => $this->tenantId, 'clone_all' => true,
+            'token' => ['access_token' => $conn->access_token, 'expires_in' => max(60, strtotime($conn->token_expires_at) - time())], 'accounts' => $accounts];
+        redirect('/' . $this->basePath . '/social-publisher?ig_pick=' . $conn->id);
+    }
+
+    /** Conexión nueva con la misma app, sistema y Facebook que $conn, pendiente de enlazar su cuenta. */
+    private function cloneConnection(InstagramConnection $conn): InstagramConnection
+    {
+        $new = InstagramConnection::create([
+            'tenant_id' => $conn->tenant_id,
+            'user_id' => $_SESSION['user_id'] ?? $conn->user_id,
+            'app_id' => $conn->app_id,
+            'app_secret' => $conn->app_secret,
+            'redirect_uri' => $conn->redirect_uri,
+            'instagram_user_id' => 'draft-' . bin2hex(random_bytes(6)),
+            'username' => 'pendiente',
+            'access_token' => '',
+            'token_expires_at' => date('Y-m-d H:i:s', time() + 60),
+            'is_active' => 0,
+        ]);
+        $new->update([
+            'login_type' => $conn->login_type, 'ig_config_id' => $conn->ig_config_id,
+            'fb_app_id' => $conn->fb_app_id, 'fb_app_secret' => $conn->fb_app_secret, 'fb_config_id' => $conn->fb_config_id,
+            'min_gap_minutes' => $conn->min_gap_minutes,
+        ]);
+
+        return $new;
+    }
+
+    /**
+     * Guarda en la conexión la cuenta autorizada (los dos sistemas). Si la cuenta ya estaba en otra
+     * conexión del mismo ámbito, se unifican: sitios, cola y Página pasan a esta.
+     */
+    private function finishInstagramLink(InstagramConnection $conn, $tenantId, InstagramApiService $api, array $tokenData, ?string $unifiedAccountId): void
+    {
+        unset($_SESSION['success']);
+        if ($unifiedAccountId !== null) {
+            $api->forAccount($unifiedAccountId);
+        }
+        $profile = $api->getUserProfile($tokenData['access_token']);
+        $expiresAt = InstagramApiService::calculateExpirationDate((int) $tokenData['expires_in']);
+        // user_id = cuenta profesional (la que publica); id = identificador interno de la app
+        $igUserId = (string) ($profile['user_id'] ?? $profile['id']);
+
+        // ¿El id de Instagram ya pertenece a otra conexión distinta?
+        // Si sí (y no es la actual), unificamos: mantenemos la conexión
+        // actual con los datos nuevos y borramos la duplicada.
+        $existing = InstagramConnection::findByInstagramUserId($igUserId, $tenantId);
+        if ($existing && $existing->id !== $conn->id) {
+            // Los sitios asignados, la cola y la galería pasan a la conexión nueva
+            $this->pdo->prepare('UPDATE social_account_sites SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
+            $this->pdo->prepare('UPDATE social_posts SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
+            $this->pdo->prepare('UPDATE instagram_posts SET connection_id = ? WHERE connection_id = ?')->execute([$conn->id, $existing->id]);
+            if ($existing->facebookReady() && !$conn->facebookReady()) {
+                $conn->update(['facebook_page_id' => $existing->facebook_page_id, 'facebook_page_name' => $existing->facebook_page_name, 'facebook_page_token' => $existing->facebook_page_token,
+                    'facebook_user_token' => $existing->facebook_user_token, 'facebook_enabled' => 1]);
+            }
+            // Ajustes propios de la cuenta que no deben perderse al cambiar de app o de sistema
+            $keep = ['min_gap_minutes' => $existing->min_gap_minutes];
+            if (empty($conn->hashtags_preset) && !empty($existing->hashtags_preset)) {
+                $keep['hashtags_preset'] = $existing->hashtags_preset;
+            }
+            $conn->update($keep);
+            $existing->delete();
+        }
+
+        $conn->update([
+            'instagram_user_id' => $igUserId,
+            'username' => $profile['username'],
+            'profile_picture' => $profile['profile_picture_url'] ?? $conn->profile_picture,
+            'access_token' => $tokenData['access_token'],
+            'token_expires_at' => $expiresAt,
+            'is_active' => 1,
+            'last_error' => null,
+            'alerted_at' => null,
+        ]);
+
+        $_SESSION['success'] = 'Cuenta @' . $profile['username'] . ' autorizada correctamente.' . ($this->tenantId === null ? ' Ahora elige qué sitios la usan.' : '');
     }
 
     /**
@@ -431,6 +629,27 @@ class ConnectionController
         }
         if (!preg_match('/^[0-9]{6,}$/', $appId)) {
             echo json_encode(['ok' => false, 'message' => 'El App ID debe ser numérico']);
+            return;
+        }
+
+        if (($_POST['login_type'] ?? '') === 'unified') {
+            // Inicio de sesión unificado: el permiso de la app (id|clave) comprueba identificador y clave a la vez
+            if (!preg_match('/^[0-9]{6,}$/', trim((string) ($_POST['ig_config_id'] ?? '')))) {
+                echo json_encode(['ok' => false, 'message' => 'Falta el identificador de configuración (numérico) del inicio de sesión unificado.']);
+                return;
+            }
+            $ch = curl_init('https://graph.facebook.com/' . $appId . '?' . http_build_query(['fields' => 'id,name', 'access_token' => $appId . '|' . $appSecret]));
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_USERAGENT => 'MuseDock-IG-Test/1.0']);
+            $body = json_decode((string) curl_exec($ch), true);
+            $err = curl_error($ch);
+            curl_close($ch);
+            if ($err) {
+                echo json_encode(['ok' => false, 'message' => 'Error de red: ' . $err]);
+            } elseif (!empty($body['id']) && (string) $body['id'] === $appId) {
+                echo json_encode(['ok' => true, 'message' => 'Identificador y clave de la app «' . ($body['name'] ?? $appId) . '» correctos. Comprueba que la URL de retorno está registrada en «API setup with Unified login».']);
+            } else {
+                echo json_encode(['ok' => false, 'message' => 'Meta no acepta el identificador o la clave de la app (Configuración → Información básica). ' . ($body['error']['message'] ?? '')]);
+            }
             return;
         }
 

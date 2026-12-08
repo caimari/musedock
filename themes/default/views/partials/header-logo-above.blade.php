@@ -17,7 +17,7 @@
     $taglineEnabled = themeOption('header.header_tagline_enabled', true);
     $showSubtitle = site_setting('show_subtitle', '1') === '1';
     $siteTagline = site_setting('site_subtitle', '');
-    $logoTextColor = themeOption('header.header_logo_text_color', '#1a2a40');
+    $logoTextColor = themeOption('header.header_logo_text_color', '#111827');
     $logoFontFamily = themeOption('header.header_logo_font', 'inherit');
     $logoAboveMaxHeight = themeOption('header.header_logo_max_height', '120');
 

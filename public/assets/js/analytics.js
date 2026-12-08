@@ -56,6 +56,8 @@
             // Registrar inicio de página
             this.pageViewStart = Date.now();
             this.sessionStart = this.getSessionStart();
+            // Re-enabling after rejection must allow the initial page-view send.
+            this.active = true;
 
             // Rastrear vista de página
             this.trackPageView();
@@ -66,7 +68,6 @@
             // Rastrear eventos de interacción
             this.setupInteractionTracking();
 
-            this.active = true;
         },
 
         /**
@@ -76,7 +77,11 @@
         stop: function() {
             this.active = false;
             this.deleteCookie(this.config.cookieName);   // musedock_visitor
+            this.deleteCookie(this.config.cookieName + '_returning');
             this.deleteCookie(this.config.sessionName);  // musedock_session
+            sessionStorage.removeItem(this.config.sessionName);
+            sessionStorage.removeItem(this.config.sessionName + '_start');
+            sessionStorage.removeItem('musedock_bounce');
             this.visitorId = null;
             this.sessionId = null;
         },
@@ -171,6 +176,9 @@
 
             // Calcular duración cuando el usuario sale
             const trackDuration = function() {
+                if (!self.active || !self.hasConsent()) {
+                    return;
+                }
                 const duration = Math.round((Date.now() - self.pageViewStart) / 1000);
                 const sessionDuration = Math.round((Date.now() - self.sessionStart) / 1000);
 
@@ -203,6 +211,9 @@
             let hasInteracted = false;
 
             const markInteraction = function() {
+                if (!self.active || !self.hasConsent()) {
+                    return;
+                }
                 if (!hasInteracted) {
                     hasInteracted = true;
                     // La página no es un rebote si hay interacción
