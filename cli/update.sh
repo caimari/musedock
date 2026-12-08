@@ -58,7 +58,22 @@ REMOTE=$(git rev-parse origin/main)
 if [ "$LOCAL" = "$REMOTE" ]; then
     ok "Already up to date"
 else
+    # Ficheros que genera el personalizador de Apariencia (custom.css/custom.js de cada tema): son de ESTA
+    # instalación. Están en el repositorio, así que el reset los pisaría con los de musedock.com y el sitio
+    # perdería su apariencia. Se guardan antes y se reponen después.
+    KEEP_DIR=$(mktemp -d)
+    (cd "${CMS_DIR}" && find public/assets/themes -path '*/css/custom.css*' -o -path '*/js/custom.js*' 2>/dev/null) > "${KEEP_DIR}/list"
+    while IFS= read -r f; do
+        mkdir -p "${KEEP_DIR}/files/$(dirname "$f")" && cp "${CMS_DIR}/$f" "${KEEP_DIR}/files/$f" || warn "No se pudo guardar $f"
+    done < "${KEEP_DIR}/list"
+
     git reset --hard origin/main 2>&1 || fail "git reset failed"
+
+    while IFS= read -r f; do
+        [ -f "${KEEP_DIR}/files/$f" ] && { cat "${KEEP_DIR}/files/$f" > "${CMS_DIR}/$f" || warn "No se pudo reponer $f"; }
+    done < "${KEEP_DIR}/list"
+    ok "Theme customizations kept ($(wc -l < "${KEEP_DIR}/list") files)"
+    rm -rf "${KEEP_DIR}"
     NEW_VERSION=$(grep -oP '"version"\s*:\s*"\K[^"]+' "${CMS_DIR}/composer.json" 2>/dev/null || echo "unknown")
     ok "Updated to ${NEW_VERSION}"
 fi
