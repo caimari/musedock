@@ -1,6 +1,8 @@
 <?php
 /** Explicit migration only. Leaves existing galleries unassigned and existing permissions unchanged. */
-return new class {
+/** Clase con nombre: el instalador y cli/migrate.php se saltaban la versión anónima en instalaciones limpias. */
+class AddContentOwnership_2026_11_10_100000
+{
     private ?PDO $connection=null;
     public function setConnection(PDO $db,string $driver='pgsql'): void {$this->connection=$db;}
     public function up(): void {
@@ -11,4 +13,4 @@ return new class {
         }
     }
     public function down(): void {($this->connection??\Screenart\Musedock\Database::connect())->exec('ALTER TABLE image_galleries DROP COLUMN owner_admin_id'); ($this->connection??\Screenart\Musedock\Database::connect())->exec('ALTER TABLE media DROP COLUMN owner_admin_id');}
-};
+}

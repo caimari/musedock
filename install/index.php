@@ -7,8 +7,12 @@
  */
 
 // A configured installation must never reopen if the database is unavailable.
-if (file_exists(dirname(__DIR__) . '/.env') || file_exists(dirname(__DIR__) . '/install.lock')
-    || file_exists(dirname(__DIR__) . '/core/install.lock')) {
+// Exception: the browser session that wrote .env during THIS installation may retry until install.lock
+// exists (otherwise any failure after step 1 — e.g. a migration — left the installer locked forever).
+session_start();
+$installLocked = file_exists(dirname(__DIR__) . '/install.lock') || file_exists(dirname(__DIR__) . '/core/install.lock');
+$envWrittenByThisSession = !empty($_SESSION['install_env_created']);
+if ($installLocked || (file_exists(dirname(__DIR__) . '/.env') && !$envWrittenByThisSession)) {
     http_response_code(404);
     header('Cache-Control: no-store');
     exit('Not found');
@@ -23,8 +27,7 @@ define('INSTALL_PATH', __DIR__);
 define('ROOT_PATH', dirname(__DIR__));
 define('MIN_PHP_VERSION', '8.0.0');
 
-// Session for wizard steps
-session_start();
+// Session for wizard steps (started above, before the lock check)
 
 // Initialize step
 if (!isset($_SESSION['install_step'])) {
@@ -661,6 +664,10 @@ function createEnvFile($data) {
     if (file_put_contents($envPath, $content) === false) {
         return ['success' => false, 'error' => 'Could not write .env file. Check permissions.'];
     }
+    // Lleva la contraseña de la BD y las claves: solo el propietario (PHP) puede leerlo/escribirlo
+    @chmod($envPath, 0600);
+    // Esta sesión puede reintentar si un paso posterior falla (ver comprobación al inicio)
+    $_SESSION['install_env_created'] = true;
 
     return ['success' => true];
 }
@@ -950,7 +957,13 @@ $step = max(1, min(5, $step));
             gap: 8px;
         }
 
+        /* Textos largos («Base de Datos») en una sola línea: si no, el flex encogía el círculo y lo deformaba */
+        .step-indicator span {
+            white-space: nowrap;
+        }
+
         .step-circle {
+            flex-shrink: 0;
             width: 36px;
             height: 36px;
             border-radius: 50%;
@@ -1489,8 +1502,13 @@ $step = max(1, min(5, $step));
 
                         <div class="mb-3">
                             <label class="form-label"><?= __('confirm_password') ?></label>
-                            <input type="password" class="form-control" name="admin_password_confirm"
-                                   id="admin_password_confirm" minlength="8" required>
+                            <div class="input-group">
+                                <input type="password" class="form-control" name="admin_password_confirm"
+                                       id="admin_password_confirm" minlength="8" required>
+                                <span class="input-group-text password-toggle" data-target="admin_password_confirm">
+                                    <i class="bi bi-eye"></i>
+                                </span>
+                            </div>
                         </div>
 
                         <div id="password-error" class="alert alert-danger" style="display:none"></div>
@@ -1541,7 +1559,7 @@ $step = max(1, min(5, $step));
                             <div class="display-1 text-success mb-3">
                                 <i class="bi bi-check-circle-fill"></i>
                             </div>
-                            <h3><?= __('installation_complete') ?></h3>
+                            <h3 class="text-white"><?= __('installation_complete') ?></h3>
                             <p class="text-muted mb-4"><?= __('installation_complete_desc') ?></p>
                             <a href="/musedock/login" class="btn btn-primary btn-lg" id="btn-go-admin">
                                 <i class="bi bi-box-arrow-in-right me-2"></i><?= __('goto_admin') ?>

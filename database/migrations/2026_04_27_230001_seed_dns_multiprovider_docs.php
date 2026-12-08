@@ -9,6 +9,14 @@ class SeedDnsMultiproviderDocs_2026_04_27_230001
         $pdo = Database::connect();
         $now = date('Y-m-d H:i:s');
 
+        // Guía del panel de hosting de musedock.com: solo donde ya existe su sección de documentación.
+        // En una instalación nueva del CMS (p. ej. layerdomains.com) creaba una entrada /docs ajena al sitio,
+        // a nombre del usuario 2, que allí no existe.
+        if (!$this->findCategoryId($pdo, 'docs') && !$this->findCategoryId($pdo, 'panel')) {
+            echo "· Documentación de musedock no presente: no se siembra la guía DNS\n";
+            return;
+        }
+
         $panelId = $this->findCategoryId($pdo, 'panel');
         if (!$panelId) {
             $docsId = $this->findCategoryId($pdo, 'docs');
