@@ -116,13 +116,16 @@ class LanguageUrl
         // Solo hay URL /{idioma}/ para contenidos traducidos a ese idioma; el resto
         // redirige a su URL sin prefijo (evita copias de la misma página en otro idioma)
         $multilingual = self::isMultilingualPath($rest);
-        if (!$multilingual && !self::hasTranslation($rest, $code)) {
+        // Página traducida a este idioma (automático, sin «language_url_paths»): se trata como multiidioma
+        $autoLocales = $multilingual ? [] : self::autoPageLocales($rest);
+        $autoPage = in_array($code, $autoLocales, true);
+        if (!$multilingual && !$autoPage && !self::hasTranslation($rest, $code)) {
             self::redirect($rest . ($query !== '' ? '?' . $query : ''), 301);
         }
 
         // El ?lang= del selector manda sobre el prefijo: lleva a la URL del idioma elegido
-        if ($multilingual) {
-            self::switchLanguageIfRequested($rest, $query);
+        if ($multilingual || $autoPage) {
+            self::switchLanguageIfRequested($rest, $query, $autoPage ? $autoLocales : null);
             self::rememberChoice($code); // los enlaces sin prefijo del sitio seguirán en este idioma
         }
 
@@ -133,7 +136,7 @@ class LanguageUrl
         if (function_exists('detectLanguage')) {
             detectLanguage(true);
         }
-        if ($multilingual) {
+        if ($multilingual || $autoPage) {
             self::announceAlternates($rest);
         }
     }
@@ -178,6 +181,100 @@ class LanguageUrl
     }
 
     /**
+     * Idiomas automáticos de una página: en un sitio con varios idiomas activos y sin «force_lang», una página
+     * publicada —o la portada, si es una página— con traducción a otro idioma tiene su URL /{idioma}/… y hreflang
+     * sin listarla en «language_url_paths» (instalaciones nuevas y sitios que nunca lo configuraron).
+     * Devuelve [] si no aplica; si aplica, el idioma por defecto seguido de los idiomas en que existe.
+     */
+    public static function autoPageLocales(string $path): array
+    {
+        static $cache = [];
+        $path = '/' . trim($path, '/');
+        if (array_key_exists($path, $cache)) {
+            return $cache[$path];
+        }
+        $cache[$path] = [];
+        try {
+            $active = self::activeLanguages();
+            // «language_url_auto» = 0: sitios con plantillas que llevan su propio sistema de idioma (p. ej. ?lang=es)
+            if (count($active) < 2 || !function_exists('site_setting') || (string) site_setting('force_lang', '') !== ''
+                || (string) site_setting('language_url_auto', '1') === '0') {
+                return [];
+            }
+            $page = self::pageForPath($path);
+            if (!$page) {
+                return [];
+            }
+            $default = site_default_language();
+            $stmt = Database::connect()->prepare(
+                "SELECT DISTINCT locale FROM page_translations
+                  WHERE page_id = ? AND (NULLIF(TRIM(COALESCE(content, '')), '') IS NOT NULL OR NULLIF(TRIM(COALESCE(title, '')), '') IS NOT NULL)"
+            );
+            $stmt->execute([(int) $page['id']]);
+            $have = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+            if (!empty($page['base_locale'])) {
+                $have[] = $page['base_locale']; // el idioma original de la página también existe
+            }
+            $others = array_values(array_filter($active, fn ($c) => $c !== $default && in_array($c, $have, true)));
+            if (!$others) {
+                return [];
+            }
+
+            return $cache[$path] = array_merge([$default], $others);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /** Página publicada que sirve la ruta (la portada según «show_on_front», como HomeController). */
+    private static function pageForPath(string $path): ?array
+    {
+        $tenantId = function_exists('tenant_id') ? tenant_id() : null;
+        $scope = $tenantId === null ? 'tenant_id IS NULL' : 'tenant_id = ' . (int) $tenantId;
+        $pdo = Database::connect();
+
+        if ($path === '/') {
+            $front = (string) site_setting('show_on_front', 'posts');
+            if ($front === 'posts' || $front === 'post') {
+                return null; // portada de artículos: la gestionan los listados del blog
+            }
+            $pageId = (int) site_setting('page_on_front', 0);
+            $sql = $front === 'page' && $pageId > 0
+                ? "SELECT id, base_locale FROM pages WHERE id = {$pageId} AND {$scope} AND status = 'published' LIMIT 1"
+                : "SELECT id, base_locale FROM pages WHERE is_homepage = 1 AND {$scope} AND status = 'published' LIMIT 1";
+            $row = $pdo->query($sql)->fetch(\PDO::FETCH_ASSOC);
+
+            return $row ?: null;
+        }
+
+        $segments = array_values(array_filter(explode('/', trim($path, '/')), 'strlen'));
+        $slug = array_pop($segments);
+        $prefix = implode('/', $segments);
+        $stmt = $pdo->prepare(
+            "SELECT p.id, p.base_locale FROM slugs s JOIN pages p ON p.id = s.reference_id
+              WHERE s.module = 'pages' AND s.slug = ? AND COALESCE(s.prefix, '') = ? AND s.locale IS NULL
+                AND s.{$scope} AND p.status = 'published' LIMIT 1"
+        );
+        $stmt->execute([$slug, $prefix]);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    /**
+     * Idiomas en que existe una ruta: todos los activos si está en «language_url_paths», los automáticos
+     * si es una página traducida, [] si solo existe en el idioma por defecto.
+     */
+    public static function localesFor(string $path): array
+    {
+        if (self::isMultilingualPath($path)) {
+            return self::activeLanguages();
+        }
+
+        return self::autoPageLocales($path);
+    }
+
+    /**
      * URL limpia (sin prefijo) de una ruta multiidioma: siempre es el idioma por defecto,
      * sea cual sea el navegador. Si el visitante eligió otro idioma (cookie) se le lleva a su
      * versión; Google no lleva cookies, así que ve y guarda siempre la versión por defecto.
@@ -185,14 +282,15 @@ class LanguageUrl
     private static function handleCleanPath(string $path, string $query): void
     {
         self::browserLanguageRedirect($path, $query);
-        if (!self::isMultilingualPath($path)) {
+        $locales = self::localesFor($path);
+        if (!$locales) {
             return;
         }
-        self::switchLanguageIfRequested($path, $query);
+        self::switchLanguageIfRequested($path, $query, $locales);
 
         $default = site_default_language();
         $chosen = $_COOKIE['lang'] ?? null;
-        if (is_string($chosen) && $chosen !== $default && in_array($chosen, self::activeLanguages(), true)) {
+        if (is_string($chosen) && $chosen !== $default && in_array($chosen, $locales, true)) {
             self::redirect(self::pathIn($chosen, $path) . ($query !== '' ? '?' . $query : ''), 302);
         }
 
@@ -234,7 +332,8 @@ class LanguageUrl
         if ($want === '' || $want === site_default_language() || !in_array($want, $active, true)) {
             return;
         }
-        if (!self::isMultilingualPath($path) && !self::hasTranslation($path, $want)) {
+        if (!self::isMultilingualPath($path) && !in_array($want, self::autoPageLocales($path), true)
+            && !self::hasTranslation($path, $want)) {
             return;
         }
         self::redirect(self::pathIn($want, $path) . ($query !== '' ? '?' . $query : ''), 302);
@@ -252,7 +351,7 @@ class LanguageUrl
     }
 
     /** ?lang=xx (selector de idioma del tema): recuerda la elección y redirige a la URL de ese idioma. */
-    private static function switchLanguageIfRequested(string $path, string $query): void
+    private static function switchLanguageIfRequested(string $path, string $query, ?array $locales = null): void
     {
         if ($query === '') {
             return;
@@ -261,6 +360,13 @@ class LanguageUrl
         $choice = $params['lang'] ?? null;
         if (!is_string($choice) || !in_array($choice, self::activeLanguages(), true)) {
             return;
+        }
+        if ($locales !== null && !in_array($choice, $locales, true)) {
+            // La página no existe en ese idioma: se recuerda la elección y se queda en esta URL
+            unset($params['lang']);
+            self::rememberChoice($choice);
+            $qs = http_build_query($params);
+            self::redirect($path . ($qs !== '' ? '?' . $qs : ''), 302);
         }
         unset($params['lang']);
         self::rememberChoice($choice);
@@ -275,7 +381,7 @@ class LanguageUrl
             return;
         }
         $paths = [];
-        foreach (self::activeLanguages() as $code) {
+        foreach (self::localesFor($path) ?: self::activeLanguages() as $code) {
             $paths[$code] = self::pathIn($code, $path);
         }
         seo_set_language_urls($paths);

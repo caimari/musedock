@@ -418,7 +418,8 @@ class MenuHelper
                 return $link;
             }
             $multi = $path === '/' || \Screenart\Musedock\Services\LanguageUrl::isMultilingualPath($path)
-                || \Screenart\Musedock\Services\LanguageUrl::isBlogListPath($path);
+                || \Screenart\Musedock\Services\LanguageUrl::isBlogListPath($path)
+                || in_array($lang, \Screenart\Musedock\Services\LanguageUrl::autoPageLocales($path), true);
             if (!$multi) {
                 return $link;
             }

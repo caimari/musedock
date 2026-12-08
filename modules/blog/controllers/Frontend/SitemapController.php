@@ -204,13 +204,18 @@ class SitemapController
             // Versiones por idioma de una ruta que el sitio declara multilingüe («language_url_paths»):
             // devuelve [locale => URL] (vacío si la ruta solo existe en el idioma por defecto)
             $langVariants = function (string $path) use ($siteUrl): array {
-                if (!function_exists('blog_language_lists_enabled') || !blog_language_lists_enabled()
-                    || !\Screenart\Musedock\Services\LanguageUrl::isMultilingualPath($path)) {
+                $listed = function_exists('blog_language_lists_enabled') && blog_language_lists_enabled()
+                    && \Screenart\Musedock\Services\LanguageUrl::isMultilingualPath($path);
+                // Páginas traducidas: versiones por idioma automáticas (sin «language_url_paths»)
+                $locales = $listed
+                    ? \Screenart\Musedock\Services\LanguageUrl::activeLanguages()
+                    : \Screenart\Musedock\Services\LanguageUrl::autoPageLocales($path);
+                if (!$locales) {
                     return [];
                 }
                 $default = site_default_language();
                 $out = [];
-                foreach (\Screenart\Musedock\Services\LanguageUrl::activeLanguages() as $locale) {
+                foreach ($locales as $locale) {
                     $out[$locale] = $siteUrl . ($locale === $default ? '' : '/' . $locale) . ($path === '/' ? '/' : $path);
                 }
                 return count($out) > 1 ? $out : [];
