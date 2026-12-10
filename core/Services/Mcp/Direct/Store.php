@@ -128,5 +128,17 @@ final class Store
             else $this->run('UPDATE limits SET count=count+1 WHERE id=?', [$id]);
         });
     }
+    /** Último uso y número de llamadas de una conexión (fila usage:<cliente> de la tabla limits; no hace falta tabla nueva). */
+    public function touchUsage(string $client): void
+    {
+        $this->run('INSERT INTO limits(id,started,count) VALUES(?,?,1) ON CONFLICT(id) DO UPDATE SET started=excluded.started,count=limits.count+1', ['usage:'.$client, time()]);
+    }
+    /** @return array<string,array{last:int,calls:int}> por id de cliente */
+    public function usage(): array
+    {
+        $out = [];
+        foreach ($this->all("SELECT id,started,count FROM limits WHERE id LIKE 'usage:%'") as $r) $out[substr($r['id'], 6)] = ['last' => (int)$r['started'], 'calls' => (int)$r['count']];
+        return $out;
+    }
     public static function json(array $data): string { return json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
 }

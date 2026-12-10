@@ -39,3 +39,21 @@ $req4=['grant_type'=>'refresh_token','resource'=>'https://cms.example/mcp','refr
 $oauth->exchange($c4,$req4);
 $h4=hash('sha256',$tk4['refresh_token']); $t4=$store->decode($store->one('SELECT * FROM tokens WHERE hash=?',[$h4])); $t4['expires']=time()-1; $store->run('UPDATE tokens SET data=? WHERE hash=?',[Store::json($t4),$h4]);
 denied(fn()=>$oauth->exchange($c4,$req4),'un refresco caducado no se repite aunque esté en margen');
+
+// --- 2) Registro por llamada: cliente, método, herramienta, resultado y User-Agent recortado; nunca la IP
+[$logAuth]=connection($oauth,'main',[Policy::READ]);
+$_SERVER['REMOTE_ADDR']='203.0.113.9'; $_SERVER['HTTP_X_FORWARDED_FOR']='198.51.100.7';
+$ua="claude-code/2.1.340 (cli)\x00\r\nX-Inyectado: 1 ".str_repeat('x',300);
+Screenart\Musedock\Services\Mcp\Direct\Endpoint::recordCall($store,$logAuth,'tools/call','list_posts','ok',$ua);
+$ev=$store->all("SELECT * FROM events WHERE action='mcp.call' ORDER BY id DESC LIMIT 1")[0]; $d=json_decode($ev['detail'],true);
+check($d['client']===$logAuth['client']['id'] && $d['method']==='tools/call' && $d['tool']==='list_posts' && $d['result']==='ok','mcp.call: conexión, método, herramienta y resultado');
+check(str_starts_with($d['ua'],'claude-code/2.1.340 (cli)') && mb_strlen($d['ua'])<=120 && !preg_match('/[\x00-\x1f]/',$d['ua']),'User-Agent recortado a 120 caracteres y sin caracteres de control');
+check(!str_contains($ev['detail'],'203.0.113.9') && !str_contains($ev['detail'],'198.51.100.7') && !isset($d['ip']),'no se guarda ninguna IP');
+Screenart\Musedock\Services\Mcp\Direct\Endpoint::recordCall($store,$logAuth,'initialize',null,'weird','');
+$d2=json_decode($store->all("SELECT detail FROM events WHERE action='mcp.call' ORDER BY id DESC LIMIT 1")[0]['detail'],true);
+check(!isset($d2['tool']) && $d2['result']==='ok' && $d2['ua']==='','llamada sin herramienta ni User-Agent: se registra igual');
+$usage=$store->usage()[$logAuth['client']['id']]??null;
+check($usage!==null && $usage['calls']===2 && abs($usage['last']-time())<5,'«último uso» y total de llamadas de la conexión');
+$store->touchUsage($logAuth['client']['id']);
+check($store->usage()[$logAuth['client']['id']]['calls']===3,'el contador de uso sube con cada llamada');
+unset($_SERVER['HTTP_X_FORWARDED_FOR']);

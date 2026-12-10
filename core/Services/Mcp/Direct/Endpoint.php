@@ -173,7 +173,8 @@ final class Endpoint
         $raw=file_get_contents('php://input',false,null,0,3000001);
         $msg=strlen($raw)>3000000?null:json_decode($raw,true,32);
         if (!is_array($msg) || array_is_list($msg) || ($msg['jsonrpc']??'')!=='2.0' || !is_string($msg['method']??null) || (isset($msg['id']) && !is_string($msg['id']) && !is_int($msg['id']))) { $this->json(400,['jsonrpc'=>'2.0','id'=>null,'error'=>['code'=>-32600,'message'=>'Invalid Request']]); return; }
-        if (!array_key_exists('id',$msg)) { $this->json(202,null); return; }
+        $callTool=($msg['method']==='tools/call' && is_string($msg['params']['name']??null))?substr($msg['params']['name'],0,100):null;
+        if (!array_key_exists('id',$msg)) { self::recordCall($this->store,$auth,$msg['method'],null,'accepted',(string)($_SERVER['HTTP_USER_AGENT']??'')); $this->json(202,null); return; }
         $tools=new Tools($this->store,$content); $id=$msg['id'];
         try {
             $result=match($msg['method']) {
@@ -183,8 +184,29 @@ final class Endpoint
                 'tools/call'=>$this->callTool($tools,$auth,$msg['params']??[]),
                 default=>throw new \RuntimeException('Método no admitido.'),
             };
+            self::recordCall($this->store,$auth,$msg['method'],$callTool,(is_array($result) && !empty($result['isError']))?'error':'ok',(string)($_SERVER['HTTP_USER_AGENT']??''));
             $this->json(200,['jsonrpc'=>'2.0','id'=>$id,'result'=>$result]);
-        } catch (\Throwable $e) { $this->json(200,['jsonrpc'=>'2.0','id'=>$id,'error'=>['code'=>-32602,'message'=>$e instanceof \PDOException?'Operación no disponible.':$e->getMessage()]]); }
+        } catch (\Throwable $e) {
+            self::recordCall($this->store,$auth,$msg['method'],$callTool,'error',(string)($_SERVER['HTTP_USER_AGENT']??''));
+            $this->json(200,['jsonrpc'=>'2.0','id'=>$id,'error'=>['code'=>-32602,'message'=>$e instanceof \PDOException?'Operación no disponible.':$e->getMessage()]]);
+        }
+    }
+    /**
+     * Registro de cada llamada autenticada: qué conexión, qué método y herramienta, resultado y el cliente que llama
+     * (User-Agent recortado). Nunca la IP ni datos personales. Sirve para demostrar, p. ej., que una tarea programada
+     * se ejecutó sola a una hora concreta. Un fallo al registrar nunca rompe la llamada.
+     */
+    public static function recordCall(Store $store,array $auth,string $method,?string $tool,string $outcome,string $userAgent): void
+    {
+        try {
+            $ua=mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f\s]+/u',' ',$userAgent)),0,120);
+            $detail=['client'=>$auth['client']['id'],'method'=>mb_substr($method,0,60),'result'=>in_array($outcome,['ok','error','accepted'],true)?$outcome:'ok','ua'=>$ua];
+            if ($tool!==null) $detail['tool']=mb_substr($tool,0,100);
+            $store->event($auth['resource']['id'],'mcp.call',(int)$auth['grant']['actor'],$detail);
+            $store->touchUsage($auth['client']['id']);
+        } catch (\Throwable $e) {
+            error_log('MCP call log: '.get_class($e));
+        }
     }
     private function listTools(Tools $tools,array $auth): array
     {
