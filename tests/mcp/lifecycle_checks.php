@@ -77,7 +77,7 @@ $store->maintenance($now+10,30*$day);
 check(!$store->all("SELECT 1 FROM events WHERE action='short.a'") && count($store->all("SELECT 1 FROM events WHERE action='keep.b'"))===1,'con un plazo de 30 días se borra lo de 40 y se conserva lo de ayer');
 
 // --- 4) Solicitudes caducadas: expired, no pending
-[$expAuth]=connection($oauth,'main',[Policy::READ,Policy::CREATE]);
+[$expAuth]=connection($oauth,'main',[Policy::READ,Policy::CREATE,Policy::APPROVE]);
 $pend=$tools->call('create_draft',$expAuth,['title'=>'Caduca sin aprobar','content'=>'x','apply'=>true]);
 check($tools->call('get_request_status',$expAuth,['request_id'=>$pend['request_id']])['status']==='pending','dentro de los 10 minutos: pending');
 $store->run('UPDATE requests SET expires=? WHERE id=?',[time()-1,$pend['request_id']]);
