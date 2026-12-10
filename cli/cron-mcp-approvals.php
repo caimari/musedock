@@ -19,6 +19,9 @@ $directory=(string)Screenart\Musedock\Env::get('MCP_CMS_PRIVATE_DIRECTORY',dirna
 $lock=fopen($directory.'/approvals-worker.lock','c');
 if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) exit;
 try {
-    $count=(new ApprovalQueue(new Store(),new Content(Screenart\Musedock\Database::connect())))->run();
+    $__store=new Store();
+    $count=(new ApprovalQueue($__store,new Content(Screenart\Musedock\Database::connect())))->run();
     if ($count) echo 'Processed '.$count." approved MCP requests.\n";
+    // Una vez al día: borra los eventos más antiguos que el plazo de conservación (12 meses por defecto).
+    try { $__purged=$__store->maintenance(); if ($__purged) echo 'Purged '.$__purged." old MCP events.\n"; } catch (\Throwable $__e) { error_log('MCP events purge: '.get_class($__e)); }
 } finally { flock($lock,LOCK_UN); fclose($lock); }

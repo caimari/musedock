@@ -128,6 +128,26 @@ final class Store
             else $this->run('UPDATE limits SET count=count+1 WHERE id=?', [$id]);
         });
     }
+    /** Meses que se conserva el registro de eventos (MCP_EVENTS_RETENTION_MONTHS; 12 por defecto, entre 1 y 60). */
+    public static function retentionSeconds(): int
+    {
+        $months = max(1, min(60, (int)\Screenart\Musedock\Env::get('MCP_EVENTS_RETENTION_MONTHS', 12)));
+        return $months * 2629800; // 365,25 días / 12
+    }
+    /**
+     * Mantenimiento diario: borra los eventos más antiguos que el plazo de conservación (RGPD: nada se guarda para siempre).
+     * Se puede llamar cada minuto: solo actúa una vez al día. Devuelve cuántos eventos borró.
+     */
+    public function maintenance(?int $now = null, ?int $keepSeconds = null): int
+    {
+        $now ??= time();
+        $marker = $this->one("SELECT started FROM limits WHERE id='maint:events'");
+        if ($marker && (int)$marker['started'] > $now - 86400) return 0;
+        $deleted = $this->run('DELETE FROM events WHERE created < ?', [$now - ($keepSeconds ?? self::retentionSeconds())]);
+        $this->run("INSERT INTO limits(id,started,count) VALUES('maint:events',?,1) ON CONFLICT(id) DO UPDATE SET started=excluded.started,count=limits.count+1", [$now]);
+        if ($deleted > 0) $this->run('INSERT INTO events(resource,action,actor,detail,created) VALUES(?,?,?,?,?)', ['system', 'events.purged', 0, self::json(['deleted' => $deleted]), $now]);
+        return $deleted;
+    }
     /** Último uso y número de llamadas de una conexión (fila usage:<cliente> de la tabla limits; no hace falta tabla nueva). */
     public function touchUsage(string $client): void
     {

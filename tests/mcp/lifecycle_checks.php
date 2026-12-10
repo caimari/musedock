@@ -57,3 +57,20 @@ check($usage!==null && $usage['calls']===2 && abs($usage['last']-time())<5,'«ú
 $store->touchUsage($logAuth['client']['id']);
 check($store->usage()[$logAuth['client']['id']]['calls']===3,'el contador de uso sube con cada llamada');
 unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+
+// --- 3) Purga de eventos: 12 meses como máximo, una vez al día
+$now=time(); $day=86400;
+foreach ([[$now-400*$day,'old.a'],[$now-370*$day,'old.b'],[$now-300*$day,'keep.a'],[$now-1*$day,'keep.b']] as [$when,$action]) $store->run('INSERT INTO events(resource,action,actor,detail,created) VALUES(?,?,?,?,?)',['main',$action,1,'{}',$when]);
+check(Store::retentionSeconds()>=364*$day && Store::retentionSeconds()<=366*$day,'plazo de conservación por defecto: 12 meses');
+// Un marcador reciente de otra ejecución impide purgar de nuevo el mismo día
+$deleted=$store->maintenance($now);
+check($deleted>=2,'la primera ejecución borra los eventos de más de 12 meses ('.$deleted.')');
+check(!$store->all("SELECT 1 FROM events WHERE action LIKE 'old.%'") && count($store->all("SELECT 1 FROM events WHERE action LIKE 'keep.%'"))===2,'solo desaparecen los antiguos; los de hace 300 días y de ayer se conservan');
+check(count($store->all("SELECT 1 FROM events WHERE action='events.purged'"))===1,'la purga deja constancia (cuántos borró)');
+$store->run('INSERT INTO events(resource,action,actor,detail,created) VALUES(?,?,?,?,?)',['main','old.c',1,'{}',$now-500*$day]);
+check($store->maintenance($now+3600)===0 && count($store->all("SELECT 1 FROM events WHERE action='old.c'"))===1,'una hora después no vuelve a purgar (una vez al día)');
+check($store->maintenance($now+$day+5)>=1 && !$store->all("SELECT 1 FROM events WHERE action='old.c'"),'al día siguiente vuelve a purgar');
+$store->run('INSERT INTO events(resource,action,actor,detail,created) VALUES(?,?,?,?,?)',['main','short.a',1,'{}',$now-40*$day]);
+$store->run("DELETE FROM limits WHERE id='maint:events'");
+$store->maintenance($now+10,30*$day);
+check(!$store->all("SELECT 1 FROM events WHERE action='short.a'") && count($store->all("SELECT 1 FROM events WHERE action='keep.b'"))===1,'con un plazo de 30 días se borra lo de 40 y se conserva lo de ayer');
