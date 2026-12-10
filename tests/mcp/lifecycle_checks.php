@@ -147,3 +147,39 @@ foreach (['core/Services/Mcp/Direct/Authorization.php'=>'REFRESH_REUSED','core/S
     check(str_contains((string)file_get_contents(APP_ROOT.'/'.$file),$needle),"$file llama al aviso ($needle)");
 }
 ConnectionNotice::$sender=null; ConnectionNotice::$recipient=null;
+
+// --- 7) idempotency_key opcional en update_post, set_featured_image y save_translation (publish_post no la lleva)
+$catalogFull=array_column($tools->catalog($full),'inputSchema','name');
+foreach (['update_post','set_featured_image','save_translation'] as $t) {
+    $pp=(array)$catalogFull[$t]['properties'];
+    check(isset($pp['idempotency_key']) && !isset($pp['origin']) && !in_array('idempotency_key',$catalogFull[$t]['required'],true),"$t acepta idempotency_key opcional (sin origin)");
+}
+check(!isset(((array)$catalogFull['publish_post']['properties'])['idempotency_key']),'publish_post no lleva idempotency_key');
+$post=$approve($prepare('create_post',['site_id'=>1,'title'=>'Para idempotencia','content'=>'<p>x</p>','status'=>'draft']));
+$pid=(int)($post['post_id']??$post['id']);
+// update_post
+$u=['site_id'=>1,'post_id'=>$pid,'title'=>'Título editado','idempotency_key'=>'update-clave-001'];
+$u1=$prepare('update_post',$u); $u2=$prepare('update_post',$u);
+check(($u2['duplicate_request']??false)===true && $u1['request_id']===$u2['request_id'],'update_post: repetir con la misma clave devuelve la misma solicitud');
+denied(fn()=>$prepare('update_post',['post_id'=>$pid+1]+$u),'update_post: misma clave con otro artículo, se rechaza');
+$approve($u1);
+$u3=$prepare('update_post',$u);
+check(($u3['duplicate_request']??false)===true && $u3['status']==='completed','update_post: repetir tras completarse devuelve completed, no crea otra solicitud');
+$noKey=$prepare('update_post',['site_id'=>1,'post_id'=>$pid,'title'=>'Sin clave']); $noKey2=$prepare('update_post',['site_id'=>1,'post_id'=>$pid,'title'=>'Sin clave']);
+check(empty($noKey2['duplicate_request']) && $noKey['request_id']!==$noKey2['request_id'],'update_post sin clave: todo como antes (otra solicitud cada vez)');
+// set_featured_image
+$f=['site_id'=>1,'post_id'=>$pid,'media_id'=>1,'idempotency_key'=>'portada-clave-001'];
+$f1=$prepare('set_featured_image',$f); $f2=$prepare('set_featured_image',$f);
+check(($f2['duplicate_request']??false)===true && $f1['request_id']===$f2['request_id'],'set_featured_image: repetir con la misma clave devuelve la misma solicitud');
+denied(fn()=>$prepare('set_featured_image',['media_id'=>2]+$f),'set_featured_image: misma clave con otra imagen, se rechaza');
+// save_translation
+$s=['site_id'=>1,'post_id'=>$pid,'locale'=>'en','title'=>'Title','content'=>'<p>Text</p>','idempotency_key'=>'trad-clave-0001'];
+$s1=$prepare('save_translation',$s); $s2=$prepare('save_translation',$s);
+check(($s2['duplicate_request']??false)===true && $s1['request_id']===$s2['request_id'],'save_translation: repetir con la misma clave devuelve la misma solicitud');
+denied(fn()=>$prepare('save_translation',['locale'=>'ca']+$s),'save_translation: misma clave con otro idioma, se rechaza');
+// una solicitud caducada con clave se ve como expired y no deja la clave «atascada»: se usa otra clave
+$store->run('UPDATE requests SET expires=? WHERE id=?',[time()-1,$f1['request_id']]);
+check(($prepare('set_featured_image',$f)['status']??'')==='expired','una solicitud con clave que caducó se ve expired (hay que usar otra clave)');
+$f3=$prepare('set_featured_image',['idempotency_key'=>'portada-clave-002']+$f);
+check(empty($f3['duplicate_request']) && $f3['request_id']!==$f1['request_id'],'con otra clave se crea una solicitud nueva');
+foreach ([$u1,$noKey,$noKey2,$f3,$s1] as $r) { try { $tools->call('reject_request',$full,['request_id'=>$r['request_id']]); } catch (Throwable $e) {} }

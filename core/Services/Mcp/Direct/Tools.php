@@ -210,14 +210,15 @@ final class Tools
         }
         // Idempotencia opcional (idempotency_key u origin con message_id) al subir una imagen o crear un borrador:
         // repetir la petición devuelve la solicitud ya registrada en vez de crear otra cosa.
-        if (in_array($tool,['upload_image','create_draft','create_post'],true) && !empty($args['apply']) && ($idemKey=Provenance::key($tool,$args))!==null) {
+        if (in_array($tool,['upload_image','create_draft','create_post','update_post','set_featured_image','save_translation'],true) && !empty($args['apply']) && ($idemKey=Provenance::key($tool,$args))!==null) {
             $rid=substr(hash('sha256',$r['id'].':'.$c['id'].':'.$tool.':'.$idemKey),0,48);
             $existing=$this->store->one('SELECT * FROM requests WHERE id=? AND resource=? AND client=?',[$rid,$r['id'],$c['id']]);
             if ($existing) {
                 $saved=$this->store->decode($existing);
-                if ((isset($args['site_id'],$saved['plan']['site_id']) && (int)$args['site_id']!==(int)$saved['plan']['site_id'])
-                    || (isset($args['title'],$saved['plan']['fields']['title']) && $args['title']!==$saved['plan']['fields']['title'])) throw new RuntimeException('Clave reutilizada con otros argumentos.');
-                return ['request_id'=>$rid,'status'=>$existing['status'],'result'=>$saved['result']??null,'duplicate_request'=>true,
+                foreach (['site_id','title','post_id','media_id','locale'] as $k) {
+                    if (isset($args[$k],$saved['args'][$k]) && $args[$k]!==$saved['args'][$k]) throw new RuntimeException('Clave reutilizada con otros argumentos.');
+                }
+                return ['request_id'=>$rid,'status'=>self::requestStatus($existing,null),'result'=>$saved['result']??null,'duplicate_request'=>true,
                     'note'=>'Ya existe una solicitud con esa clave u origen: no se crea otra. Consulta su estado con get_request_status.'];
             }
         }

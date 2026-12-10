@@ -74,6 +74,7 @@ final class Editor
             $p+=Provenance::props();
         }
         if ($tool==='create_post') $p+=Provenance::props();
+        if (in_array($tool,['update_post','set_featured_image','save_translation'],true)) $p['idempotency_key']=Provenance::props()['idempotency_key'];
         if ($tool==='generate_image') { $p['prompt']=['type'=>'string','minLength'=>1,'maxLength'=>4000]; $p['size']=['type'=>'string','maxLength'=>9,'pattern'=>'^[0-9]{3,4}x[0-9]{3,4}$','description'=>'Consulta list_image_options. MiniMax admite dimensiones explícitas entre 512 y 2048 px, múltiplos de 8. Otros proveedores tienen sus propios límites.']; $p['quality']=['type'=>'string','enum'=>['standard','hd']]; $p['alt_text']=['type'=>'string','maxLength'=>250]; }
         return $p;
     }
