@@ -9,6 +9,7 @@ final class Tools
         ...SocialActions::MAP,
         ...Editorial::MAP,
         ...PanelUsers::MAP,
+        ...ReviewLinks::MAP,
         'publish_article_with_image'=>Policy::POSTS,'create_and_publish_article'=>Policy::EDITOR,
         'list_posts'=>Policy::READ,'get_post'=>Policy::READ,'list_categories'=>Policy::READ,'list_tags'=>Policy::READ,
         'create_draft'=>Policy::CREATE,'update_draft'=>Policy::UPDATE,
@@ -100,6 +101,7 @@ final class Tools
             if (isset(Editorial::MAP[$tool])) { $properties=Editorial::schema($tool);$required=Editorial::required($tool);if(Policy::site($r['id'])===null)$required[]='site_id'; }
             if (isset(SocialActions::MAP[$tool])) { $properties+=SocialActions::schema($tool); $required=array_merge($required,SocialActions::required($tool)); }
             if (isset(PanelUsers::MAP[$tool])) { $properties+=PanelUsers::schema($tool); $required=array_merge($required,PanelUsers::required($tool)); }
+            if (isset(ReviewLinks::MAP[$tool])) { $properties+=ReviewLinks::schema($tool); $required=array_merge($required,ReviewLinks::required($tool)); }
             if (isset(Editor::MAP[$tool])) { $properties=Editor::schema($tool); $required=Editor::required($tool); if (Policy::site($r['id'])===null) $required[]='site_id'; }
             if (in_array($tool,['get_request_status','list_requests','approve_request','reject_request','resume_editorial_request'],true)) { $properties=$tool==='list_requests'?[]:['request_id'=>['type'=>'string','maxLength'=>48,'minLength'=>48]]; $required=$tool==='list_requests'?[]:['request_id']; }
             if ($tool==='publish_article_with_image') {
@@ -139,6 +141,7 @@ final class Tools
             if (in_array($tool,NewsActions::TOOLS,true)) $description=NewsActions::description($tool).' apply=false prepara; apply=true solicita aprobación. No publica ni reescribe el aviso.';
             if (isset(SocialActions::MAP[$tool])) $description=SocialActions::description($tool);
             if (isset(PanelUsers::MAP[$tool])) $description=PanelUsers::description($tool);
+            if (isset(ReviewLinks::MAP[$tool])) $description=ReviewLinks::description($tool);
             $toolScopes=[Policy::READ,$scope];
             if (in_array($tool,['publish_article_with_image','create_and_publish_article'],true)) {
                 $toolScopes=[Policy::READ,Policy::EDITOR,Policy::MEDIA];
@@ -163,13 +166,14 @@ final class Tools
         if ($tool==='list_sites' && Policy::site($r['id'])!==null) return false;
         if (isset(SocialActions::MAP[$tool]) && !SocialActions::available($r['id'])) return false;
         if (isset(PanelUsers::MAP[$tool]) && !PanelUsers::available($r['id'])) return false;
+        if (isset(ReviewLinks::MAP[$tool]) && !ReviewLinks::available()) return false;
         if ($scope===Policy::SOCIAL_PUBLISH && empty($r['allow_publishing'])) return false;
         if (in_array($tool,['copy_draft','queue_editorial_summary','get_editorial_brief','create_editorial_summary'],true) && $r['id']!=='plugin:cross-publisher') return false;
         if (in_array($tool,array_merge(['list_news_items','import_news_draft'],NewsReader::TOOLS,NewsActions::TOOLS),true) && !Policy::news($r['id'])) return false;
         return Policy::active($r,$auth['client'],$auth['grant']) && Policy::allows($auth['client'],$auth['grant'],$scope)
             && ($tool==='get_request_status'?$this->content->actorCanConnect($r['id'],$auth['grant']['actor']):$this->content->actorActive($r['id'],$auth['grant']['actor'],$scope));
     }
-    public static function readOnly(string $tool): bool { return str_starts_with($tool,'list_') || in_array($tool,array_merge(['preview_social_post','get_post','get_editorial_brief','get_post_details','get_request_status','get_page_details','get_page_revisions','get_collection','get_collection_revisions'],NewsReader::TOOLS),true); }
+    public static function readOnly(string $tool): bool { return str_starts_with($tool,'list_') || in_array($tool,array_merge(['get_review_link','preview_social_post','get_post','get_editorial_brief','get_post_details','get_request_status','get_page_details','get_page_revisions','get_collection','get_collection_revisions'],NewsReader::TOOLS),true); }
     public function validate(string $tool,array $auth,array $args,bool $stored=false): void
     {
         $def=null; foreach ($this->catalog($auth) as $t) if ($t['name']===$tool) $def=$t;
@@ -262,6 +266,10 @@ final class Tools
         if (in_array($tool,['create_category','update_category','create_tag','update_tag'],true)) return !empty($client['auto_approve_taxonomy']);
         if(isset(Editorial::MAP[$tool])) return !Editorial::readOnly($tool)&&!empty($client['auto_approve_editorial']);
         if ($tool==='generate_image') return !empty($client['auto_approve_images']);
+        // Enlaces de vista previa (crear/renovar y revocar): casilla propia; no publican nada.
+        if (isset(ReviewLinks::MAP[$tool])) return !empty($client['auto_approve_review']);
+        // Subir una imagen (base64 o URL): casilla propia, desactivada por defecto.
+        if ($tool==='upload_image') return !empty($client['auto_approve_uploads']);
         if ($tool==='save_translation') return !empty($client['auto_approve_translations']);
         // publish_social_post nunca: siempre lo aprueba una persona
         return !empty($client['auto_approve_posts']) && in_array($tool,['propose_social_post','set_social_collaborators','create_draft','update_draft','create_post','update_post','publish_post','schedule_post','set_featured_image','queue_editorial_summary','create_editorial_summary'],true);

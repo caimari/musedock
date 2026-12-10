@@ -37,6 +37,12 @@
 .mcp-info-dialog { border: 0; border-radius: 14px; padding: 26px; width: min(560px, calc(100vw - 32px)); color: #40536d; box-shadow: 0 16px 60px rgba(20,35,60,.25); }
 .mcp-info-dialog::backdrop { background: rgba(20,35,60,.45); }
 .mcp-info-dialog p { line-height: 1.65; }
+.mcp-thumb { position: relative; flex: 0 0 auto; width: 130px; height: 130px; padding: 4px; border: 1px solid #cfd8e3; border-radius: 10px; background: #f4f6f9; cursor: zoom-in; }
+.mcp-thumb img { width: 100%; height: 100%; object-fit: contain; border-radius: 6px; display: block; }
+.mcp-thumb-lupa { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; border-radius: 50%; background: rgba(20,35,60,.78); color: #fff; display: flex; align-items: center; justify-content: center; font-size: .85rem; }
+.mcp-thumb:hover { border-color: #3b7ddd; }
+.mcp-zoom-dialog { width: min(94vw, 1100px); text-align: center; }
+.mcp-zoom-dialog img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 8px; background: #f4f6f9; }
 .mcp-settings .mcp-consents-heading { margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5eaf1; }
 @media (max-width: 576px) { .mcp-settings.container-fluid { padding: 16px !important; } .mcp-settings .card-body, .mcp-settings .card-header { padding: 18px; } .mcp-settings .nav-link { padding: 10px 12px; } }
 </style>
@@ -242,6 +248,8 @@
           <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" > Aprobar automáticamente generaciones de imágenes</label>
           <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" > Aprobar automáticamente creación y edición de categorías y etiquetas</label>
           <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" > Aprobar automáticamente creación y edición de traducciones</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" > Aprobar automáticamente los enlaces de vista previa de borradores (crear, renovar y revocar; no publican nada)</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" > Aprobar automáticamente las subidas de imágenes (en base64 o por URL; ocupan espacio del sitio)</label>
           <p class="small text-muted">Las traducciones requieren su permiso específico; modificar traducciones de artículos publicados exige además permiso de publicación.</p>
           <p class="small text-muted mb-0">Solo para este acceso y sus sitios autorizados. Al guardar se habilitan esta conexión y las solicitudes de cambios; si autorizas publicación, también se habilita publicar en «Servicio y sitios». Se mantienen los permisos del resto de accesos, las cuotas y el requisito de portada. Generar imágenes puede consumir saldo. Se aplica a nuevas solicitudes; las pendientes conservan su aprobación manual.</p>
         </div>
@@ -306,6 +314,8 @@
           <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" {{ !empty($client['auto_approve_images']) ? 'checked' : '' }}> Aprobar automáticamente generaciones de imágenes</label>
           <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" {{ !empty($client['auto_approve_taxonomy']) ? 'checked' : '' }}> Aprobar automáticamente creación y edición de categorías y etiquetas</label>
           <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" {{ !empty($client['auto_approve_translations']) ? 'checked' : '' }}> Aprobar automáticamente creación y edición de traducciones</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" {{ !empty($client['auto_approve_review']) ? 'checked' : '' }}> Aprobar automáticamente los enlaces de vista previa de borradores (crear, renovar y revocar; no publican nada)</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" {{ !empty($client['auto_approve_uploads']) ? 'checked' : '' }}> Aprobar automáticamente las subidas de imágenes (en base64 o por URL; ocupan espacio del sitio)</label>
           <p class="small text-muted">Las traducciones requieren su permiso específico; modificar traducciones de artículos publicados exige además permiso de publicación.</p>
           <p class="small text-muted mb-0">Solo para este acceso y sus sitios autorizados. Al guardar se habilitan esta conexión y las solicitudes de cambios; si autorizas publicación, también se habilita publicar en «Servicio y sitios». Se mantienen los permisos del resto de accesos, las cuotas y el requisito de portada. Generar imágenes puede consumir saldo. Se aplica a nuevas solicitudes; las pendientes conservan su aprobación manual.</p>
         </div>
@@ -346,7 +356,27 @@
   <div class="card mb-3"><div class="card-body"><h2 class="h5">Cambios pendientes</h2>
     @if(count($requests))<button type="button" class="btn btn-success mb-3" id="mcp-approve-all">Aprobar todas en cola ({{ count($requests) }})</button><p class="small text-muted">Las aprobaciones se guardan en una cola interna y se ejecutan en segundo plano. El procesamiento puede tardar hasta un minuto en empezar.</p>@endif
     @forelse($requests as $request)
+      @php
+        // Subida de imagen: se enseña una miniatura (ampliable) antes de aprobar. Solo si el contenido recibido coincide con el
+        // sha256 y el tipo del plan; una imagen por URL no se descarga ni se carga desde aquí.
+        $__plan = $request['payload']['plan'] ?? [];
+        $__f = $__plan['fields'] ?? [];
+        $__img = null;
+        if (($__plan['tool'] ?? '') === 'upload_image' && ($__f['source'] ?? '') === 'base64') {
+            $__raw = base64_decode((string) ($request['payload']['args']['base64'] ?? ''), true);
+            $__mime = (string) ($__f['mime_type'] ?? '');
+            if ($__raw !== false && hash_equals((string) ($__f['sha256'] ?? ''), hash('sha256', $__raw)) && in_array($__mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+                $__img = 'data:' . $__mime . ';base64,' . base64_encode($__raw);
+            }
+        }
+      @endphp
       <div class="border rounded p-3 mb-3"><p>Solicitud {{ $request['id'] }} · caduca en {{ max(0,$request['expires']-time()) }} segundos</p>
+      @if($__img)
+        <div class="d-flex gap-3 align-items-start mb-3">
+          <button type="button" class="mcp-thumb" data-mcp-zoom title="Ampliar la imagen" aria-label="Ampliar la imagen"><img src="{{ $__img }}" alt="{{ $__f['alt_text'] ?? 'Imagen pendiente de aprobar' }}"><span class="mcp-thumb-lupa" aria-hidden="true"><i class="bi bi-zoom-in"></i></span></button>
+          <div class="small"><strong>{{ $__f['filename'] ?? 'imagen' }}</strong><br>{{ $__mime }} · {{ number_format(((int) ($__f['bytes'] ?? 0)) / 1024, 0, ',', '.') }} KB<br>Texto alternativo: {{ $__f['alt_text'] ?? '—' }}<br><span class="text-muted">Pulsa la imagen para verla ampliada.</span></div>
+        </div>
+      @endif
       <details><summary>Revisar el plan y el contenido</summary><pre class="text-wrap border p-2">{{ json_encode($request['payload']['plan'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) }}</pre></details>
       <form method="post" action="{{ $back }}" class="mt-2" data-mcp-request-form>{!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="request" value="{{ $request['id'] }}"><button class="btn btn-success" name="action" value="approve">Aprobar cambios</button> <button class="btn btn-outline-danger" name="action" value="reject">Rechazar</button></form></div>
     @empty <p class="text-muted">No hay cambios pendientes.</p>@endforelse
@@ -418,12 +448,17 @@
   <ol id="mcp-progress-list" class="mt-3"></ol>
   <button type="button" id="mcp-progress-close" class="btn btn-primary">Cerrar y actualizar</button>
 </dialog>
+<dialog id="mcp-zoom" class="mcp-info-dialog mcp-zoom-dialog" aria-label="Imagen ampliada">
+  <img src="" alt="">
+  <button type="button" class="btn btn-primary mt-3" data-mcp-close>Cerrar</button>
+</dialog>
 @endsection
 @push('scripts')
 <script src="/assets/superadmin/js/mcp-progress.js?v=5"></script>
 <script src="/assets/superadmin/js/mcp-access-tabs.js?v=4"></script>
 <script>
 document.querySelectorAll('[data-mcp-info]').forEach(button=>button.addEventListener('click',()=>document.getElementById('mcp-info-'+button.dataset.mcpInfo).showModal()));
+document.querySelectorAll('[data-mcp-zoom]').forEach(button=>button.addEventListener('click',()=>{const dialog=document.getElementById('mcp-zoom');const thumb=button.querySelector('img');const big=dialog.querySelector('img');big.src=thumb.src;big.alt=thumb.alt;dialog.showModal();}));
 document.querySelectorAll('[data-mcp-close]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
 document.querySelectorAll('.mcp-info-dialog:not(#mcp-progress)').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}}));
 const groupInputs=Array.from(document.querySelectorAll('[data-mcp-group]'));

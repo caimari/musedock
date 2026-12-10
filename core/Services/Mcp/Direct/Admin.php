@@ -116,8 +116,10 @@ final class Admin
                     $saved['auto_approve_images']=isset($_POST['auto_approve_images']);
                     $saved['auto_approve_taxonomy']=isset($_POST['auto_approve_taxonomy']);
                     $saved['auto_approve_translations']=isset($_POST['auto_approve_translations']);
+                    $saved['auto_approve_review']=isset($_POST['auto_approve_review']);
+                    $saved['auto_approve_uploads']=isset($_POST['auto_approve_uploads']);
                     $ep->store->putClient($saved);
-                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations'])) {
+                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads'])) {
                         $current=$ep->store->resource($id)??$r;
                         $current['enabled']=true;
                         $current['allow_drafts']=true;
@@ -159,8 +161,10 @@ final class Admin
                         $saved['auto_approve_images']=isset($_POST['auto_approve_images']);
                         $saved['auto_approve_taxonomy']=isset($_POST['auto_approve_taxonomy']);
                     $saved['auto_approve_translations']=isset($_POST['auto_approve_translations']);
+                    $saved['auto_approve_review']=isset($_POST['auto_approve_review']);
+                    $saved['auto_approve_uploads']=isset($_POST['auto_approve_uploads']);
                         $ep->store->putClient($saved);
-                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations'])) {
+                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads'])) {
                         $current=$ep->store->resource($id)??$r;
                         $current['enabled']=true;
                         $current['allow_drafts']=true;
@@ -170,7 +174,7 @@ final class Admin
                         $r=$current;
                         $ep->store->event($id,'resource.auto_approval.requirements.enabled',$actor,['client'=>$saved['id'],'allow_publishing'=>!empty($current['allow_publishing'])]);
                     }
-                        $ep->store->event($id,'client.auto_approval.updated',$actor,['client'=>$client['id'],'editorial'=>$saved['auto_approve_editorial'],'posts'=>$saved['auto_approve_posts'],'images'=>$saved['auto_approve_images'],'taxonomy'=>$saved['auto_approve_taxonomy'],'translations'=>$saved['auto_approve_translations']]);
+                        $ep->store->event($id,'client.auto_approval.updated',$actor,['client'=>$client['id'],'editorial'=>$saved['auto_approve_editorial'],'posts'=>$saved['auto_approve_posts'],'images'=>$saved['auto_approve_images'],'taxonomy'=>$saved['auto_approve_taxonomy'],'translations'=>$saved['auto_approve_translations'],'review'=>$saved['auto_approve_review'],'uploads'=>$saved['auto_approve_uploads']]);
                     }
                     $ep->store->event($id,$action,$actor,['client'=>$client['id']]);
                 } elseif ($action==='revoke_grant') {

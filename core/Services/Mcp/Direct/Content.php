@@ -97,6 +97,7 @@ final class Content
         if (isset(Editorial::MAP[$tool])) return (new Editorial($this))->read($tool,$r,$c,$args);
         if (in_array($tool,SocialActions::READ,true)) return (new SocialActions($this))->read($tool,$r,$c,$args);
         if (in_array($tool,PanelUsers::READ,true)) return (new PanelUsers($this))->read($tool,$r,$c,$args);
+        if (in_array($tool,ReviewLinks::READ,true)) return (new ReviewLinks($this))->read($tool,$r,$c,$args);
         if (in_array($tool,NewsReader::TOOLS,true)) { if (!Policy::news($r['id'])) throw new RuntimeException('Consulta exclusiva de News Aggregator.'); return (new NewsReader($this))->read($tool,$r,$c,$args); }
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->read($tool,$r,$c,$args);
         if ($tool==='list_sites') return $this->listSites($r,$c);
@@ -173,6 +174,7 @@ final class Content
         if (in_array($tool,NewsActions::TOOLS,true)) return (new NewsActions($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,SocialActions::WRITE,true)) return (new SocialActions($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,PanelUsers::WRITE,true)) return (new PanelUsers($this))->plan($tool,$r,$c,$args);
+        if (in_array($tool,ReviewLinks::WRITE,true)) return (new ReviewLinks($this))->plan($tool,$r,$c,$args);
         if ($tool==='import_news_draft') throw new RuntimeException('Escribe un artículo propio con create_draft y enlázalo con link_news_item_to_post.');
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->plan($tool,$r,$c,$args);
         $site=$this->siteArg($r,$c,$args);
@@ -203,6 +205,7 @@ final class Content
         if (isset(Editorial::MAP[$plan['tool']])) return (new Editorial($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],SocialActions::WRITE,true)) return (new SocialActions($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],PanelUsers::WRITE,true)) return (new PanelUsers($this))->execute($plan,$actor,$auth,$args);
+        if (in_array($plan['tool'],ReviewLinks::WRITE,true)) return (new ReviewLinks($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],NewsActions::TOOLS,true)) return (new NewsActions($this))->execute($plan,$actor,$auth,$args);
         if (isset(Editor::MAP[$plan['tool']])) return (new Editor($this))->execute($plan,$actor,$auth,$args);
         if ($plan['tool']==='queue_editorial_summary') return $this->executeSummary($plan,$actor,$auth,$args);
