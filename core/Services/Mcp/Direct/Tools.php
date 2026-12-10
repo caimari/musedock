@@ -96,7 +96,7 @@ final class Tools
             }
             if (in_array($tool,['create_draft','update_draft'],true)) {
                 foreach (['title','content','excerpt','seo_title','seo_description','base_locale'] as $f) $properties[$f]=['type'=>'string'];
-                if ($tool==='create_draft') $required=array_merge($required,['title','content']);
+                if ($tool==='create_draft') { $required=array_merge($required,['title','content']); $properties+=Provenance::props(); }
             }
             if (isset(Editorial::MAP[$tool])) { $properties=Editorial::schema($tool);$required=Editorial::required($tool);if(Policy::site($r['id'])===null)$required[]='site_id'; }
             if (isset(SocialActions::MAP[$tool])) { $properties+=SocialActions::schema($tool); $required=array_merge($required,SocialActions::required($tool)); }
@@ -142,6 +142,7 @@ final class Tools
             if (isset(SocialActions::MAP[$tool])) $description=SocialActions::description($tool);
             if (isset(PanelUsers::MAP[$tool])) $description=PanelUsers::description($tool);
             if (isset(ReviewLinks::MAP[$tool])) $description=ReviewLinks::description($tool);
+            if ($tool==='upload_image') $description='Sube una imagen al gestor de medios del sitio desde una URL HTTPS (preferible: p. ej. la URL temporal de un adjunto de MuseRelay; hasta 40 MB, configurable) o desde base64 (hasta 2 MB). Con url: el CMS la descarga UNA vez al crear la solicitud (apply=true), sin seguir redirecciones a otro dominio, y no guarda la URL. sha256 opcional verifica que es el archivo esperado. La foto se optimiza (WebP, ancho máximo 1920 px sin ampliar, orientación EXIF corregida) y se generan variantes de 320, 640 y 960 px; el original no se conserva. Créditos en campos propios (credit_author, credit_holder, credit_license, caption), aparte del alt_text; si la foto trae créditos IPTC/XMP se proponen en el plan (embedded_credits) y se aplican con use_embedded_credits. Si el mismo archivo ya se importó, devuelve la imagen existente. origin e idempotency_key opcionales evitan duplicados. apply=false prepara el plan (no descarga nada); apply=true solicita aprobación. Consulta el resultado con get_request_status: devuelve la URL de la imagen, sus variantes con URL, el ahorro de peso y un fragmento HTML con srcset.';
             $toolScopes=[Policy::READ,$scope];
             if (in_array($tool,['publish_article_with_image','create_and_publish_article'],true)) {
                 $toolScopes=[Policy::READ,Policy::EDITOR,Policy::MEDIA];
@@ -180,11 +181,13 @@ final class Tools
         if (!$def) throw new RuntimeException('Herramienta o permiso no autorizado.');
         $props=(array)$def['inputSchema']['properties'];
         if ($stored && isset($args['password_hash']) && in_array($tool,['create_post','update_post'],true)) { if ((password_get_info($args['password_hash'])['algoName']??'unknown')==='unknown') throw new RuntimeException('Contraseña almacenada no válida.'); $props['password_hash']=['type'=>'string','maxLength'=>200]; }
+        // Solo en una solicitud guardada: la imagen que el CMS descargó al crearla (identificador interno, nunca de un cliente).
+        if ($stored && $tool==='upload_image' && isset($args['staged'])) $props['staged']=['type'=>'string','minLength'=>32,'maxLength'=>32];
         if (array_diff(array_keys($args),array_keys($props)) || array_diff($def['inputSchema']['required'],array_keys($args))) throw new RuntimeException('Argumentos no válidos.');
         if (strlen(Store::json($args))>($tool==='upload_image'?3000000:250000)) throw new RuntimeException('Petición demasiado grande.');
         foreach ($args as $key=>$v) {
             $p=$props[$key]; $type=$p['type'];
-            if (($type==='integer' && !is_int($v)) || ($type==='string' && !is_string($v)) || ($type==='boolean' && !is_bool($v)) || ($type==='array' && (!is_array($v)||!array_is_list($v)))) throw new RuntimeException('Tipo de argumento no válido.');
+            if (($type==='integer' && !is_int($v)) || ($type==='string' && !is_string($v)) || ($type==='boolean' && !is_bool($v)) || ($type==='object' && (!is_array($v) || ($v!==[] && array_is_list($v)))) || ($type==='array' && (!is_array($v)||!array_is_list($v)))) throw new RuntimeException('Tipo de argumento no válido.');
             if ($type==='string' && (mb_strlen($v)>($p['maxLength']??200000) || mb_strlen($v)<($p['minLength']??0))) throw new RuntimeException(isset($p['maxLength'])&&mb_strlen($v)>$p['maxLength']?"Longitud no válida en {$key}: {$p['maxLength']} caracteres como máximo (son ".mb_strlen($v).'). Acórtalo y reenvía.':'Longitud no válida.');
             if (isset($p['minimum']) && $v<$p['minimum'] || isset($p['maximum']) && $v>$p['maximum'] || isset($p['enum']) && !in_array($v,$p['enum'],true)) throw new RuntimeException('Valor no válido.');
             if ($type==='array') {
@@ -204,6 +207,19 @@ final class Tools
             $rid=substr(hash('sha256',$r['id'].':'.$c['id'].':'.$tool.':'.$args['idempotency_key']),0,48);
             $existing=$this->store->one('SELECT * FROM requests WHERE id=? AND resource=? AND client=?',[$rid,$r['id'],$c['id']]);
             if($existing){$saved=$this->store->decode($existing);$incoming=$args;unset($incoming['apply']);if(Policy::fingerprint($incoming)!==Policy::fingerprint($saved['args']))throw new RuntimeException('Clave reutilizada con otros argumentos.');return ['request_id'=>$rid,'status'=>$existing['status'],'result'=>$saved['result']??null];}
+        }
+        // Idempotencia opcional (idempotency_key u origin con message_id) al subir una imagen o crear un borrador:
+        // repetir la petición devuelve la solicitud ya registrada en vez de crear otra cosa.
+        if (in_array($tool,['upload_image','create_draft','create_post'],true) && !empty($args['apply']) && ($idemKey=Provenance::key($tool,$args))!==null) {
+            $rid=substr(hash('sha256',$r['id'].':'.$c['id'].':'.$tool.':'.$idemKey),0,48);
+            $existing=$this->store->one('SELECT * FROM requests WHERE id=? AND resource=? AND client=?',[$rid,$r['id'],$c['id']]);
+            if ($existing) {
+                $saved=$this->store->decode($existing);
+                if ((isset($args['site_id'],$saved['plan']['site_id']) && (int)$args['site_id']!==(int)$saved['plan']['site_id'])
+                    || (isset($args['title'],$saved['plan']['fields']['title']) && $args['title']!==$saved['plan']['fields']['title'])) throw new RuntimeException('Clave reutilizada con otros argumentos.');
+                return ['request_id'=>$rid,'status'=>$existing['status'],'result'=>$saved['result']??null,'duplicate_request'=>true,
+                    'note'=>'Ya existe una solicitud con esa clave u origen: no se crea otra. Consulta su estado con get_request_status.'];
+            }
         }
         if ($tool==='create_and_publish_article') return (new ArticleWorkflow($this->store,$this->content))->call($auth,$args,true);
         if ($tool==='publish_article_with_image') return (new ArticleWorkflow($this->store,$this->content))->call($auth,$args);
@@ -228,6 +244,11 @@ final class Tools
             $this->store->event($r['id'],'tool.read',$g['actor'],['client'=>$c['id'],'tool'=>$tool]); return $result;
         }
         if (empty($r['allow_drafts'])) throw new RuntimeException('Solicitudes de borradores desactivadas en este recurso.');
+        // Imagen por URL: se descarga ya, una sola vez; la solicitud guarda solo un identificador interno y la URL (que puede ser un secreto) desaparece.
+        if ($tool==='upload_image' && !empty($args['apply']) && isset($args['url'])) {
+            $staged=ImageImport::stage($args['url'],$this->content->siteArg($r,$c,$args),$args['sha256']??null);
+            unset($args['url']); $args['staged']=$staged['id'];
+        }
         if (isset($args['password']) && in_array($tool,['create_post','update_post'],true)) { if (strlen($args['password'])<8 || strlen($args['password'])>200) throw new RuntimeException('La contraseña debe tener entre 8 y 200 caracteres.'); $args['password_hash']=password_hash($args['password'],PASSWORD_DEFAULT);unset($args['password']); }
         $plan=$this->content->plan($tool,$r,$c,$args);
         if (!empty($plan['taxonomy']) && (new Taxonomy($this->content))->missing($plan['site_id'],$plan['taxonomy']) && (!Policy::allows($c,$g,Policy::TAXONOMY) || !$this->content->actorActive($r['id'],$g['actor'],Policy::TAXONOMY))) throw new RuntimeException('Crear términos requiere permiso de taxonomías.');

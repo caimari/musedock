@@ -59,7 +59,21 @@ final class Editor
             $p['seo_image']=['type'=>'string','description'=>'Imagen para redes sociales de esta versión (ruta o URL); omítela para usar la portada del artículo.'];
         }
         if (in_array($tool,['list_comments','list_media','list_image_prompts'],true)) { $p['limit']=['type'=>'integer','minimum'=>1,'maximum'=>50]; $p['offset']=['type'=>'integer','minimum'=>0,'maximum'=>1000000]; }
-        if ($tool==='upload_image') { $p['url']=$s; $p['base64']=['type'=>'string','maxLength'=>2800000]; $p['filename']=['type'=>'string','maxLength'=>100]; $p['alt_text']=['type'=>'string','maxLength'=>250]; }
+        if ($tool==='upload_image') {
+            $p['url']=['type'=>'string','maxLength'=>2000,'description'=>'URL HTTPS de la imagen (p. ej. la URL temporal de un adjunto de MuseRelay). Se descarga UNA vez al crear la solicitud (apply=true), solo desde ese dominio (sin seguir redirecciones a otro), con tope de tamaño configurable (40 MB por defecto) y la URL no se guarda en la cola ni en el historial. Alternativa a base64.'];
+            $p['base64']=['type'=>'string','maxLength'=>2800000,'description'=>'Imagen en base64 (hasta 2 MB; para fotos grandes usa url).'];
+            $p['filename']=['type'=>'string','maxLength'=>100];
+            $p['alt_text']=['type'=>'string','maxLength'=>250,'description'=>'Texto alternativo: describe lo que se ve. El crédito va en credit_author/credit_holder, no aquí.'];
+            $p['sha256']=['type'=>'string','minLength'=>64,'maxLength'=>64,'description'=>'Opcional. Huella SHA-256 esperada (64 hex) del archivo original: si lo recibido no coincide, se rechaza.'];
+            $p['caption']=['type'=>'string','maxLength'=>500,'description'=>'Opcional. Pie de foto.'];
+            $p['credit_author']=['type'=>'string','maxLength'=>250,'description'=>'Opcional. Autor o fotógrafo.'];
+            $p['credit_holder']=['type'=>'string','maxLength'=>250,'description'=>'Opcional. Titular de los derechos.'];
+            $p['credit_license']=['type'=>'string','maxLength'=>250,'description'=>'Opcional. Licencia o autorización de publicación.'];
+            $p['use_embedded_credits']=['type'=>'boolean','description'=>'Opcional. Si la foto trae autor, titular, licencia o pie en IPTC/XMP y no los indicas, se usan esos. Sin esto solo se proponen (embedded_credits en el plan).'];
+            $p['usage']=['type'=>'string','enum'=>['featured','content'],'description'=>'Opcional. featured: el HTML devuelto va sin lazy loading y con prioridad alta (candidata a LCP). content (por defecto): lazy loading.'];
+            $p+=Provenance::props();
+        }
+        if ($tool==='create_post') $p+=Provenance::props();
         if ($tool==='generate_image') { $p['prompt']=['type'=>'string','minLength'=>1,'maxLength'=>4000]; $p['size']=['type'=>'string','maxLength'=>9,'pattern'=>'^[0-9]{3,4}x[0-9]{3,4}$','description'=>'Consulta list_image_options. MiniMax admite dimensiones explícitas entre 512 y 2048 px, múltiplos de 8. Otros proveedores tienen sus propios límites.']; $p['quality']=['type'=>'string','enum'=>['standard','hd']]; $p['alt_text']=['type'=>'string','maxLength'=>250]; }
         return $p;
     }
@@ -239,7 +253,8 @@ final class Editor
             if (trim($fields['title'])==='' || trim($fields['content'])==='') throw new RuntimeException('La traducción necesita título y contenido.');
         } elseif (in_array($tool,['upload_image','generate_image'],true)) $fields=(new Media($this->content))->plan($tool,$site,$args);
         else throw new RuntimeException('Operación no autorizada.');
-        return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$tax,'source'=>$source,'translations'=>$taxonomyTranslations??null,'result_status'=>$tool==='schedule_post'?'scheduled':($fields['status']??'saved')];
+        return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$tax,'source'=>$source,'translations'=>$taxonomyTranslations??null,'result_status'=>$tool==='schedule_post'?'scheduled':($fields['status']??'saved')]
+            +(isset($args['origin'])&&$tool==='create_post'?['origin'=>Provenance::origin($args['origin'])]:[]);
     }
     private function quote(string $name): string { return $this->content->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?'`'.$name.'`':'"'.$name.'"'; }
     private function insert(string $table,array $row): int

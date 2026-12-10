@@ -369,12 +369,21 @@
                 $__img = 'data:' . $__mime . ';base64,' . base64_encode($__raw);
             }
         }
+        // Imagen que el CMS descargó por URL al crear la solicitud (la URL no se guarda): miniatura de la copia preparada.
+        if ($__img === null && ($__plan['tool'] ?? '') === 'upload_image' && !empty($request['payload']['args']['staged'])) {
+            $__img = \Screenart\Musedock\Services\Mcp\Direct\ImageImport::preview((string) $request['payload']['args']['staged'], (string) ($__f['sha256'] ?? ''));
+            $__mime = (string) ($__f['mime_type'] ?? '');
+        }
       @endphp
       <div class="border rounded p-3 mb-3"><p>Solicitud {{ $request['id'] }} · caduca en {{ max(0,$request['expires']-time()) }} segundos</p>
       @if($__img)
         <div class="d-flex gap-3 align-items-start mb-3">
           <button type="button" class="mcp-thumb" data-mcp-zoom title="Ampliar la imagen" aria-label="Ampliar la imagen"><img src="{{ $__img }}" alt="{{ $__f['alt_text'] ?? 'Imagen pendiente de aprobar' }}"><span class="mcp-thumb-lupa" aria-hidden="true"><i class="bi bi-zoom-in"></i></span></button>
-          <div class="small"><strong>{{ $__f['filename'] ?? 'imagen' }}</strong><br>{{ $__mime }} · {{ number_format(((int) ($__f['bytes'] ?? 0)) / 1024, 0, ',', '.') }} KB<br>Texto alternativo: {{ $__f['alt_text'] ?? '—' }}<br><span class="text-muted">Pulsa la imagen para verla ampliada.</span></div>
+          <div class="small"><strong>{{ $__f['filename'] ?? 'imagen' }}</strong><br>{{ $__mime }} · {{ number_format(((int) ($__f['bytes'] ?? 0)) / 1024, 0, ',', '.') }} KB @if(!empty($__f['width'])) · {{ (int) $__f['width'] }}×{{ (int) $__f['height'] }} px @endif @if(!empty($__f['source_host'])) · desde {{ $__f['source_host'] }} @endif<br>Texto alternativo: {{ $__f['alt_text'] ?? '—' }}
+            @if(!empty($__f['credit_author']) || !empty($__f['credit_holder']) || !empty($__f['credit_license']) || !empty($__f['caption']))<br>Crédito: {{ implode(' · ', array_filter([$__f['credit_author'] ?? null, $__f['credit_holder'] ?? null, $__f['credit_license'] ?? null])) ?: '—' }}@if(!empty($__f['caption'])) · Pie: {{ $__f['caption'] }}@endif @endif
+            @if(!empty($__f['embedded_credits']))<br><span class="text-muted">La foto trae créditos incrustados (se proponen en el plan): {{ implode(' · ', array_map('strval', $__f['embedded_credits'])) }}</span>@endif
+            @if(!empty($__f['duplicate_of']))<br><strong class="text-warning">Ya importada como imagen #{{ (int) $__f['duplicate_of'] }}: no se sube otra copia.</strong>@endif
+            <br><span class="text-muted">Pulsa la imagen para verla ampliada.</span></div>
         </div>
       @endif
       <details><summary>Revisar el plan y el contenido</summary><pre class="text-wrap border p-2">{{ json_encode($request['payload']['plan'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) }}</pre></details>

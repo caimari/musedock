@@ -12,12 +12,19 @@ final class Media
     public function __construct(private Content $content) {}
     public function one(int $id,int $site): array
     {
-        $row=$this->content->query("SELECT id,tenant_id,filename,mime_type,alt_text,public_token,slug,seo_filename,metadata,created_at FROM media WHERE id=? AND COALESCE(tenant_id,0)=? AND mime_type LIKE 'image/%'",[$id,$site])[0]??null;
+        $row=$this->content->query("SELECT id,tenant_id,filename,mime_type,alt_text,caption,public_token,slug,seo_filename,metadata,created_at FROM media WHERE id=? AND COALESCE(tenant_id,0)=? AND mime_type LIKE 'image/%'",[$id,$site])[0]??null;
         if (!$row) throw new RuntimeException('Imagen no disponible en este sitio.');
         $row['url']=$this->publicUrl($row);
         $metadata=json_decode($row['metadata']??'{}',true)?:[];
         $row['generation']=$metadata['ai_generation']??null;
         $row['resolution']=$metadata['ai_generation']['actual_resolution']??($metadata['original_resolution']??null);
+        // Optimización, variantes responsivas, créditos y origen (solo si la imagen los tiene).
+        if (!empty($metadata['optimization'])) $row['optimization']=$metadata['optimization']+['processing'=>'done'];
+        if (!empty($metadata['variants'])) $row['variants']=array_map(fn($v)=>$v+['url'=>$row['url'].'?size=w'.(int)$v['width']],$metadata['variants']);
+        if (!empty($metadata['rights'])) $row['credits']=$metadata['rights'];
+        if (!empty($metadata['embedded_credits'])) $row['embedded_credits']=$metadata['embedded_credits'];
+        if (!empty($metadata['source'])) $row['source']=$metadata['source'];
+        if (!empty($metadata['origin'])) $row['origin']=$metadata['origin'];
         unset($row['public_token'],$row['metadata']); return $row;
     }
     private function publicUrl(array $row): string
@@ -86,18 +93,74 @@ final class Media
             if (mb_strlen($args['prompt'])>$options['max_prompt_length']) throw new RuntimeException('El prompt supera el límite del proveedor: '.$options['max_prompt_length'].' caracteres.');
             return $f+['prompt'=>SafeHtml::plain($args['prompt']),'size'=>$size,'quality'=>$args['quality']??'standard','provider_id'=>(int)$provider['id'],'provider_name'=>$provider['name'],'model'=>$provider['model']??null,'uses_site_ai_quota'=>true];
         }
-        if (isset($args['url'])===isset($args['base64'])) throw new RuntimeException('Indica una URL pública o una imagen base64, solo una.');
+        // Una sola fuente: url (se descarga una vez al crear la solicitud y no se guarda), base64, o la imagen ya preparada por la solicitud.
+        if ((isset($args['url'])?1:0)+(isset($args['base64'])?1:0)+(isset($args['staged'])?1:0)!==1) throw new RuntimeException('Indica una URL HTTPS o una imagen base64, solo una.');
         $f['filename']=$args['filename']??'imagen';
+        $expected=null;
+        if (isset($args['sha256'])) {
+            if (!is_string($args['sha256']) || !preg_match('/^[a-fA-F0-9]{64}$/D',$args['sha256'])) throw new RuntimeException('El sha256 esperado debe tener 64 caracteres hexadecimales.');
+            $expected=strtolower($args['sha256']);
+        }
+        // Créditos y derechos (campos propios, aparte del texto alternativo) y origen.
+        foreach (['credit_author'=>250,'credit_holder'=>250,'credit_license'=>250,'caption'=>500] as $k=>$max) {
+            if (isset($args[$k]) && trim((string)$args[$k])!=='') $f[$k]=mb_substr(SafeHtml::plain((string)$args[$k]),0,$max);
+        }
+        if (!empty($args['use_embedded_credits'])) $f['use_embedded_credits']=true;
+        if (isset($args['usage'])) $f['usage']=in_array($args['usage'],['featured','content'],true)?$args['usage']:'content';
+        if (($origin=Provenance::origin($args['origin']??null))!==null) $f['origin']=$origin;
         if (isset($args['base64'])) {
             $data=base64_decode($args['base64'],true); if ($data===false) throw new RuntimeException('Base64 no válido.');
             $mime=self::validateImage($data,2097152);
-            return $f+['sha256'=>hash('sha256',$data),'mime_type'=>$mime,'bytes'=>strlen($data),'source'=>'base64'];
+            $sha=hash('sha256',$data);
+            if ($expected!==null && !hash_equals($expected,$sha)) throw new RuntimeException('La huella SHA-256 de la imagen no coincide con la esperada: no se importa.');
+            $dim=@getimagesizefromstring($data);
+            return $this->describe($f+['sha256'=>$sha,'mime_type'=>$mime,'bytes'=>strlen($data),'source'=>'base64','width'=>(int)$dim[0],'height'=>(int)$dim[1]],$site,$data,null);
         }
-        $parts=parse_url($args['url']);
-        if (!$parts || ($parts['scheme']??'')!=='https' || isset($parts['user']) || isset($parts['pass']) || empty($parts['host']) || strlen($args['url'])>2000 || preg_match('/[\\\\\x00-\x20]/',$args['url'])) throw new RuntimeException('Usa una URL HTTPS pública sin credenciales.');
-        // Literal local IPs are denied before any external request. DNS is checked and pinned on execution.
-        if (filter_var(trim($parts['host'],'[]'),FILTER_VALIDATE_IP) && !UrlGuard::isPublicIp(trim($parts['host'],'[]'))) throw new RuntimeException('No se permiten imágenes de redes internas.');
-        return $f+['url'=>$args['url'],'source'=>'public_url','max_bytes'=>10485760];
+        if (isset($args['staged'])) {
+            $m=is_string($args['staged'])?ImageImport::meta($args['staged']):null;
+            if (!$m || (int)$m['site']!==$site) throw new RuntimeException('La imagen preparada ya no está disponible (caducó o se usó): repite la solicitud.');
+            if ($expected!==null && !hash_equals($expected,$m['sha256'])) throw new RuntimeException('La huella SHA-256 de la imagen no coincide con la esperada: no se importa.');
+            return $this->describe($f+['sha256'=>$m['sha256'],'mime_type'=>$m['mime'],'bytes'=>(int)$m['bytes'],'source'=>'url','source_host'=>$m['host'],'width'=>(int)$m['width'],'height'=>(int)$m['height']],$site,null,ImageImport::path($args['staged']));
+        }
+        // Solo vista previa del plan (apply=false): no se descarga nada y la URL no se repite en la respuesta.
+        $parts=ImageImport::checkUrl((string)$args['url']);
+        $f+=['source'=>'url','source_host'=>strtolower(trim($parts['host'],'[]')),'download'=>'pendiente: se descarga una sola vez al crear la solicitud (apply=true)'];
+        if ($expected!==null) $f['expected_sha256']=$expected;
+        return $f;
+    }
+    /** Propuesta de créditos incrustados (IPTC/XMP) y aviso de duplicado; ninguna de las dos cosas se aplica sola. */
+    private function describe(array $plan,int $site,?string $data,?string $path): array
+    {
+        $tmp=null;
+        if ($path===null && $data!==null) { $tmp=tempnam(sys_get_temp_dir(),'cms_mcp_meta_'); chmod($tmp,0600); file_put_contents($tmp,$data); $path=$tmp; }
+        try {
+            $embedded=array_filter(\Screenart\Musedock\Services\ImageMeta::embeddedCredits((string)$path),static fn($v)=>$v!==null && $v!=='');
+            if ($embedded) $plan['embedded_credits']=$embedded;
+        } finally { if ($tmp) @unlink($tmp); }
+        $dup=$this->duplicate($site,$plan['sha256']);
+        if ($dup) $plan['duplicate_of']=$dup;
+        return $plan;
+    }
+    /** Imagen del mismo sitio importada antes con exactamente este archivo (huella del original recibido). */
+    private function duplicate(int $site,string $sha): ?int
+    {
+        $needle='%'.chr(34).'source_sha256'.chr(34).':'.chr(34).$sha.chr(34).'%';
+        $filter=match($this->content->db->getAttribute(\PDO::ATTR_DRIVER_NAME)) { 'pgsql'=>'metadata::text LIKE ?', 'mysql'=>'CAST(metadata AS CHAR) LIKE ?', default=>'metadata LIKE ?' };
+        $row=$this->content->query("SELECT id FROM media WHERE COALESCE(tenant_id,0)=? AND {$filter} ORDER BY id LIMIT 1",[$site,$needle])[0]??null;
+        return $row?(int)$row['id']:null;
+    }
+    /** Ajustes de optimización del sitio (img_opt_enabled, img_max_width, img_webp_quality, img_variant_widths). */
+    private function siteImagePolicy(int $site): array
+    {
+        $keys=['img_opt_enabled','img_max_width','img_webp_quality','img_variant_widths'];
+        $k=$this->content->db->getAttribute(\PDO::ATTR_DRIVER_NAME)==='mysql'?'`key`':'"key"';
+        try {
+            $rows=$site>0
+                ? $this->content->query("SELECT {$k} AS k,value AS v FROM tenant_settings WHERE tenant_id=? AND {$k} IN (?,?,?,?)",array_merge([$site],$keys))
+                : $this->content->query("SELECT {$k} AS k,value AS v FROM settings WHERE {$k} IN (?,?,?,?)",$keys);
+        } catch (\Throwable $e) { $rows=[]; }
+        $raw=[]; foreach ($rows as $r) $raw[$r['k']]=$r['v'];
+        return \Screenart\Musedock\Services\ImageOptimizer::policy($raw);
     }
     public static function validateImage(string $data,int $limit): string
     {
@@ -132,24 +195,113 @@ final class Media
                 $id=0;foreach($row as $m) if(!empty($m['public_token']) && $this->publicUrl($m)===$result['local_path']) $id=(int)$m['id'];
                 if (!$id) throw new RuntimeException('No se pudo localizar la imagen generada en el sitio autorizado.');
             } else {
-                $data=isset($args['base64'])?base64_decode($args['base64'],true):UrlGuard::fetch($args['url'],10485760,20);
-                if (!is_string($data)) throw new RuntimeException('No se pudo descargar una imagen pública válida.');
-                $mime=self::validateImage($data,isset($args['base64'])?2097152:10485760);
-                if ($site) {
-                    $t=$GLOBALS['tenant']; $quota=(int)($t['storage_quota_mb']??1024)*1048576;
-                    if ((int)($t['storage_used_bytes']??0)+strlen($data)*3>$quota) throw new RuntimeException('No hay espacio suficiente para la imagen y sus miniaturas.');
+                $f=$this->plan('upload_image',$site,$args);
+                $stagedId=isset($args['staged'])?(string)$args['staged']:null;
+                $file=null; $ownTmp=false; $opt=null;
+                try {
+                    if ($stagedId!==null) {
+                        $file=ImageImport::path($stagedId); if (!$file) throw new RuntimeException('La imagen preparada ya no está disponible: repite la solicitud.');
+                        if (!hash_equals($f['sha256'],(string)hash_file('sha256',$file))) throw new RuntimeException('La imagen preparada no coincide con la solicitud aprobada.');
+                        $mime=$f['mime_type'];
+                    } else {
+                        $data=base64_decode($args['base64'],true); if ($data===false) throw new RuntimeException('Base64 no válido.');
+                        $mime=self::validateImage($data,2097152);
+                        $file=tempnam(sys_get_temp_dir(),'cms_mcp_image_'); chmod($file,0600); file_put_contents($file,$data); $ownTmp=true; unset($data);
+                    }
+                    if (!empty($f['duplicate_of'])) {
+                        $id=(int)$f['duplicate_of']; $duplicate=true; // ya estaba importada: no se sube otra copia
+                    } else {
+                        $size=(int)filesize($file);
+                        if ($site) {
+                            $t=$GLOBALS['tenant']; $quota=(int)($t['storage_quota_mb']??1024)*1048576;
+                            if ((int)($t['storage_used_bytes']??0)+$size*3>$quota) throw new RuntimeException('No hay espacio suficiente para la imagen y sus miniaturas.');
+                        }
+                        $embedded=\Screenart\Musedock\Services\ImageMeta::embeddedCredits($file); // antes de optimizar: al recomprimir se pierden
+                        $policy=$this->siteImagePolicy($site);
+                        $opt=\Screenart\Musedock\Services\ImageOptimizer::optimize($file,$mime,$policy);
+                        $upload=$opt?$opt['path']:$file; $upMime=$opt?'image/webp':$mime;
+                        $ext=match($upMime){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'};
+                        $result=(new \MediaManager\Controllers\MediaController())->uploadFromFile($upload,$upMime,$site?:null,['original_name'=>substr(preg_replace('/[^a-zA-Z0-9_-]+/','-',$args['filename']??'imagen'),0,80).'.'.$ext,'user_id'=>null,'disk'=>'media']);
+                        $id=(int)($result['id']??0); if(!$id) throw new RuntimeException('No se pudo guardar la imagen.');
+                        $this->finishUpload($id,$site,$f,$opt,$policy,$embedded,$upMime);
+                    }
+                } finally {
+                    if ($opt) @unlink($opt['path']);
+                    if ($ownTmp && $file) @unlink($file);
+                    if ($stagedId!==null) ImageImport::discard($stagedId);
                 }
-                $ext=match($mime){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'};
-                $file=tempnam(sys_get_temp_dir(),'cms_mcp_image_'); chmod($file,0600); file_put_contents($file,$data);
-                try { $result=(new \MediaManager\Controllers\MediaController())->uploadFromFile($file,$mime,$site?:null,['original_name'=>substr(preg_replace('/[^a-zA-Z0-9_-]+/','-',$args['filename']??'imagen'),0,80).'.'.$ext,'user_id'=>null,'disk'=>'media']); }
-                finally { @unlink($file); }
-                $id=(int)($result['id']??0); if(!$id) throw new RuntimeException('No se pudo guardar la imagen.');
             }
-            $alt=mb_substr(SafeHtml::plain($args['alt_text']??($args['prompt']??'')),0,250);
-            $update=$this->content->db->prepare('UPDATE media SET alt_text=? WHERE id=? AND COALESCE(tenant_id,0)=?');
-            $update->bindValue(1,$alt);$update->bindValue(2,$id,\PDO::PARAM_INT);$update->bindValue(3,$site,\PDO::PARAM_INT);$update->execute();
+            if (empty($duplicate)) {
+                $alt=mb_substr(SafeHtml::plain($args['alt_text']??($args['prompt']??'')),0,250);
+                $update=$this->content->db->prepare('UPDATE media SET alt_text=? WHERE id=? AND COALESCE(tenant_id,0)=?');
+                $update->bindValue(1,$alt);$update->bindValue(2,$id,\PDO::PARAM_INT);$update->bindValue(3,$site,\PDO::PARAM_INT);$update->execute();
+            }
             $media=$this->one($id,$site);
-            return ['id'=>$id,'site_id'=>$site,'status'=>'saved','media'=>$media,'html'=>'<img src="'.htmlspecialchars($media['url'],ENT_QUOTES).'" alt="'.htmlspecialchars($alt,ENT_QUOTES).'" loading="lazy">'];
+            $alt=$media['alt_text']??($alt??'');
+            return ['id'=>$id,'site_id'=>$site,'status'=>'saved','duplicate'=>!empty($duplicate),'media'=>$media,'html'=>$this->figure($media,$alt,($f['usage']??'content'))]
+                +(!empty($duplicate)?['note'=>'Esta imagen ya estaba importada en el sitio (misma huella): se devuelve la existente y no se sube otra copia.']:[]);
         });
+    }
+    /** Tras subir: huella y origen del original, optimización, créditos, variantes responsivas y pie. */
+    private function finishUpload(int $id,int $site,array $f,?array $opt,array $policy,array $embedded,string $storedMime): void
+    {
+        $row=$this->content->query('SELECT metadata,path FROM media WHERE id=? AND COALESCE(tenant_id,0)=?',[$id,$site])[0]??null;
+        if (!$row) return;
+        $meta=json_decode((string)($row['metadata']??''),true)?:[];
+        $meta['source_sha256']=$f['sha256'];
+        $meta['source']=['sha256'=>$f['sha256'],'bytes'=>(int)$f['bytes'],'mime'=>$f['mime_type'],'width'=>(int)$f['width'],'height'=>(int)$f['height'],'via'=>$f['source'],'imported_at'=>gmdate('c')]
+            +(isset($f['source_host'])?['host'=>$f['source_host']]:[]);
+        $meta['original_resolution']=$f['width'].'x'.$f['height'];
+        $finalW=$opt?$opt['width']:(int)$f['width'];
+        if ($opt) {
+            $meta['optimization']=['format'=>'webp','quality'=>$policy['quality'],'max_width'=>$policy['max_width'],'width'=>$opt['width'],'height'=>$opt['height'],'bytes'=>$opt['bytes'],
+                'original_bytes'=>$opt['original_bytes'],'reduction_percent'=>$opt['original_bytes']>0?(int)round(100*(1-$opt['bytes']/$opt['original_bytes'])):0,
+                'orientation_fixed'=>$opt['orientation']!==1,'has_alpha'=>$opt['has_alpha']]
+                +($opt['icc']==='other'?['color_profile_warning'=>'El original traía un perfil de color distinto de sRGB; no se ha convertido.']:[]);
+        } else {
+            $meta['optimization']=['format'=>substr($storedMime,6),'unchanged'=>true,'bytes'=>(int)$f['bytes'],'note'=>'Ya era ligera o no admite optimización (GIF, SVG o fuera del ancho máximo); se conserva tal cual.'];
+        }
+        // Créditos propios (aparte del alt); los incrustados solo se aplican si se pidió y no se escribió otro valor.
+        $rights=[];
+        foreach (['author'=>'credit_author','holder'=>'credit_holder','license'=>'credit_license'] as $k=>$arg) if (!empty($f[$arg])) $rights[$k]=$f[$arg];
+        $caption=$f['caption']??null;
+        if ($embedded) $meta['embedded_credits']=array_filter($embedded);
+        if (!empty($f['use_embedded_credits'])) {
+            foreach (['author','holder','license'] as $k) if (empty($rights[$k]) && !empty($embedded[$k])) $rights[$k]=$embedded[$k];
+            if ($caption===null && !empty($embedded['caption'])) $caption=$embedded['caption'];
+        }
+        if ($rights) $meta['rights']=$rights;
+        if (!empty($f['origin'])) $meta['origin']=$f['origin'];
+        // Variantes responsivas (WebP, nunca más anchas que la imagen).
+        $root=(defined('APP_ROOT')?APP_ROOT:dirname(__DIR__,5)).'/storage/app/media';
+        $srcFile=$root.'/'.ltrim((string)$row['path'],'/');
+        $variants=[];
+        if (is_file($srcFile)) foreach ($policy['variants'] as $w) {
+            if ($w>=$finalW) continue;
+            $dst=$root.'/'.dirname(ltrim((string)$row['path'],'/')).'/w'.$w.'/'.pathinfo((string)$row['path'],PATHINFO_FILENAME).'_w'.$w.'.webp';
+            $v=\Screenart\Musedock\Services\ImageOptimizer::variant($srcFile,$dst,$w,$policy['quality']);
+            if ($v) $variants[]=['width'=>$v['width'],'height'=>$v['height'],'bytes'=>$v['bytes'],'mime'=>'image/webp'];
+        }
+        if ($variants) $meta['variants']=$variants;
+        $update=$this->content->db->prepare('UPDATE media SET metadata=?,caption=? WHERE id=? AND COALESCE(tenant_id,0)=?');
+        $update->bindValue(1,json_encode($meta,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
+        $update->bindValue(2,$caption);$update->bindValue(3,$id,\PDO::PARAM_INT);$update->bindValue(4,$site,\PDO::PARAM_INT);$update->execute();
+    }
+    /** <figure> con srcset, sin lazy en la imagen principal (candidata a LCP) y crédito/pie visibles junto a la foto. */
+    private function figure(array $media,string $alt,string $usage): string
+    {
+        $e=fn($s)=>htmlspecialchars((string)$s,ENT_QUOTES);
+        $featured=$usage==='featured';
+        $width=(int)($media['optimization']['width']??0);
+        $srcset=[];
+        foreach ($media['variants']??[] as $v) $srcset[]=$e($v['url']).' '.(int)$v['width'].'w';
+        if ($srcset && $width) $srcset[]=$e($media['url']).' '.$width.'w';
+        $img='<img src="'.$e($media['url']).'" alt="'.$e($alt).'"'
+            .($width?' width="'.$width.'" height="'.(int)($media['optimization']['height']??0).'"':'')
+            .($srcset?' srcset="'.implode(', ',$srcset).'" sizes="'.($featured?'(min-width: 1200px) 1200px, 100vw':'(min-width: 768px) 720px, 100vw').'"':'')
+            .($featured?' fetchpriority="high" decoding="async"':' loading="lazy" decoding="async"').'>';
+        $credit=array_filter([$media['credits']['author']??null,$media['credits']['holder']??null]);
+        $line=trim(($media['caption']??'').($credit?' '.($media['caption']?'· ':'').'Foto: '.implode(' / ',array_unique($credit)):''));
+        return $line!==''?'<figure>'.$img.'<figcaption>'.$e($line).'</figcaption></figure>':$img;
     }
 }

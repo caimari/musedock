@@ -271,6 +271,10 @@ class MediaServeController
                 if ($size === 'large') {
                     return $this->serveLarge($media->path);
                 }
+                // Variantes responsivas por ancho (?size=w640): las genera la subida por MCP; si falta, se crea al pedirla.
+                if (is_string($size) && preg_match('/^w(320|480|640|800|960|1280|1600)$/D', $size, $wm)) {
+                    return $this->serveWidthVariant($media->path, (int) $wm[1]);
+                }
                 return $this->serve($media->path);
             }
 
@@ -330,6 +334,10 @@ class MediaServeController
                 }
                 if ($size === 'large') {
                     return $this->serveLarge($media->path);
+                }
+                // Variantes responsivas por ancho (?size=w640): las genera la subida por MCP; si falta, se crea al pedirla.
+                if (is_string($size) && preg_match('/^w(320|480|640|800|960|1280|1600)$/D', $size, $wm)) {
+                    return $this->serveWidthVariant($media->path, (int) $wm[1]);
                 }
                 return $this->serve($media->path);
             }
@@ -434,7 +442,7 @@ class MediaServeController
      * Genera una variante WebP que falta (imágenes importadas o subidas antes de que
      * existieran las variantes). Devuelve la ruta creada o null si no se puede.
      */
-    private function generateMissingVariant(string $sourceFile, string $targetFile, int $maxSide): ?string
+    private function generateMissingVariant(string $sourceFile, string $targetFile, int $maxSide, bool $byWidth = false): ?string
     {
         $root = APP_ROOT . '/storage/app/media';
         if (!function_exists('imagewebp') || !is_file($sourceFile)
@@ -469,7 +477,7 @@ class MediaServeController
             if (!$src) {
                 return null;
             }
-            $ratio = min($maxSide / $w, $maxSide / $h, 1);
+            $ratio = $byWidth ? min($maxSide / $w, 1) : min($maxSide / $w, $maxSide / $h, 1);
             $nw = max(1, (int) round($w * $ratio));
             $nh = max(1, (int) round($h * $ratio));
             $dst = imagecreatetruecolor($nw, $nh);
@@ -525,6 +533,32 @@ class MediaServeController
         }
 
         // Fallback: servir el original
+        return $this->serve($path);
+    }
+
+    /**
+     * Sirve la variante responsiva de un ancho dado (WebP). Si no existe, la genera una vez; si no se puede
+     * (formato no admitido o imagen no más ancha), sirve el original.
+     */
+    private function serveWidthVariant(string $path, int $width)
+    {
+        $path = $this->sanitizePath($path);
+        if (empty($path)) {
+            return $this->notFound();
+        }
+        $dir = dirname($path);
+        $filename = pathinfo($path, PATHINFO_FILENAME);
+        $storageRoot = defined('APP_ROOT') ? APP_ROOT . '/storage/app/media' : '';
+        if ($storageRoot) {
+            $target = $storageRoot . '/' . $dir . '/w' . $width . '/' . $filename . '_w' . $width . '.webp';
+            if (is_file($target)) {
+                return $this->serveLocalFile($target);
+            }
+            $generated = $this->generateMissingVariant($storageRoot . '/' . $path, $target, $width, true);
+            if ($generated !== null) {
+                return $this->serveLocalFile($generated);
+            }
+        }
         return $this->serve($path);
     }
 

@@ -197,7 +197,8 @@ final class Content
             $fields=$this->fields(array_filter(array_intersect_key($snapshot,array_flip(['title','content','excerpt','base_locale','seo_title','seo_description'])),fn($v)=>$v!==null));
         } elseif ($tool!=='create_draft') throw new RuntimeException('Operación no autorizada.');
         if ($tool!=='update_draft' && (empty($fields['title']) || empty($fields['content']))) throw new RuntimeException('Indica título y contenido.');
-        return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$this->taxonomy($site,$args),'source'=>$snapshot,'result_status'=>'draft'];
+        return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$this->taxonomy($site,$args),'source'=>$snapshot,'result_status'=>'draft']
+            +(isset($args['origin'])&&$tool==='create_draft'?['origin'=>Provenance::origin($args['origin'])]:[]);
     }
     public function execute(array $plan,int $actor,?array $auth=null, array $args=[]): array
     {
