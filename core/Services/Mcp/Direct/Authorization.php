@@ -6,6 +6,10 @@ use RuntimeException;
 /** Authorization Code + S256, exact resource binding, rotating one-use refresh tokens. */
 final class Authorization
 {
+    /** Segundos durante los que repetir un refresco ya usado se trata como un reintento, no como un robo. */
+    public const REFRESH_GRACE = 45;
+    /** Repeticiones máximas de un mismo refresco dentro del margen. */
+    public const REFRESH_REPLAYS = 3;
     public function __construct(public Store $store) {}
     public function createClient(string $resource, string $name, string $callback, array $scopes, array $sites = [], array $groups = [], string $networks = ''): array
     {
@@ -126,11 +130,22 @@ final class Authorization
             $t=$this->store->decode($row);
             if (!$t || $t['client']!==$c['id'] || $t['resource']!==$r['url']) throw new RuntimeException('Refresh token no válido.');
             if (!empty($t['used'])) {
+                // Repetición inmediata del mismo refresco (se perdió la respuesta, reintento por red cortada): no es un robo.
+                // Dentro del margen se entrega un par nuevo equivalente, sin revocar, y con un máximo de repeticiones.
+                // Pasado el margen, reutilizarlo sí revoca toda la familia.
+                $usedAt=(int)($t['used_at']??0);
+                if ($usedAt>0 && time()-$usedAt<=self::REFRESH_GRACE && (int)($t['replays']??0)<self::REFRESH_REPLAYS) {
+                    $g=$this->store->grant($t['grant']);
+                    if ($t['expires']<=time() || !$g || !Policy::active($r,$c,$g)) throw new RuntimeException('Token caducado o revocado.');
+                    $t['replays']=(int)($t['replays']??0)+1; $this->store->run('UPDATE tokens SET data=? WHERE hash=?',[Store::json($t),$hash]);
+                    $this->store->event($r['id'],'token.refresh_replayed',(int)($g['actor']??0),['client'=>$c['id'],'seconds'=>time()-$usedAt,'replay'=>$t['replays']]);
+                    return $this->issue($g,$row['family'],$r['url']);
+                }
                 $this->revokeFamily($row['family']); $failure='Refresh token reutilizado; familia revocada.'; return null;
             }
             $g=$this->store->grant($t['grant']);
             if ($t['expires']<=time() || !$g || !Policy::active($r,$c,$g)) throw new RuntimeException('Token caducado o revocado.');
-            $t['used']=true; $this->store->run('UPDATE tokens SET data=? WHERE hash=?',[Store::json($t),$hash]);
+            $t['used']=true; $t['used_at']=time(); $this->store->run('UPDATE tokens SET data=? WHERE hash=?',[Store::json($t),$hash]);
             return $this->issue($g,$row['family'],$r['url']);
         });
         if ($failure) throw new RuntimeException($failure);

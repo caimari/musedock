@@ -94,6 +94,9 @@ $pending=$tools->call('create_draft',$refreshAuth,['title'=>'Revocado','content'
 $refresh=['grant_type'=>'refresh_token','resource'=>'https://cms.example/mcp','refresh_token'=>$rt['refresh_token']];
 $rotated=$oauth->exchange($rc,$refresh);
 check($rotated['refresh_token']!==$rt['refresh_token'],'refresh rotation');
+// Pasado el margen de gracia (un reintento inmediato sí se admite, ver lifecycle_checks.php), reutilizar un refresco revoca.
+$ageToken=function(string $raw) use($store){ $h=hash('sha256',$raw); $t=$store->decode($store->one('SELECT * FROM tokens WHERE hash=?',[$h])); $t['used_at']=time()-3600; $store->run('UPDATE tokens SET data=? WHERE hash=?',[Store::json($t),$h]); };
+$ageToken($rt['refresh_token']);
 denied(fn()=>$oauth->exchange($rc,$refresh),'refresh replay denied');
 denied(fn()=>$oauth->access('main',$rotated['access_token']),'refresh replay revokes new access');
 denied(fn()=>$tools->decide('main',$pending['request_id'],7,true),'revocation invalidates pending requests');
