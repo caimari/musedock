@@ -80,7 +80,7 @@ final class PanelAccountSecurity
         $resources=$type==='super_admin'?['main','plugin:cross-publisher','plugin:news-aggregator']:[ 'tenant:'.$tenant, \Screenart\Musedock\Services\Mcp\Direct\Policy::tenantNews((int)$tenant) ];
         foreach($resources as $resource)foreach($store->all('SELECT data FROM grants WHERE resource=?',[$resource]) as $row) {
             $grant=$store->decode($row);
-            if((int)($grant['actor']??0)===($type==='user'?-$id:$id)){ $grant['active']=false;$store->putGrant($grant); }
+            if((int)($grant['actor']??0)===($type==='user'?-$id:$id)){ $wasActive=!empty($grant['active']); $grant['active']=false;$store->putGrant($grant); if($wasActive)\Screenart\Musedock\Services\Mcp\Direct\ConnectionNotice::died($store,$grant,\Screenart\Musedock\Services\Mcp\Direct\ConnectionNotice::ACCOUNT_CHANGED); }
         }
     }
     public static function emailChanged(?int $tenant,string $oldEmail,bool $passwordOnly=false): void

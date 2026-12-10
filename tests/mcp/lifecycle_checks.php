@@ -89,3 +89,61 @@ $ok=$tools->call('create_draft',$expAuth,['title'=>'Aprobada a tiempo','content'
 $tools->decide('main',$ok['request_id'],7,true);
 $store->run('UPDATE requests SET expires=? WHERE id=?',[time()-1,$ok['request_id']]);
 check($tools->call('get_request_status',$expAuth,['request_id'=>$ok['request_id']])['status']==='completed','una solicitud ya completada sigue completed aunque pase su caducidad');
+
+// --- 5) Aviso a quien autorizó la conexión cuando esta muere
+use Screenart\Musedock\Services\Mcp\Direct\ConnectionNotice;
+$mails=[]; $sendOk=true;
+ConnectionNotice::$sender=function($to,$s,$h,$t) use(&$mails,&$sendOk){ if(!$sendOk) return false; $mails[]=compact('to','s','h','t'); return true; };
+ConnectionNotice::$recipient=fn($g)=>'admin@example.test';
+ConnectionNotice::flush($store); $mails=[]; // las muertes de las pruebas anteriores ya generaron avisos pendientes: se vacían
+$grantOf=fn(array $client)=>$store->decode($store->one('SELECT data FROM grants WHERE client=?',[$client['id']]));
+$diedEvents=fn(string $reason)=>count(array_filter($store->all("SELECT detail FROM events WHERE action='connection.died'"),fn($e)=>(json_decode($e['detail'],true)['reason']??'')===$reason));
+// a) refresco reutilizado pasado el margen
+[, $tkA, $cA]=connection($oauth,'main',[Policy::READ]);
+$reqA=['grant_type'=>'refresh_token','resource'=>'https://cms.example/mcp','refresh_token'=>$tkA['refresh_token']];
+$oauth->exchange($cA,$reqA); $grantAge($tkA['refresh_token'],Authorization::REFRESH_GRACE+5);
+$diedBeforeA=$diedEvents('refresh_reused');
+denied(fn()=>$oauth->exchange($cA,$reqA),'refresco reutilizado pasado el margen: rechazado');
+check($diedEvents('refresh_reused')===$diedBeforeA+1 && !$mails,'queda apuntado (connection.died) y no sale ningún correo dentro de la petición');
+check(ConnectionNotice::flush($store)===1 && count($mails)===1 && $mails[0]['to']==='admin@example.test','el cron envía el aviso al administrador que la autorizó');
+check(str_contains($mails[0]['t'],$cA['name']) && str_contains($mails[0]['t'],'Ajustes → MCP') && str_contains($mails[0]['t'],'token de renovación'),'el correo dice qué conexión, por qué y qué hacer');
+check(!preg_match('/cms_(access|refresh|secret|client)_/',$mails[0]['t'].$mails[0]['h']),'el correo no lleva ningún secreto ni token');
+check(count($store->all("SELECT 1 FROM events WHERE action='connection.notice_sent'"))>=1,'el envío queda en la auditoría');
+// b) como mucho un aviso cada 24 h por conexión
+ConnectionNotice::died($store,$grantOf($cA),ConnectionNotice::PERMISSION_REMOVED);
+check(ConnectionNotice::flush($store)===0 && count($mails)===1,'otra muerte de la misma conexión dentro de 24 h no repite el correo');
+$store->run("UPDATE limits SET started=? WHERE id=?",[time()-90000,'notice-sent:'.$grantOf($cA)['id']]);
+ConnectionNotice::died($store,$grantOf($cA),ConnectionNotice::PERMISSION_REMOVED);
+check(ConnectionNotice::flush($store)===1 && str_contains($mails[1]['t'],'ya no tiene permiso'),'pasadas 24 h sí vuelve a avisar, con el motivo «permiso retirado»');
+// c) cambio de contraseña o correo de la cuenta
+[, , $cB]=connection($oauth,'main',[Policy::READ]);
+ConnectionNotice::died($store,$grantOf($cB),ConnectionNotice::ACCOUNT_CHANGED);
+check(ConnectionNotice::flush($store)===1 && str_contains($mails[2]['t'],'contraseña o el correo'),'cambio de contraseña o correo: aviso con su motivo');
+// d) un reintento dentro del margen no es una muerte
+[, $tkC, $cC]=connection($oauth,'main',[Policy::READ]);
+$reqC=['grant_type'=>'refresh_token','resource'=>'https://cms.example/mcp','refresh_token'=>$tkC['refresh_token']];
+$oauth->exchange($cC,$reqC); $oauth->exchange($cC,$reqC);
+$diedBefore=$diedEvents('refresh_reused');
+check(ConnectionNotice::flush($store)===0 && $diedEvents('refresh_reused')===$diedBefore,'un reintento dentro del margen de gracia no genera aviso');
+// e) sin destinatario, o con el correo caído: se registra el fallo y no se marca como enviado
+ConnectionNotice::$recipient=fn($g)=>null;
+[, , $cD]=connection($oauth,'main',[Policy::READ]);
+ConnectionNotice::died($store,$grantOf($cD),ConnectionNotice::ACCOUNT_CHANGED);
+$failedBefore=count($store->all("SELECT 1 FROM events WHERE action='connection.notice_failed'"));
+check(ConnectionNotice::flush($store)===0 && count($store->all("SELECT 1 FROM events WHERE action='connection.notice_failed'"))===$failedBefore+1,'sin destinatario: connection.notice_failed');
+ConnectionNotice::$recipient=fn($g)=>'admin@example.test'; $sendOk=false;
+[, , $cE]=connection($oauth,'main',[Policy::READ]);
+ConnectionNotice::died($store,$grantOf($cE),ConnectionNotice::PERMISSION_REMOVED);
+check(ConnectionNotice::flush($store)===0 && !$store->one('SELECT 1 AS x FROM limits WHERE id=?',['notice-sent:'.$grantOf($cE)['id']]),'con el correo caído no se marca como enviado (podrá avisar la próxima vez)');
+$sendOk=true;
+// f) el nombre de la conexión va escapado en el HTML y los motivos desconocidos no se aceptan
+[, $h]=ConnectionNotice::message('<script>alert(1)</script>','main',ConnectionNotice::REFRESH_REUSED);
+check(!str_contains($h,'<script>') && str_contains($h,'&lt;script&gt;'),'el nombre de la conexión va escapado en el correo');
+$pendingBefore=count($store->all("SELECT 1 FROM limits WHERE id LIKE 'notice-pending:%'"));
+ConnectionNotice::died($store,$grantOf($cE),'inventado'); ConnectionNotice::died($store,[],ConnectionNotice::ACCOUNT_CHANGED);
+check(count($store->all("SELECT 1 FROM limits WHERE id LIKE 'notice-pending:%'"))===$pendingBefore,'un motivo desconocido o una conexión sin id no apuntan nada');
+// g) los tres puntos del código que llaman al aviso
+foreach (['core/Services/Mcp/Direct/Authorization.php'=>'REFRESH_REUSED','core/Services/Mcp/Direct/Endpoint.php'=>'PERMISSION_REMOVED','core/Services/Panel/PanelAccountSecurity.php'=>'ACCOUNT_CHANGED','cli/cron-mcp-approvals.php'=>'ConnectionNotice::flush'] as $file=>$needle) {
+    check(str_contains((string)file_get_contents(APP_ROOT.'/'.$file),$needle),"$file llama al aviso ($needle)");
+}
+ConnectionNotice::$sender=null; ConnectionNotice::$recipient=null;

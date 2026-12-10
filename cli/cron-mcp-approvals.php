@@ -24,4 +24,6 @@ try {
     if ($count) echo 'Processed '.$count." approved MCP requests.\n";
     // Una vez al día: borra los eventos más antiguos que el plazo de conservación (12 meses por defecto).
     try { $__purged=$__store->maintenance(); if ($__purged) echo 'Purged '.$__purged." old MCP events.\n"; } catch (\Throwable $__e) { error_log('MCP events purge: '.get_class($__e)); }
+    // Avisos por correo de conexiones que han dejado de funcionar (refresco reutilizado, cambio de cuenta, permiso retirado).
+    try { $__notices=Screenart\Musedock\Services\Mcp\Direct\ConnectionNotice::flush($__store); if ($__notices) echo 'Sent '.$__notices." MCP connection notices.\n"; } catch (\Throwable $__e) { error_log('MCP notices: '.get_class($__e)); }
 } finally { flock($lock,LOCK_UN); fclose($lock); }

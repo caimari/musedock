@@ -111,8 +111,8 @@ final class Authorization
     {
         $r=$this->store->resource($c['resource']);
         if (!$r || !$r['enabled'] || ($p['resource']??'')!==$r['url']) throw new RuntimeException('Recurso OAuth no autorizado.');
-        $failure=null;
-        $result=$this->store->atomic(function () use ($c,$p,$r,&$failure) {
+        $failure=null; $diedGrant=null;
+        $result=$this->store->atomic(function () use ($c,$p,$r,&$failure,&$diedGrant) {
             if (($p['grant_type']??'')==='authorization_code') {
                 $hash=hash('sha256',(string)($p['code']??''));
                 $code=$this->store->decode($this->store->one('SELECT data FROM codes WHERE hash=?',[$hash]));
@@ -141,14 +141,18 @@ final class Authorization
                     $this->store->event($r['id'],'token.refresh_replayed',(int)($g['actor']??0),['client'=>$c['id'],'seconds'=>time()-$usedAt,'replay'=>$t['replays']]);
                     return $this->issue($g,$row['family'],$r['url']);
                 }
-                $this->revokeFamily($row['family']); $failure='Refresh token reutilizado; familia revocada.'; return null;
+                $this->revokeFamily($row['family']); $failure='Refresh token reutilizado; familia revocada.'; $diedGrant=$t['grant']; return null;
             }
             $g=$this->store->grant($t['grant']);
             if ($t['expires']<=time() || !$g || !Policy::active($r,$c,$g)) throw new RuntimeException('Token caducado o revocado.');
             $t['used']=true; $t['used_at']=time(); $this->store->run('UPDATE tokens SET data=? WHERE hash=?',[Store::json($t),$hash]);
             return $this->issue($g,$row['family'],$r['url']);
         });
-        if ($failure) throw new RuntimeException($failure);
+        if ($failure) {
+            // La familia ya está revocada: se avisa a quien autorizó la conexión (el correo sale desde el cron).
+            if ($diedGrant && ($dead=$this->store->grant($diedGrant))) ConnectionNotice::died($this->store,$dead,ConnectionNotice::REFRESH_REUSED);
+            throw new RuntimeException($failure);
+        }
         return $result;
     }
     private function issue(array $g, string $family, string $url): array

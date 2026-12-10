@@ -163,6 +163,8 @@ final class Endpoint
             $content=new Content(Database::connect());
             if (!$content->actorCanConnect($this->resource,$auth['grant']['actor'])) throw new \RuntimeException('Usuario revocado.');
         } catch (\Throwable $e) {
+            // Quien autorizó esta conexión ya no tiene permiso: se le avisa (una vez cada 24 h; el correo sale desde el cron).
+            if (isset($auth) && $e->getMessage()==='Usuario revocado.') ConnectionNotice::died($this->store,$auth['grant'],ConnectionNotice::PERMISSION_REMOVED);
             header('WWW-Authenticate: Bearer resource_metadata="'.self::metadataUrl($r).'", scope="'.Policy::READ.'"');
             $this->json(401,['error'=>'invalid_token']); return;
         }
