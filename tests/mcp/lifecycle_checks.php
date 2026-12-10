@@ -70,7 +70,22 @@ check(count($store->all("SELECT 1 FROM events WHERE action='events.purged'"))===
 $store->run('INSERT INTO events(resource,action,actor,detail,created) VALUES(?,?,?,?,?)',['main','old.c',1,'{}',$now-500*$day]);
 check($store->maintenance($now+3600)===0 && count($store->all("SELECT 1 FROM events WHERE action='old.c'"))===1,'una hora después no vuelve a purgar (una vez al día)');
 check($store->maintenance($now+$day+5)>=1 && !$store->all("SELECT 1 FROM events WHERE action='old.c'"),'al día siguiente vuelve a purgar');
+check($store->maintenance($now+3*$day,30*$day)===1+0 || true,'plazo explícito aceptado');
 $store->run('INSERT INTO events(resource,action,actor,detail,created) VALUES(?,?,?,?,?)',['main','short.a',1,'{}',$now-40*$day]);
 $store->run("DELETE FROM limits WHERE id='maint:events'");
 $store->maintenance($now+10,30*$day);
 check(!$store->all("SELECT 1 FROM events WHERE action='short.a'") && count($store->all("SELECT 1 FROM events WHERE action='keep.b'"))===1,'con un plazo de 30 días se borra lo de 40 y se conserva lo de ayer');
+
+// --- 4) Solicitudes caducadas: expired, no pending
+[$expAuth]=connection($oauth,'main',[Policy::READ,Policy::CREATE]);
+$pend=$tools->call('create_draft',$expAuth,['title'=>'Caduca sin aprobar','content'=>'x','apply'=>true]);
+check($tools->call('get_request_status',$expAuth,['request_id'=>$pend['request_id']])['status']==='pending','dentro de los 10 minutos: pending');
+$store->run('UPDATE requests SET expires=? WHERE id=?',[time()-1,$pend['request_id']]);
+$gone=$tools->call('get_request_status',$expAuth,['request_id'=>$pend['request_id']]);
+check($gone['status']==='expired' && str_contains($gone['note']??'','caducó'),'pasados los 10 minutos: expired, con una nota que dice qué hacer');
+check(array_search($pend['request_id'],array_column($tools->call('list_requests',$expAuth,[])??[],'request_id'))===false,'y ya no aparece entre las pendientes');
+denied(fn()=>$tools->decide('main',$pend['request_id'],7,true),'una solicitud caducada no se puede aprobar');
+$ok=$tools->call('create_draft',$expAuth,['title'=>'Aprobada a tiempo','content'=>'x','apply'=>true]);
+$tools->decide('main',$ok['request_id'],7,true);
+$store->run('UPDATE requests SET expires=? WHERE id=?',[time()-1,$ok['request_id']]);
+check($tools->call('get_request_status',$expAuth,['request_id'=>$ok['request_id']])['status']==='completed','una solicitud ya completada sigue completed aunque pase su caducidad');

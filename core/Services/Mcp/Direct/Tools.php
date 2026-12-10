@@ -235,7 +235,9 @@ final class Tools
             $this->content->siteArg($r,$c,['site_id'=>(int)$plan['site_id']]);
             if (!Policy::allows($c,$g,self::MAP[$plan['tool']]) || !$this->content->actorActive($r['id'],$g['actor'],self::MAP[$plan['tool']])) throw new RuntimeException('No tienes permiso vigente para consultar esta operación.');
             $job=$this->store->one('SELECT status,error FROM approval_jobs WHERE request_id=?',[$row['id']]);
-            return ['request_id'=>$row['id'],'status'=>$job['status']??$row['status'],'result'=>$payload['result']??null,'media_id'=>$payload['result']['media']['id']??null,'error'=>$job['error']??null];
+            $shown=self::requestStatus($row,$job?:null);
+            return ['request_id'=>$row['id'],'status'=>$shown,'result'=>$payload['result']??null,'media_id'=>$payload['result']['media']['id']??null,'error'=>$job['error']??null]
+                +($shown==='expired'?['note'=>'La solicitud caducó a los 10 minutos sin aprobarse y ya no se puede aprobar: crea otra con apply=true (o activa la aprobación automática de este acceso).']:[]);
         }
         if ($tool==='resume_editorial_request') return $this->resumeEditorial($auth,$args);
         if (self::MAP[$tool]===Policy::APPROVE) return $this->remoteDecision($tool,$auth,$args);
@@ -343,6 +345,12 @@ final class Tools
         $found=null; foreach ($own as $row) if ($row['id']===$args['request_id']) $found=$row;
         if (!$found) throw new RuntimeException('Solicitud ajena, caducada o no disponible.');
         return $this->decide($auth['resource']['id'],$found['id'],$auth['grant']['actor'],$tool==='approve_request',$tool==='approve_request' && ($this->store->decode($found)['plan']['tool']??'')==='generate_image');
+    }
+    /** Estado visible de una solicitud: una pendiente que ya pasó de su caducidad se muestra como expired, no como pending. */
+    public static function requestStatus(array $row,?array $job): string
+    {
+        $status=(string)($job['status']??$row['status']);
+        return $status==='pending' && (int)$row['expires']<=time() ? 'expired' : $status;
     }
     public function decide(string $resource,string $id,int $actor,bool $approve,bool $enqueue=false): array
     {
