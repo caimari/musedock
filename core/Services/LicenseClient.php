@@ -118,6 +118,41 @@ class LicenseClient
     }
 
     /**
+     * Manifiesto de un producto (GET /api/v1/products/{slug}/manifest, clave en Authorization: Bearer): última versión
+     * disponible y las no retiradas, con SHA-256, tamaño, versión mínima de CMS y changelog.
+     * @return array{status: string, data: ?array} status: 'ok' | 'denied' (clave sin licencia activa, anulada o caducada)
+     *         | 'unreachable' (sin respuesta, límite de peticiones o respuesta no válida: no se concluye nada)
+     */
+    public static function manifest(string $productSlug, string $key): array
+    {
+        if (!preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $productSlug)) {
+            return ['status' => 'unreachable', 'data' => null];
+        }
+        $ctx = stream_context_create([
+            'http' => ['method' => 'GET', 'timeout' => 15, 'ignore_errors' => true,
+                'header' => "User-Agent: MuseDock-CMS\r\nAccept: application/json\r\nAuthorization: Bearer " . $key . "\r\n"],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+        $body = @file_get_contents(self::getBaseUrl() . '/api/v1/products/' . rawurlencode($productSlug) . '/manifest', false, $ctx);
+        if ($body === false) {
+            return ['status' => 'unreachable', 'data' => null];
+        }
+        $status = 0;
+        foreach (($http_response_header ?? []) as $h) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) { $status = (int) $m[1]; }
+        }
+        $data = json_decode($body, true);
+        if ($status === 200 && is_array($data) && ($data['success'] ?? false) === true) {
+            return ['status' => 'ok', 'data' => $data];
+        }
+        // 401/403/410: el servidor contestó que esa clave no tiene licencia activa para el producto.
+        if (in_array($status, [401, 403, 410], true)) {
+            return ['status' => 'denied', 'data' => null];
+        }
+        return ['status' => 'unreachable', 'data' => null]; // 429, 5xx, respuesta rara
+    }
+
+    /**
      * Interpreta la respuesta de verifyLicense(): 'valid', 'invalid' (el servidor contestó y la licencia no vale)
      * o 'unreachable' (sin respuesta: red, servidor de licencias caído). Una caída del servidor NO es una licencia
      * inválida y no debe marcar nada como caducado.
