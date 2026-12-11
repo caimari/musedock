@@ -185,7 +185,7 @@ final class SocialQueue
             throw new \InvalidArgumentException('Elige al menos una imagen.');
         }
 
-        return [['images' => array_column($images, 'url'), 'cover' => $cover], $this->cards->render($post, $images, $headline, $cover)];
+        return [['images' => array_column($images, 'url'), 'cover' => $cover], $this->cards->render($post, $images, $headline, $cover, $locale)];
     }
 
     /** Colaboradores guardados en una fila de social_posts. @return string[] */

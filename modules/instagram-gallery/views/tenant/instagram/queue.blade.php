@@ -39,6 +39,7 @@
         </div>
         <div class="d-flex gap-2">
             <a href="/{{ $basePath }}/social-publisher" class="btn btn-outline-secondary btn-sm"><i class="bi bi-person-badge"></i> Cuentas</a>
+            <a href="/{{ $basePath }}/social-publisher/card-design" class="btn btn-outline-secondary btn-sm"><i class="bi bi-palette"></i> Diseño de láminas</a>
             <a href="/{{ $basePath }}/social-publisher/guide" class="btn btn-outline-secondary btn-sm"><i class="bi bi-book"></i> Guía</a>
         </div>
     </div>

@@ -122,8 +122,10 @@
             var below = next.getBoundingClientRect().top - c.bottom, above = c.top - cb;
             var cs = getComputedStyle(s);
             var cur = (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.paddingTop) || 0);
-            if (Math.abs(above - below) <= 1) return;
-            var want = cur + below - above;
+            /* --ig-gap-offset (px, opcional, por diseño o tenant): el hueco de arriba queda esos px más corto que el de abajo */
+            var off = parseFloat(cs.getPropertyValue('--ig-gap-offset')) || 0;
+            if (Math.abs(above - (below - off)) <= 1) return;
+            var want = cur + below - off - above;
             /* Bajar con padding (el hueco lleva el fondo de la franja; con margen asomaba el fondo de la página, p. ej. Música Propia); */
             /* subir con margen negativo */
             s.style.setProperty('margin-top', (want < 0 ? want : 0) + 'px', 'important');

@@ -158,6 +158,17 @@ foreach ([['admin', 'Tenant', null], ['musedock', 'Superadmin', 'superadmin']] a
 }
 unset($__socialBase, $__socialScope, $__socialGuard, $__socialController, $__socialVerb, $__socialPath, $__socialAction, $__socialRoute);
 
+// Diseño de láminas de Instagram por medio (2026-12-08; tenant y superadmin)
+foreach ([['admin', 'Tenant', null], ['musedock', 'Superadmin', 'superadmin']] as [$__cardBase, $__cardScope, $__cardGuard]) {
+    foreach ([['get', 'card-design', 'index'], ['post', 'card-design/save', 'save'], ['post', 'card-design/preview', 'preview']] as [$__cardVerb, $__cardPath, $__cardAction]) {
+        $__cardRoute = Route::$__cardVerb('/' . $__cardBase . '/social-publisher/' . $__cardPath, 'Modules\\InstagramGallery\\Controllers\\' . $__cardScope . '\\CardDesignController@' . $__cardAction);
+        if ($__cardGuard) {
+            $__cardRoute->middleware($__cardGuard);
+        }
+    }
+}
+unset($__cardBase, $__cardScope, $__cardGuard, $__cardVerb, $__cardPath, $__cardAction, $__cardRoute);
+
 // Sitios que usan cada cuenta compartida (solo superadmin)
 Route::get('/musedock/social-publisher/{id}/sites', 'Modules\InstagramGallery\Controllers\Superadmin\SocialPostController@sites')
     ->middleware('superadmin');

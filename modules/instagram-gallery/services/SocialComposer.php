@@ -22,7 +22,9 @@ final class SocialComposer
 
     public function post(int $id): ?array
     {
-        $q = $this->db->prepare('SELECT id, tenant_id, title, slug, excerpt, content, featured_image, status, visibility, post_type, base_locale, published_at, deleted_at FROM blog_posts WHERE id = ?');
+        // Todas las columnas: así llega featured_image_position (encuadre) donde exista, sin romper
+        // instalaciones que aún no tienen esa columna
+        $q = $this->db->prepare('SELECT * FROM blog_posts WHERE id = ?');
         $q->execute([$id]);
 
         return $q->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -360,11 +362,21 @@ final class SocialComposer
         if ((string) $post['featured_image'] !== '') {
             $found[] = ['url' => (string) $post['featured_image'], 'alt' => $t['title']];
         }
+        // Pie de foto de cada imagen (para el crédito que se escribe en la lámina)
+        $captions = [];
+        if (preg_match_all('#<figure\b.*?</figure>#is', $t['content'], $fm)) {
+            foreach ($fm[0] as $fig) {
+                if (preg_match('#<img\b[^>]*\bsrc=["\']([^"\']+)["\']#i', $fig, $s) && preg_match('#<figcaption[^>]*>(.*?)</figcaption>#is', $fig, $c)) {
+                    $captions[html_entity_decode($s[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')] = trim(html_entity_decode(strip_tags($c[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                }
+            }
+        }
         if (preg_match_all('#<img\b[^>]*>#i', $t['content'], $m)) {
             foreach ($m[0] as $tag) {
                 if (preg_match('#\bsrc=["\']([^"\']+)["\']#i', $tag, $s)) {
                     $alt = preg_match('#\balt=["\']([^"\']*)["\']#i', $tag, $a) ? html_entity_decode($a[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
-                    $found[] = ['url' => html_entity_decode($s[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), 'alt' => $alt];
+                    $src = html_entity_decode($s[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    $found[] = ['url' => $src, 'alt' => $alt, 'caption' => $captions[$src] ?? ''];
                 }
             }
         }
@@ -372,10 +384,18 @@ final class SocialComposer
         $seen = [];
         foreach ($found as $img) {
             $file = $this->localFile($img['url'], (int) $post['tenant_id']);
-            if ($file === null || isset($seen[$file])) {
+            if ($file === null) {
                 continue;
             }
-            $seen[$file] = true;
+            if (isset($seen[$file])) {
+                // La portada suele repetirse dentro del texto con su pie: se aprovecha para el crédito
+                if (($img['caption'] ?? '') !== '' && ($out[$seen[$file]]['caption'] ?? '') === '') {
+                    $out[$seen[$file]]['caption'] = $img['caption'];
+                }
+                continue;
+            }
+            $seen[$file] = count($out);
+            $img['caption'] ??= '';
             $out[] = $img;
         }
 
