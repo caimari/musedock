@@ -4,7 +4,13 @@
  * Todo dentro de una transacción que se deshace: no toca datos reales ni llama a Meta.
  * Uso: php tests/social/social_queue_test.php
  */
-require dirname(__DIR__, 2) . '/modules/instagram-gallery/commands/boot.php';
+// El módulo puede estar en modules/ (público) o en la carpeta de módulos privados; SOCIAL_BOOT lo fuerza (ensayos).
+$__boot = null;
+foreach ([getenv('SOCIAL_BOOT') ?: null, dirname(__DIR__, 2) . '/modules/instagram-gallery/commands/boot.php', dirname(__DIR__, 3) . '/private-modules/instagram-gallery/commands/boot.php'] as $__c) {
+    if ($__c !== null && is_file($__c)) { $__boot = $__c; break; }
+}
+if ($__boot === null) { fwrite(STDERR, "No encuentro commands/boot.php de instagram-gallery (SOCIAL_BOOT=ruta lo fuerza).\n"); exit(1); }
+require $__boot;
 
 use Modules\InstagramGallery\Models\InstagramConnection;
 use Modules\InstagramGallery\Services\{InstagramApiService, MetaApiException, SocialCard, SocialComposer, SocialQueue, SocialSecret};
