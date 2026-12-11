@@ -24,8 +24,8 @@ $put("$priv/testmod-privado/views/tenant/testmod-privado/pagina.blade.php", "PRI
 $put("$priv/testmod-privado/commands/Hola.php", "<?php echo 'TAREA-PRIVADA-EJECUTADA args=' . implode(',', array_slice(\$argv, 1)) . \"\\n\";");
 $put("$priv/testmod-comercial/module.json", json_encode(['name' => 'Test comercial', 'slug' => 'testmod-comercial', 'license' => ['required' => true, 'product' => 'zz-producto-de-prueba-sin-licencia']]));
 $put("$priv/testmod-comercial/commands/Hola.php", "<?php echo 'NO-DEBE-EJECUTARSE' . \"\\n\";");
-$put("$priv/instagram-gallery/module.json", json_encode(['name' => 'COPIA PRIVADA DUPLICADA', 'slug' => 'instagram-gallery']));
-$put("$priv/instagram-gallery/commands/Hola.php", "<?php echo 'DUPLICADO-EJECUTADO' . \"\\n\";");
+$put("$priv/blog/module.json", json_encode(['name' => 'COPIA PRIVADA DUPLICADA', 'slug' => 'blog']));
+$put("$priv/blog/commands/Hola.php", "<?php echo 'DUPLICADO-EJECUTADO' . \"\\n\";");
 $put("$priv/_staging/module.json", json_encode(['name' => 'staging', 'slug' => '_staging']));
 
 // Lanza un proceso que define PRIVATE_MODULES_PATH y ejecuta el código dado (el CMS real, sin tocar nada).
@@ -46,7 +46,7 @@ use Screenart\Musedock\ModulePaths;
 $all = ModulePaths::all();
 echo 'total=', count($all), "\n";
 echo 'priv=', ModulePaths::origin('testmod-privado'), "\n";
-echo 'ig=', ModulePaths::origin('instagram-gallery'), '|', ModulePaths::path('instagram-gallery'), "\n";
+echo 'ig=', ModulePaths::origin('blog'), '|', ModulePaths::path('blog'), "\n";
 echo 'staging=', var_export(isset($all['_staging']), true), "\n";
 echo 'dups=', json_encode(array_keys(ModulePaths::duplicates())), "\n";
 echo 'publicos=', count(array_filter($all, fn($m) => $m['origin'] === 'public')), "\n";
@@ -57,9 +57,9 @@ PHP);
     preg_match('/publicos=(\d+)/', $out, $m); $pub = (int) ($m[1] ?? 0);
     $check($pub === count(glob(APP_ROOT . '/modules/*', GLOB_ONLYDIR)) && $total === $pub + 2, 'todos los módulos públicos reales siguen y se añaden 2 privados (testmod-privado y testmod-comercial)');
     $check(str_contains($out, 'priv=private'), 'módulo privado resuelto como privado');
-    $check(str_contains($out, 'ig=public|' . APP_ROOT . '/modules/instagram-gallery'), 'duplicado de un módulo público REAL: gana el público');
+    $check(str_contains($out, 'ig=public|' . APP_ROOT . '/modules/blog'), 'duplicado de un módulo público REAL: gana el público');
     $check(str_contains($out, 'staging=false'), '_staging no es módulo');
-    $check(str_contains($out, 'dups=["instagram-gallery"]'), 'el duplicado queda registrado');
+    $check(str_contains($out, 'dups=["blog"]'), 'el duplicado queda registrado');
     $check(str_contains($out, 'repetidos=0'), 'ausencia de doble carga: ningún slug repetido');
 
     // ── 2. Vistas Blade ─────────────────────────────────────────────────────────
@@ -88,8 +88,8 @@ require_once APP_ROOT . '/core/helpers.php';
 $list = \Screenart\Musedock\Services\ModuleManager::scanModules();
 echo 'n=', count($list), "\n";
 echo 'priv=', $list['testmod-privado']['origin'] ?? 'NO', "\n";
-echo 'ig=', $list['instagram-gallery']['origin'] ?? 'NO', '|', $list['instagram-gallery']['version'] ?? '?', "\n";
-echo 'ig_name=', $list['instagram-gallery']['name'] ?? '?', "\n";
+echo 'ig=', $list['blog']['origin'] ?? 'NO', '|', $list['blog']['version'] ?? '?', "\n";
+echo 'ig_name=', $list['blog']['name'] ?? '?', "\n";
 PHP);
     $check(str_contains($out, 'priv=private'), 'scanModules lista el módulo privado con origen «private»');
     $check(str_contains($out, 'ig=public|') && !str_contains($out, 'COPIA PRIVADA DUPLICADA'), 'scanModules: el módulo público real no lo sustituye su duplicado privado');
@@ -106,7 +106,7 @@ PHP);
     $check(str_contains($o, 'TAREA-PRIVADA-EJECUTADA args=a,b'), 'module-run ejecuta la tarea de un módulo privado con sus argumentos');
     $o = $run('testmod-comercial', 'Hola');
     $check(!str_contains($o, 'NO-DEBE-EJECUTARSE') && str_contains($o, 'dormido por licencia (missing)') && str_contains($o, 'RC=0'), 'módulo comercial sin licencia: no se ejecuta, avisa y sale con código 0 (el cron no falla)');
-    $o = $run('instagram-gallery', 'Hola');
+    $o = $run('blog', 'Hola');
     $check(!str_contains($o, 'DUPLICADO-EJECUTADO'), 'con un duplicado privado de un módulo público, module-run nunca ejecuta la copia privada');
     $o = $run('testmod-privado', '../boot');
     $check(str_contains($o, 'Uso:') && str_contains($o, 'RC=1'), 'module-run rechaza una tarea con ruta');
@@ -120,12 +120,14 @@ PHP);
 use Screenart\Musedock\ModuleLicense;
 echo 'comercial=', var_export(ModuleLicense::allows('testmod-comercial'), true), '|', ModuleLicense::state('testmod-comercial')['state'], "\n";
 echo 'privado=', var_export(ModuleLicense::allows('testmod-privado'), true), "\n";
-echo 'ig=', var_export(ModuleLicense::allows('instagram-gallery'), true), "\n";
+echo 'ig=', var_export(ModuleLicense::allows('blog'), true), "\n";
 echo 'social_codeDir=', \Screenart\Musedock\Services\Mcp\Direct\SocialActions::codeDir(), "\n";
 PHP);
     $check(str_contains($out, 'comercial=false|missing'), 'módulo comercial sin licencia: no se permite su carga');
-    $check(str_contains($out, 'privado=true') && str_contains($out, 'ig=true'), 'módulos sin requisito de licencia (privado normal y Redes sociales actual): se permiten');
-    $check(str_contains($out, 'social_codeDir=' . APP_ROOT . '/modules/instagram-gallery'), 'MCP social resuelve Redes sociales por ModulePaths (módulo público actual)');
+    $check(str_contains($out, 'privado=true') && str_contains($out, 'ig=true'), 'módulos sin requisito de licencia (un privado normal y uno público real): se permiten');
+    // En este proceso la carpeta privada es la temporal (sin instagram-gallery) y el módulo ya no está en modules/:
+    // el núcleo debe seguir funcionando y el MCP social ocultarse (sin módulo no hay herramientas sociales).
+    $check(preg_match('/^social_codeDir=$/m', $out) === 1, 'sin el módulo Redes sociales disponible, SocialActions::codeDir() es null (el MCP social se oculta, sin error)');
 } catch (Throwable $e) {
     $bad++;
     echo 'FAIL excepción: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ")\n";
