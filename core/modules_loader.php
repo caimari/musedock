@@ -78,9 +78,10 @@ try {
 // FASE 1: Registrar todos los namespaces primero
 Logger::debug("Module Loader: Fase 1 - Registro de namespaces PSR-4");
 
-foreach ($modulesDirs as $_mDir) {
-foreach (glob($_mDir . '/*', GLOB_ONLYDIR) as $moduleDir) {
-    $slug = basename($moduleDir);
+// ModulePaths::all() devuelve cada slug UNA vez (públicos primero; si un privado repite el slug de un
+// público se ignora y queda anotado): nunca se cargan dos copias de un mismo módulo.
+foreach (\Screenart\Musedock\ModulePaths::all() as $slug => $_moduleInfo) {
+    $moduleDir = $_moduleInfo['path'];
     $metaFile = $moduleDir . '/module.json';
     
     // Verificar si el módulo tiene metadatos
@@ -150,7 +151,6 @@ foreach (glob($_mDir . '/*', GLOB_ONLYDIR) as $moduleDir) {
         Logger::debug("Module Loader: Módulo {$slug} no tiene configuración PSR-4");
     }
 }
-} // end foreach $modulesDirs (Fase 1)
 
 // Verificar registro de namespaces
 $namespaces = ModuleAutoloader::getRegisteredNamespaces();
@@ -162,9 +162,8 @@ Logger::debug("Module Loader: Namespaces registrados", [
 // FASE 2: Ahora cargar otros archivos solo para módulos activos
 Logger::debug("Module Loader: Fase 2 - Carga de archivos de módulos activos");
 
-foreach ($modulesDirs as $_mDir) {
-foreach (glob($_mDir . '/*', GLOB_ONLYDIR) as $moduleDir) {
-    $slug = basename($moduleDir);
+foreach (\Screenart\Musedock\ModulePaths::all() as $slug => $_moduleInfo) {
+    $moduleDir = $_moduleInfo['path'];
 
     // Obtener el slug real del module.json si existe
     $realSlug = $GLOBALS['MODULE_SLUG_MAP'][$slug] ?? $slug;
@@ -184,6 +183,15 @@ foreach (glob($_mDir . '/*', GLOB_ONLYDIR) as $moduleDir) {
             'real_slug' => $realSlug,
             'active_slugs' => $activeSlugs
         ]);
+        continue;
+    }
+
+    // Módulo comercial sin licencia válida: queda DORMIDO (no se cargan rutas, helpers ni bootstrap). No es un
+    // error ni se toca nada de sus datos o ajustes; al renovar la licencia vuelve a cargarse solo.
+    if (!\Screenart\Musedock\ModuleLicense::allows($slug)) {
+        $_lic = \Screenart\Musedock\ModuleLicense::state($slug);
+        $GLOBALS['MODULES_DORMANT'][$slug] = $_lic;
+        Logger::warning("Module Loader: módulo {$slug} dormido por licencia ({$_lic['state']}): {$_lic['reason']}");
         continue;
     }
 
@@ -218,7 +226,6 @@ foreach (glob($_mDir . '/*', GLOB_ONLYDIR) as $moduleDir) {
     $loadedSlugs[] = $slug;
     Logger::info("Module Loader: Módulo {$slug} cargado correctamente");
 }
-} // end foreach $modulesDirs (Fase 2)
 
 // Resultado final
 Logger::info("Module Loader: Carga de módulos completada", [

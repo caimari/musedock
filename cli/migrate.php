@@ -823,7 +823,9 @@ if ($isSeedCommand) {
 
 $modulePath = null;
 if (isset($options['module'])) {
-    $modulePath = APP_ROOT . '/modules/' . $options['module'] . '/migrations';
+    // Módulos públicos y privados (ModulePaths); el slug se valida y nunca sale de la carpeta del módulo.
+    $__moduleDir = \Screenart\Musedock\ModulePaths::path((string) $options['module']);
+    $modulePath = ($__moduleDir !== null ? $__moduleDir : APP_ROOT . '/modules/' . $options['module']) . '/migrations';
     if (!is_dir($modulePath)) {
         echo "\033[31m✗ Módulo no encontrado: {$options['module']}\033[0m\n";
         exit(1);
@@ -854,7 +856,13 @@ if (isset($options['status'])) {
     // Sin --module: también las de cada módulo (modules/*/migrations). Antes solo corrían con --module=…
     // y una instalación actualizada se quedaba sin las tablas de los módulos nuevos (p. ej. Search Console).
     if ($modulePath === null) {
-        foreach (glob(APP_ROOT . '/modules/*/migrations', GLOB_ONLYDIR) ?: [] as $moduleMigrations) {
+        $__moduleMigrationDirs = [];
+        foreach (\Screenart\Musedock\ModulePaths::all() as $__info) {
+            if (is_dir($__info['path'] . '/migrations')) {
+                $__moduleMigrationDirs[] = $__info['path'] . '/migrations';
+            }
+        }
+        foreach ($__moduleMigrationDirs as $moduleMigrations) {
             if (glob($moduleMigrations . '/*.php')) {
                 echo "\n\033[36mMódulo " . basename(dirname($moduleMigrations)) . "\033[0m\n";
                 $runner->runAll($moduleMigrations);

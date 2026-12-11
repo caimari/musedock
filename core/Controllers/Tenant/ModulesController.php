@@ -33,9 +33,10 @@ class ModulesController
 		$modules = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
 		// Sincronizar versiones desde module.json (fuente de verdad)
-		$modulesPath = APP_ROOT . '/modules';
+		// Módulos públicos y privados (ModulePaths)
 		foreach ($modules as &$module) {
-			$jsonFile = $modulesPath . '/' . $module['slug'] . '/module.json';
+			$__dir = \Screenart\Musedock\ModulePaths::path((string) $module['slug']);
+			$jsonFile = ($__dir ?? (APP_ROOT . '/modules/' . $module['slug'])) . '/module.json';
 			if (file_exists($jsonFile)) {
 				$meta = json_decode(file_get_contents($jsonFile), true);
 				if ($meta && isset($meta['version'])) {

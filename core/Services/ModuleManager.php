@@ -25,25 +25,16 @@ class ModuleManager
     public static function scanModules(): array
     {
         $modules = [];
-        $modulesPath = self::MODULES_PATH;
 
-        if (!is_dir($modulesPath)) {
-            error_log("ModuleManager: La carpeta de módulos no existe: {$modulesPath}");
+        // Módulos públicos (modules/) y privados (PRIVATE_MODULES_PATH), cada slug una sola vez (ModulePaths).
+        $found = \Screenart\Musedock\ModulePaths::all();
+        if (!$found) {
+            error_log("ModuleManager: no se ha encontrado ninguna carpeta de módulos");
             return [];
         }
 
-        $directories = scandir($modulesPath);
-
-        foreach ($directories as $dir) {
-            if ($dir === '.' || $dir === '..') {
-                continue;
-            }
-
-            $modulePath = $modulesPath . '/' . $dir;
-
-            if (!is_dir($modulePath)) {
-                continue;
-            }
+        foreach ($found as $dir => $info) {
+            $modulePath = $info['path'];
 
             $moduleJsonPath = $modulePath . '/module.json';
 
@@ -67,6 +58,7 @@ class ModuleManager
                 // Agregar información adicional
                 $moduleData['path'] = $modulePath;
                 $moduleData['folder'] = $dir;
+                $moduleData['origin'] = $info['origin'];
                 $moduleData['has_migrations'] = is_dir($modulePath . '/migrations');
                 $moduleData['migrations_count'] = self::countMigrations($modulePath);
                 $moduleData['installed'] = self::isModuleInstalled($slug);

@@ -132,13 +132,9 @@ class View
 
     protected static function registerModuleNamespaces(BladeOne $blade)
     {
-        $modulesPath = APP_ROOT . '/modules';
-        if (!is_dir($modulesPath)) return;
-
-        foreach (scandir($modulesPath) as $module) {
-            $modulePath = $modulesPath . '/' . $module;
-
-            if (!is_dir($modulePath) || $module === '.' || $module === '..') continue;
+        // Módulos públicos y privados (ModulePaths): un slug repetido se usa una sola vez (gana el público).
+        foreach (\Screenart\Musedock\ModulePaths::all() as $module => $_info) {
+            $modulePath = $_info['path'];
 
             $viewPath = $modulePath . '/views';
 
@@ -398,7 +394,8 @@ class View
         $data = array_merge(self::$globalData, $data);
 
         // Buscar vistas en modules/ primero, luego en plugins/superadmin/, luego en private-plugins/superadmin/
-        $viewPath = __DIR__ . "/../modules/{$slug}/views";
+        $moduleDir = \Screenart\Musedock\ModulePaths::path($slug);
+        $viewPath = $moduleDir !== null ? $moduleDir . '/views' : __DIR__ . "/../modules/{$slug}/views";
         if (!is_dir($viewPath)) {
             $viewPath = __DIR__ . "/../plugins/superadmin/{$slug}/views";
         }
@@ -488,7 +485,7 @@ class View
 
         // Normalizar el slug del módulo a kebab-case
         $moduleSlug = normalize_module_slug($parts[0]); // "blog" -> "blog", "Blog" -> "blog"
-        $modulePath = APP_ROOT . "/modules/{$moduleSlug}";
+        $modulePath = \Screenart\Musedock\ModulePaths::path($moduleSlug) ?? (APP_ROOT . "/modules/{$moduleSlug}");
 
         // Verificar si el módulo existe
         if (!is_dir($modulePath)) {

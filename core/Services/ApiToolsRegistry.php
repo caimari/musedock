@@ -363,14 +363,13 @@ class ApiToolsRegistry
         // Build list of directories to scan
         $scanDirs = [];
 
-        // Core modules
-        $scanDirs[] = ['dir' => APP_ROOT . '/modules', 'source' => 'module'];
-
-        // Private modules
-        $privateModulesPath = defined('PRIVATE_MODULES_PATH') ? PRIVATE_MODULES_PATH
-            : ($_ENV['PRIVATE_MODULES_PATH'] ?? null);
-        if ($privateModulesPath && is_dir($privateModulesPath)) {
-            $scanDirs[] = ['dir' => rtrim($privateModulesPath, '/'), 'source' => 'module'];
+        // Módulos públicos y privados (ModulePaths): cada slug una sola vez y solo si está activo y, si es
+        // comercial, con licencia válida (un módulo dormido no expone herramientas).
+        foreach (\Screenart\Musedock\ModulePaths::all() as $moduleSlug => $moduleInfo) {
+            if (!isset($activeSlugs[$moduleSlug]) || !\Screenart\Musedock\ModuleLicense::allows($moduleSlug)) {
+                continue;
+            }
+            self::loadToolsFromDir($moduleInfo['path'], $moduleSlug);
         }
 
         // Superadmin plugins

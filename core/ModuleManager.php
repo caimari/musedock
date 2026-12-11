@@ -13,7 +13,8 @@ class ModuleManager
         
         Logger::debug("ModuleManager: Sincronizando módulos con disco");
         
-        foreach (glob($modulesDir . '/*', GLOB_ONLYDIR) as $modPath) {
+        // Módulos públicos y privados (ModulePaths): cada slug una sola vez.
+        foreach (array_column(ModulePaths::all(), 'path') as $modPath) {
             $json = $modPath . '/module.json';
             if (!file_exists($json)) {
                 Logger::debug("ModuleManager: No existe module.json en " . basename($modPath));

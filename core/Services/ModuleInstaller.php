@@ -359,8 +359,9 @@ class ModuleInstaller
             // La carpeta debe tener el mismo nombre que el slug normalizado
             $targetPath = self::MODULES_PATH . '/' . $slug;
 
-            // Verificar si ya existe
-            if (is_dir($targetPath)) {
+            // Verificar si ya existe en cualquiera de las carpetas de módulos (públicos o privados):
+            // un módulo nunca sustituye a otro con el mismo slug.
+            if (is_dir($targetPath) || \Screenart\Musedock\ModulePaths::path($slug) !== null) {
                 throw new Exception("El módulo {$slug} ya existe");
             }
 

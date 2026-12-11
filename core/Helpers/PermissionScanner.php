@@ -60,21 +60,24 @@ class PermissionScanner
         }
 
         // SIEMPRE escanear Módulos (son parte del sistema principal)
-        $modulesPath = realpath(self::$modulesPath);
-        if ($modulesPath && is_dir($modulesPath)) {
-            // Buscar en controllers y Controllers (ambas variantes)
-            $modulesDirs = array_merge(
-                glob($modulesPath . '/*/Controllers', GLOB_ONLYDIR) ?: [],
-                glob($modulesPath . '/*/controllers', GLOB_ONLYDIR) ?: []
-            );
-            foreach ($modulesDirs as $moduleDir) {
-                $moduleName = basename(dirname($moduleDir));
-                $directories[] = [
-                    'path' => $moduleDir,
-                    'type' => 'module',
-                    'label' => "Módulo: {$moduleName}"
-                ];
+        // Módulos públicos y privados (ModulePaths); cada slug una sola vez. Mismo orden de siempre:
+        // primero las carpetas «Controllers» y luego las «controllers».
+        $modulesDirs = [];
+        foreach (['Controllers', 'controllers'] as $variant) {
+            foreach (\Screenart\Musedock\ModulePaths::all() as $_info) {
+                $dir = $_info['path'] . '/' . $variant;
+                if (is_dir($dir)) {
+                    $modulesDirs[] = $dir;
+                }
             }
+        }
+        foreach ($modulesDirs as $moduleDir) {
+            $moduleName = basename(dirname($moduleDir));
+            $directories[] = [
+                'path' => $moduleDir,
+                'type' => 'module',
+                'label' => "Módulo: {$moduleName}"
+            ];
         }
 
         // Si multi-tenant está activo, escanear también Admin y Tenant

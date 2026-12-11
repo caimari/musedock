@@ -385,16 +385,10 @@ class UpdateService
     private static function getInstalledModules(): array
     {
         $modules = [];
-        $modulesDir = APP_ROOT . '/modules';
 
-        if (!is_dir($modulesDir)) {
-            return $modules;
-        }
-
-        foreach (scandir($modulesDir) as $dir) {
-            if ($dir === '.' || $dir === '..') continue;
-
-            $moduleJson = $modulesDir . '/' . $dir . '/module.json';
+        // Módulos públicos y privados (ModulePaths)
+        foreach (\Screenart\Musedock\ModulePaths::all() as $dir => $info) {
+            $moduleJson = $info['path'] . '/module.json';
             if (file_exists($moduleJson)) {
                 $moduleData = json_decode(file_get_contents($moduleJson), true);
                 $modules[] = [

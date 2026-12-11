@@ -175,14 +175,11 @@ class MigrationManager
             $paths[] = $this->migrationsPath;
 
             // Buscar migraciones en módulos
-            $modulesPath = APP_ROOT . '/modules';
-            if (is_dir($modulesPath)) {
-                $modules = glob($modulesPath . '/*', GLOB_ONLYDIR);
-                foreach ($modules as $module) {
-                    $migrationDir = $module . '/migrations';
-                    if (is_dir($migrationDir)) {
-                        $paths[] = $migrationDir;
-                    }
+            // Módulos públicos y privados (ModulePaths): cada slug una sola vez.
+            foreach (\Screenart\Musedock\ModulePaths::all() as $_info) {
+                $migrationDir = $_info['path'] . '/migrations';
+                if (is_dir($migrationDir)) {
+                    $paths[] = $migrationDir;
                 }
             }
         }
