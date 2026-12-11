@@ -12,11 +12,17 @@ use Screenart\Musedock\Services\LicenseClient;
  * Sin ese bloque (todos los módulos públicos actuales) allows() es siempre true y no se lee ningún fichero.
  *
  * Estados (evaluate): valid · grace · expired · missing. Cargan valid y grace.
- *  - valid:   verificada por el servidor de licencias y sin caducar.
- *  - grace:   caducó hace pocos días (EXPIRY_GRACE_DAYS: tiempo para renovar) o el servidor de licencias no
- *             contesta desde hace poco (OFFLINE_GRACE_DAYS: una caída del servidor de licencias no apaga webs).
- *  - expired: caducada fuera de la gracia, anulada por el servidor, o sin ninguna verificación en mucho tiempo.
+ *  - valid:   verificada por el servidor de licencias en los últimos 2 días y sin caducar.
+ *  - grace:   (a) pasada de fecha pero el servidor de licencias la sigue dando por válida (su propio periodo de
+ *             gracia, grace_days por licencia: manda el servidor); o (b) el servidor no contesta desde hace más de
+ *             2 días: se sigue cargando hasta EXPIRY_GRACE_DAYS tras la fecha de caducidad y, como máximo,
+ *             OFFLINE_GRACE_DAYS desde la última respuesta real. Una caída del servidor no apaga webs.
+ *  - expired: el servidor dice que no vale (caducada fuera de gracia, anulada, suspendida), o no hay respuesta real
+ *             del servidor en más de OFFLINE_GRACE_DAYS, o caducó hace más de EXPIRY_GRACE_DAYS sin poder verificar.
  *  - missing: no hay licencia guardada para el producto.
+ *
+ * La gracia no se puede reiniciar: se mide desde verified_at, que SOLO cambia cuando el servidor de licencias
+ * contesta de verdad (valid o invalid). Un intento fallido o un servidor caído no lo tocan.
  *
  * Un módulo sin licencia válida queda DORMIDO: no se cargan sus rutas, helpers ni bootstrap (ni sus herramientas
  * MCP). Sus tablas, ajustes, cuentas conectadas y datos no se tocan, y al renovar la licencia vuelve solo.
@@ -65,18 +71,22 @@ final class ModuleLicense
             return ['state' => 'expired', 'reason' => 'La licencia no se ha podido verificar en más de ' . self::OFFLINE_GRACE_DAYS . ' días.'];
         }
 
-        $invalid = !empty($record['expired']);
+        // El servidor contestó que no vale (caducada fuera de su gracia, anulada, suspendida): manda el servidor.
+        if (!empty($record['expired'])) {
+            return ['state' => 'expired', 'reason' => 'El servidor de licencias indica que la licencia no es válida (caducada, anulada o suspendida).'];
+        }
+
+        $fresh = $now - $verified <= 2 * $day; // el servidor ha contestado hace poco
         if ($expires !== false && $now > $expires) {
-            if ($now <= $expires + self::EXPIRY_GRACE_DAYS * $day) {
-                return ['state' => 'grace', 'reason' => 'Licencia caducada: quedan ' . max(0, (int) ceil(($expires + self::EXPIRY_GRACE_DAYS * $day - $now) / $day)) . ' día(s) de gracia para renovarla.'];
+            if ($fresh) {
+                return ['state' => 'grace', 'reason' => 'Licencia pasada de fecha (' . date('Y-m-d', $expires) . ') pero el servidor de licencias aún la da por válida: renuévala.'];
             }
-            return ['state' => 'expired', 'reason' => 'La licencia caducó el ' . date('Y-m-d', $expires) . '.'];
+            if ($now <= $expires + self::EXPIRY_GRACE_DAYS * $day) {
+                return ['state' => 'grace', 'reason' => 'Licencia caducada y el servidor de licencias no responde: quedan ' . max(0, (int) ceil(($expires + self::EXPIRY_GRACE_DAYS * $day - $now) / $day)) . ' día(s) de margen.'];
+            }
+            return ['state' => 'expired', 'reason' => 'La licencia caducó el ' . date('Y-m-d', $expires) . ' y no se ha podido verificar.'];
         }
-        if ($invalid) {
-            return ['state' => 'expired', 'reason' => 'El servidor de licencias indica que la licencia no es válida.'];
-        }
-        // El servidor no contesta desde hace unos días (verified_at antiguo pero dentro de la gracia).
-        if ($now - $verified > 2 * $day) {
+        if (!$fresh) {
             return ['state' => 'grace', 'reason' => 'Licencia válida; el servidor de licencias no responde desde hace ' . (int) floor(($now - $verified) / $day) . ' día(s).'];
         }
         return ['state' => 'valid', 'reason' => 'Licencia verificada.'];

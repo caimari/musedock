@@ -267,7 +267,10 @@ class PluginStoreController
             $productSlug = $license['product_slug'] ?? '';
             if (empty($productSlug)) continue;
 
-            $result = LicenseClient::verifyLicense($key, $domain, $productSlug);
+            // Se verifica con el dominio con el que se activó la licencia (el servidor la liga a un dominio);
+            // APP_URL solo si el registro no lo guardó.
+            $checkDomain = trim((string) ($license['domain'] ?? '')) !== '' ? (string) $license['domain'] : $domain;
+            $result = LicenseClient::verifyLicense($key, $checkDomain, $productSlug);
             $verdict = LicenseClient::classifyVerification($result);
 
             if ($verdict === 'unreachable') {

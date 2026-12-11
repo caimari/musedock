@@ -63,13 +63,15 @@ class LicenseClient
      */
     public static function downloadProduct(string $productSlug, string $key): ?string
     {
-        $url = self::getBaseUrl() . '/api/v1/downloads/' . urlencode($productSlug) . '?key=' . urlencode($key);
+        // La clave va en la cabecera Authorization, no en la URL: las URL quedan en los registros de acceso.
+        $url = self::getBaseUrl() . '/api/v1/downloads/' . rawurlencode($productSlug);
 
         $ctx = stream_context_create([
             'http' => [
                 'method'  => 'GET',
                 'timeout' => 120,
-                'header'  => "User-Agent: MuseDock-CMS\r\n",
+                'ignore_errors' => true,
+                'header'  => "User-Agent: MuseDock-CMS\r\nAuthorization: Bearer " . $key . "\r\n",
             ],
             'ssl' => [
                 'verify_peer'      => true,
@@ -82,12 +84,32 @@ class LicenseClient
             return null;
         }
 
+        $status = 0;
+        $expectedSha = null;
+        foreach (($http_response_header ?? []) as $h) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) {
+                $status = (int) $m[1]; // el último gana (redirecciones)
+            } elseif (stripos($h, 'X-Content-SHA256:') === 0) {
+                $expectedSha = strtolower(trim(substr($h, strlen('X-Content-SHA256:'))));
+            }
+        }
+        if ($status !== 200) {
+            return null;
+        }
+
         // Check if response is JSON error
         if (str_starts_with($data, '{')) {
             $json = json_decode($data, true);
             if (isset($json['error'])) {
                 return null;
             }
+        }
+
+        // Integridad: si el servidor de licencias anuncia el SHA-256 del paquete, debe coincidir con lo recibido.
+        // (El servidor de licencias aún no lo anuncia: pendiente de exigirlo cuando lo haga, idealmente firmado.)
+        if ($expectedSha !== null && preg_match('/^[a-f0-9]{64}$/', $expectedSha) && !hash_equals($expectedSha, hash('sha256', $data))) {
+            error_log("LicenseClient: el paquete de '{$productSlug}' no coincide con su SHA-256 anunciado; descartado");
+            return null;
         }
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'mdk_') . '.zip';
@@ -107,6 +129,10 @@ class LicenseClient
         }
         if (!array_key_exists('valid', $result)) {
             return 'unreachable'; // respuesta sin forma de verificación (p. ej. error 5xx en JSON): no se concluye nada
+        }
+        // Límite de peticiones del servidor de licencias: responde valid:false, pero no es un veredicto sobre la licencia.
+        if (empty($result['valid']) && isset($result['error']) && stripos((string) $result['error'], 'too many') !== false) {
+            return 'unreachable';
         }
         return !empty($result['valid']) ? 'valid' : 'invalid';
     }

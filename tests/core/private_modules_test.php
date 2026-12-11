@@ -80,6 +80,10 @@ try {
     $check($ev(['verified_at' => $iso($now - 3600), 'expires' => $iso($now + 90 * $d), 'expired' => true]) === 'expired', 'el servidor la anuló (expired=true) aunque no haya caducado: expired');
     $check($ev(['verified_at' => $iso($now - 10 * $d), 'expires' => $iso($now + 90 * $d), 'expired' => false]) === 'grace', 'servidor de licencias sin contestar 10 días: grace (no se apaga nada)');
     $check($ev(['verified_at' => $iso($now - 31 * $d), 'expires' => $iso($now + 90 * $d), 'expired' => false]) === 'expired', 'sin ninguna verificación en 31 días: expired');
+    $check($ev(['verified_at' => $iso($now - 3600), 'expires' => $iso($now - 9 * $d), 'expired' => false]) === 'grace', 'pasada de fecha pero el servidor la da por válida (su gracia): grace, manda el servidor');
+    $check($ev(['verified_at' => $iso($now - 5 * $d), 'expires' => $iso($now - 9 * $d), 'expired' => false]) === 'expired', 'caducada hace 9 días y el servidor no responde (tope de 7): expired');
+    $check($ev(['verified_at' => $iso($now - 5 * $d), 'expires' => $iso($now - 3 * $d), 'expired' => false]) === 'grace', 'caducada hace 3 días y el servidor no responde: grace (dentro del tope)');
+    $check($ev(['verified_at' => $iso($now - 3600), 'expires' => $iso($now - 20 * $d), 'expired' => true]) === 'expired', 'el servidor la da por no válida (fuera de su gracia, anulada o suspendida): expired al instante');
     $check($ev(['expires' => $iso($now + 90 * $d)]) === 'expired', 'sin verified_at: no se fía');
 
     // ── requirement / state / allows con ficheros ──────────────────────────────
@@ -109,9 +113,29 @@ try {
     ModuleLicense::reset();
     $check(!ModuleLicense::allows('de-pago'), 'fichero de licencias corrupto: no carga, sin error ni excepción');
 
+    // ── La gracia no se puede reiniciar ────────────────────────────────────────
+    $rec = ['verified_at' => $iso($now), 'expires' => $iso($now + 365 * $d), 'expired' => false];
+    $at = fn(int $days) => ModuleLicense::evaluate($rec, $now + $days * $d)['state'];
+    $check($at(1) === 'valid' && $at(3) === 'grace' && $at(29) === 'grace' && $at(31) === 'expired', 'sin respuestas del servidor: valid → grace (día 3) → expired (día 31), medido desde la última respuesta real');
+    $check($at(29) === ModuleLicense::evaluate($rec, $now + 29 * $d)['state'] && $at(31) === 'expired', 'el mismo registro da siempre el mismo resultado: reintentos fallidos no lo cambian');
+
+    // checkLicenses() REAL contra un servidor de licencias caído: no toca el registro (ni verified_at ni expired)
+    $storage = $tmp . '/storage/premium-licenses.json';
+    $fixture = ['KEY-OFFLINE' => ['product_slug' => 'prod-pago', 'product_type' => 'cms-module', 'verified_at' => $iso($now - 4 * $d), 'expires' => $iso($now + 60 * $d), 'expired' => false]];
+    file_put_contents($storage, json_encode($fixture, JSON_PRETTY_PRINT));
+    $before = file_get_contents($storage);
+    $runner = $tmp . '/run_check.php';
+    file_put_contents($runner, "<?php\ndefine('APP_ROOT', " . var_export($tmp, true) . ");\ndefine('LICENSE_SERVER_URL', 'http://127.0.0.1:9');\n\$_ENV['APP_URL'] = 'https://zz-test.example';\nrequire " . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ";\n\\Screenart\\Musedock\\Controllers\\Superadmin\\PluginStoreController::checkLicenses();\necho \"fin\\n\";\n");
+    $out = (string) shell_exec('php ' . escapeshellarg($runner) . ' 2>&1');
+    $check(str_contains($out, 'fin') && file_get_contents($storage) === $before, 'checkLicenses con el servidor de licencias caído: el registro queda byte a byte igual (la gracia no se reinicia)');
+    $check(!str_contains($out, 'KEY-OFFLINE'), 'checkLicenses no escribe la clave de licencia en la salida ni en el log');
+
     // ── Verificación de licencias ───────────────────────────────────────────────
     $check(LicenseClient::classifyVerification(null) === 'unreachable', 'servidor de licencias sin respuesta: unreachable (NO invalid)');
     $check(LicenseClient::classifyVerification(['error' => 'x']) === 'unreachable', 'respuesta sin «valid» (error del servidor): unreachable');
+    $check(LicenseClient::classifyVerification(['valid' => false, 'error' => 'Too many requests']) === 'unreachable', 'límite de peticiones del servidor de licencias: unreachable (no caduca nada)');
+    $check(LicenseClient::classifyVerification(['valid' => false, 'error' => 'License is revoked']) === 'invalid', 'licencia anulada: invalid');
+    $check(LicenseClient::classifyVerification(['valid' => false, 'error' => 'License is bound to a different domain']) === 'invalid', 'ligada a otro dominio: invalid');
     $check(LicenseClient::classifyVerification(['valid' => true]) === 'valid', 'valid');
     $check(LicenseClient::classifyVerification(['valid' => false]) === 'invalid', 'invalid solo si el servidor lo dice');
 } catch (Throwable $e) {
