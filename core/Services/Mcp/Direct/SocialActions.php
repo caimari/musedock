@@ -18,20 +18,35 @@ final class SocialActions
 
     public function __construct(private Content $content) {}
 
-    /** El módulo está instalado y activo en el CMS. */
+    /**
+     * Carpeta del código de Redes sociales: el módulo instagram-gallery, público (modules/) o privado
+     * (PRIVATE_MODULES_PATH), según resuelve ModulePaths. null si no está: el núcleo debe funcionar sin él y todo
+     * lo que dependa de Redes sociales se oculta.
+     */
+    public static function codeDir(): ?string
+    {
+        static $dir = false;
+        if ($dir !== false) return $dir;
+        $path = \Screenart\Musedock\ModulePaths::path('instagram-gallery');
+        return $dir = ($path !== null && is_file($path . '/services/load.php')) ? $path : null;
+    }
+
+    /** El módulo está instalado, activo y con licencia válida (si la pide). */
     public static function installed(): bool
     {
         static $on = null;
         if ($on !== null) return $on;
-        $file = dirname(__DIR__, 4) . '/modules/instagram-gallery/services/load.php';
-        if (!is_file($file) || !class_exists(\Screenart\Musedock\Database::class)) return $on = false;
+        $dir = self::codeDir();
+        if ($dir === null || !class_exists(\Screenart\Musedock\Database::class)) return $on = false;
+        // Módulo comercial sin licencia válida: no hay herramientas sociales en el MCP (como no hay rutas ni helpers).
+        if (!\Screenart\Musedock\ModuleLicense::allows('instagram-gallery')) return $on = false;
         try {
             $db = \Screenart\Musedock\Database::connect();
             $on = (bool) $db->query("SELECT id FROM modules WHERE slug = 'instagram-gallery' AND active = 1")->fetchColumn();
         } catch (\Throwable $e) {
             return $on = false;
         }
-        if ($on) require_once $file;
+        if ($on) require_once $dir . '/services/load.php';
         return $on;
     }
 

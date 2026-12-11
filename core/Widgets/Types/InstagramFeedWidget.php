@@ -142,6 +142,11 @@ class InstagramFeedWidget extends WidgetBase
 
         $html = '';
 
+        // Redes sociales es un módulo/plugin aparte: sin él el widget no pinta nada (nunca un error en la web pública).
+        if (!function_exists('render_instagram_gallery') || !function_exists('render_instagram_oembed')) {
+            return '';
+        }
+
         // Widget title
         if (!empty($title)) {
             $html .= '<h4 class="widget-title">' . htmlspecialchars($title) . '</h4>';
