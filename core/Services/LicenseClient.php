@@ -95,6 +95,22 @@ class LicenseClient
         return $tmpFile;
     }
 
+    /**
+     * Interpreta la respuesta de verifyLicense(): 'valid', 'invalid' (el servidor contestó y la licencia no vale)
+     * o 'unreachable' (sin respuesta: red, servidor de licencias caído). Una caída del servidor NO es una licencia
+     * inválida y no debe marcar nada como caducado.
+     */
+    public static function classifyVerification(?array $result): string
+    {
+        if ($result === null) {
+            return 'unreachable';
+        }
+        if (!array_key_exists('valid', $result)) {
+            return 'unreachable'; // respuesta sin forma de verificación (p. ej. error 5xx en JSON): no se concluye nada
+        }
+        return !empty($result['valid']) ? 'valid' : 'invalid';
+    }
+
     // ---- Local license storage ----
 
     /**
