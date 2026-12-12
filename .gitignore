@@ -166,3 +166,8 @@ public/assets/cache/
 
 # Redirecciones por dominio de los tenants (datos de cada sitio)
 /storage/redirects/
+
+# Claves de licencia de esta instalación y copias de trabajo locales: nunca al repositorio
+/storage/premium-licenses.json
+/storage/trust/
+/backups/
