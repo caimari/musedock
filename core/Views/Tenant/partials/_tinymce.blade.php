@@ -186,6 +186,7 @@ $curatedFonts = [
     // Display
     'Oswald' => "'Oswald', sans-serif",
     'Bebas Neue' => "'Bebas Neue', sans-serif",
+    'Special Elite' => "'Special Elite', cursive",
 ];
 
 // Fuentes del tenant configuradas en el panel de apariencia

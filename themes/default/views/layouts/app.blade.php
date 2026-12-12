@@ -215,6 +215,7 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
         // Las claves deben coincidir EXACTAMENTE con los valores en theme.json
         $googleFonts = [
             "'Playfair Display', serif" => 'Playfair+Display:wght@400;700',
+            "'Special Elite', cursive" => 'Special+Elite',
             "'Montserrat', sans-serif" => 'Montserrat:wght@400;500;600;700',
             "'Roboto', sans-serif" => 'Roboto:wght@400;500;700',
             "'Open Sans', sans-serif" => 'Open+Sans:wght@400;600;700',
@@ -230,7 +231,10 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
         // Collect unique Google Font families needed
         // Poppins es la fuente base de style.css (antes via @import bloqueante); se carga aquí async
         $fontsToLoad = ['Poppins:wght@300;400;500;600;700'];
-        foreach ([$logoFont, $contentHeadingFont, $contentBodyFont] as $f) {
+        // También las fuentes del menú y del título del hero (antes solo se cargaban si coincidían con las de arriba)
+        $menuFont = themeOption('header.header_menu_font', 'inherit');
+        $heroTitleFont = themeOption('hero.hero_title_font', 'inherit');
+        foreach ([$logoFont, $contentHeadingFont, $contentBodyFont, $menuFont, $heroTitleFont] as $f) {
             if (isset($googleFonts[$f]) && !in_array($googleFonts[$f], $fontsToLoad) && !str_starts_with($googleFonts[$f], 'Poppins:')) {
                 $fontsToLoad[] = $googleFonts[$f];
             }
@@ -937,14 +941,17 @@ html.mobile-menu-open {
 }
 
 .header-info-right .header-social a {
-    color: white;           /* Color blanco para el enlace (y el icono dentro) */
+    color: var(--topbar-text-color, #fff);           /* Color blanco para el enlace (y el icono dentro) */
     text-decoration: none;  /* Quitar subrayado */
     display: inline-block;  /* Para que el hover funcione bien */
-    transition: color 0.3s ease; /* Transición suave para el hover */
+    transition: color 0.3s ease, opacity 0.3s ease; /* Transición suave para el hover */
 }
 
 .header-info-right .header-social a:hover {
-    color: var(--header-link-hover-color, #111827);
+    /* Mismo color del texto de la barra superior, algo atenuado: el color de hover del menú
+       (pensado para la cabecera clara) dejaba el icono negro e invisible sobre la barra oscura */
+    color: var(--topbar-text-color, #fff);
+    opacity: .7;
 }
 
 .header-info-right .header-social a i {
@@ -2963,6 +2970,9 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
         @include('partials._instagram-strip', ['igsConnection' => (int) tenant_setting('instagram_strip_home_connection', 0)])
     @endif
 
+    {{-- Banner centrado entre la franja de Instagram y el pie (ajustes footer_banner_*) --}}
+    @include('partials._promo-banner', ['bnPrefix' => 'footer_banner'])
+
     @if($headerLayout === 'sidebar')
         @include('partials.footer-sidebar')
     </div>
@@ -3396,6 +3406,21 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .catch(function() { if (btn) btn.disabled = false; f.submit(); });
   });
+  </script>
+  {{-- Antispam de la newsletter (2026-12-12): prueba de JavaScript en TODOS los formularios de alta. El navegador
+       añade _jsv=1 y _js = sello de tiempo al revés al escribir o enviar; el servidor descarta las altas sin ella. --}}
+  <script>
+  (function () {
+    function proof(f) {
+      if (!f || !f.matches || !f.matches('form[action$="/newsletter/subscribe"]')) return;
+      ['_jsv', '_js'].forEach(function (n) { if (!f.querySelector('input[name="' + n + '"]')) { var h = document.createElement('input'); h.type = 'hidden'; h.name = n; f.appendChild(h); } });
+      var t = f.querySelector('input[name="_ft"]');
+      f.querySelector('input[name="_jsv"]').value = '1';
+      f.querySelector('input[name="_js"]').value = t ? String(t.value).split('').reverse().join('') : '';
+    }
+    document.addEventListener('submit', function (ev) { proof(ev.target); }, true);
+    document.addEventListener('input', function (ev) { proof(ev.target && ev.target.form); }, true);
+  })();
   </script>
 </body>
 </html>

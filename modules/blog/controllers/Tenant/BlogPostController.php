@@ -247,6 +247,7 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
+        if (array_key_exists('featured_image_position', $data)) $data['featured_image_position'] = \Screenart\Musedock\Services\CardImagePosition::sanitize($data['featured_image_position']);
         $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
         if (BlogAccess::ownOnly()) $data['featured'] = 0;
         unset($data['hero_primary'], $data['hero_primary_control']);
@@ -571,6 +572,7 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
+        if (array_key_exists('featured_image_position', $data)) $data['featured_image_position'] = \Screenart\Musedock\Services\CardImagePosition::sanitize($data['featured_image_position']);
         $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
         if (BlogAccess::ownOnly()) $data['featured'] = (int)($post->featured ?? 0);
         unset($data['hero_primary'], $data['hero_primary_control']);
@@ -1222,6 +1224,17 @@ class BlogPostController
     {
         PostReview::moderate((int)$id, $_POST['review_action'] ?? '', $_POST['review_note'] ?? '');
         header('Location: '.admin_url('blog/posts?status=pending'));exit;
+    }
+
+    /** Guardar la ficha privada «Fuentes y notas» (JSON). */
+    public function postSources($id)
+    {
+        BlogAccess::authorize('blog.edit', $id, true);
+        $q = Database::connect()->prepare('SELECT id FROM blog_posts WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL');
+        $q->execute([(int) $id, (int) tenant_id()]);
+        if (!$q->fetchColumn()) \Screenart\Musedock\Security\Content\Access::deny(404);
+        $actor = \Screenart\Musedock\Security\Content\Access::actor((int) tenant_id());
+        \Screenart\Musedock\Services\PostSources::handle((int) $id, (int) $actor['id']);
     }
 
     /** Crear, renovar o desactivar el enlace privado de vista previa (JSON). */

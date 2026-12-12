@@ -1,5 +1,6 @@
 @extends('layouts.app')
 
+{{-- Fichas de catálogo (TMDb): indexables; el sitemap solo lleva las que Google ya indexaba (film_people_indexed) --}}
 @section('title', $actorName . ' — Filmografía | ' . site_setting('site_name', 'Películas'))
 
 @section('content')

@@ -12,6 +12,6 @@ $pItems=is_array($posts)?$posts:(method_exists($posts,'toArray')?$posts->toArray
 @if(count($pItems))
 <section class="production-readings" id="lecturas"><div class="production-section-heading"><span class="production-eyebrow">Cuaderno</span><h2>Alrededor del cine.</h2></div>@foreach($pItems as $pItem)@php $pPost=is_object($pItem)?$pItem:(object)$pItem; @endphp<article><h3><a href="{{ blog_url($pPost->slug) }}">{{ html_entity_decode($pPost->title,ENT_QUOTES,'UTF-8') }}</a></h3><a class="production-text-link" href="{{ blog_url($pPost->slug) }}">Leer artículo <span aria-hidden="true">↗</span></a></article>@endforeach</section>
 @endif
-@if($pHome)<section class="production-invitation" id="contacto"><span class="production-eyebrow">03 / Contacto</span><h2>¿Una historia por contar?</h2><a href="mailto:{{ site_setting('contact_email','') }}">{{ site_setting('contact_email','') }} <span aria-hidden="true">↗</span></a></section>@endif
 @include('blog.layouts._blog-pagination')
+@if($pHome)<section class="production-invitation" id="contacto"><span class="production-eyebrow">03 / Contacto</span><h2>¿Una historia por contar?</h2><a href="mailto:{{ site_setting('contact_email','') }}">{{ site_setting('contact_email','') }} <span aria-hidden="true">↗</span></a></section>@endif
 </div>

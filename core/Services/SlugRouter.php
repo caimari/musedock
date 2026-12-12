@@ -188,7 +188,10 @@ class SlugRouter
             $homepageId = self::getHomepagePageId($tenantId);
             if ($homepageId && (int)$entry->reference_id === $homepageId) {
                 filter_var(\Screenart\Musedock\Env::get('APP_DEBUG', false), FILTER_VALIDATE_BOOLEAN) && file_put_contents($logPath, date('Y-m-d H:i:s') . " - 301 REDIRECT: slug de homepage '{$slug}' -> /\n", FILE_APPEND);
-                header('Location: /', true, 301);
+                // Conserva el idioma de la URL: /en/home → /en/ (no a la portada del idioma por defecto)
+                $lang = \Screenart\Musedock\Services\LanguageUrl::prefixLanguage();
+                $isDefault = !$lang || (function_exists('site_default_language') && $lang === site_default_language());
+                header('Location: ' . ($isDefault ? '/' : '/' . rawurlencode($lang) . '/'), true, 301);
                 exit;
             }
         }

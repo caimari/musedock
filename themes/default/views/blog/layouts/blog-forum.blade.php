@@ -39,8 +39,8 @@ $fDate=$fTs?($fEn?date('F j, Y',$fTs):date('j',$fTs).' de '.$fMes[(int)date('n',
 @endforeach
 </div>
 @endif
+@include('blog.layouts._blog-pagination')
 @if($fHome)
 <section class="forum-perspective" id="enfoque"><div><span class="forum-eyebrow">{{ $fEn?'Our perspective':'Nuestro enfoque' }}</span><h2>{{ $fEn?'A space for thinking together.':'Un espacio para pensar en común.' }}</h2></div><div><p>{{ site_setting($fEn?'footer_short_description_en':'footer_short_description_es', $fEn?'Culture belongs in the public conversation. We look at creation, the places we inhabit and the ideas that connect them.':'La cultura forma parte de la conversación pública. Nos interesan la creación, los lugares que habitamos y las ideas que los conectan.') }}</p><div class="forum-topics"><span>{{ $fEn?'Culture & creation':'Cultura y creación' }}</span><span>{{ $fEn?'Society & debate':'Sociedad y debate' }}</span><span>{{ $fEn?'Cities & everyday life':'Ciudad y vida cotidiana' }}</span></div></div></section>
 @endif
-@include('blog.layouts._blog-pagination')
 </section>

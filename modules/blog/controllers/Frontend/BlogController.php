@@ -263,6 +263,11 @@ class BlogController
         $categories = $categoriesQuery->get();
         \Screenart\Musedock\Services\CategoryTranslation::apply($categories);
 
+        // Listado sin ningún artículo: página vacía, que los buscadores no la indexen (sí siguen sus enlaces)
+        if ((int) $totalPosts === 0 && !headers_sent()) {
+            header('X-Robots-Tag: noindex, follow');
+        }
+
         // Preparar datos de paginación
         $pagination = [
             'current_page' => $currentPage,
@@ -1346,6 +1351,7 @@ class BlogController
         if ($listLang !== null) {
             [$posts, $totalPosts] = $this->languagePosts($listLang, $tenantId, $postsPerPage, $offset, $join, $where, [$tag->id]);
             $this->loadPostTaxonomy($posts);
+            $this->fillTagDescription($tag, $posts);
             return View::renderTheme('blog/tag', [
                 'tag' => $tag,
                 'posts' => $posts,
@@ -1414,11 +1420,48 @@ class BlogController
             'per_page' => $postsPerPage,
         ];
 
+        $this->fillTagDescription($tag, $posts);
+
         return View::renderTheme('blog/tag', [
             'tag' => $tag,
             'posts' => $posts,
             'pagination' => $pagination
         ]);
+    }
+
+    /**
+     * Descripción para buscadores de una etiqueta sin descripción propia (solo para pintar, no se guarda).
+     * Sin esto todas las etiquetas salían con la descripción genérica del sitio. Con un artículo:
+     * su título y su entradilla; con varios: el nombre de la etiqueta y los títulos más recientes.
+     * Va en el idioma que se está viendo (los títulos ya llegan traducidos).
+     */
+    private function fillTagDescription(object $tag, array $posts): void
+    {
+        if (trim(strip_tags((string) ($tag->description ?? ''))) !== '' || !$posts) {
+            return;
+        }
+        $clean = static fn ($s): string => trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string) $s), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $titles = [];
+        foreach (array_slice($posts, 0, 4) as $p) {
+            $t = $clean(is_array($p) ? ($p['title'] ?? '') : ($p->title ?? ''));
+            if ($t !== '') {
+                $titles[] = $t;
+            }
+        }
+        if (!$titles) {
+            return;
+        }
+        if (count($posts) === 1) {
+            $first = $posts[0];
+            $excerpt = $clean(is_array($first) ? ($first['excerpt'] ?? '') : ($first->excerpt ?? ''));
+            $desc = $titles[0] . ($excerpt !== '' && $excerpt !== $titles[0] ? '. ' . $excerpt : '');
+        } else {
+            $desc = $clean($tag->name ?? '') . ': ' . implode(' · ', $titles);
+        }
+        if (mb_strlen($desc) > 160) {
+            $desc = rtrim(mb_substr($desc, 0, 157), " ,.;:·-") . '…';
+        }
+        $tag->description = $desc;
     }
 
     /**

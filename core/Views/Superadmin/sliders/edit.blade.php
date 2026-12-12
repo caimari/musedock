@@ -9,7 +9,7 @@
 {{-- Google Fonts (para selects de tipografías en captions) --}}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;800&family=Montserrat:wght@400;600;700;800&family=Roboto:wght@400;500;700;900&family=Open+Sans:wght@400;600;700;800&family=Lato:wght@400;700;900&family=Poppins:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;800&family=Special+Elite&family=Montserrat:wght@400;600;700;800&family=Roboto:wght@400;500;700;900&family=Open+Sans:wght@400;600;700;800&family=Lato:wght@400;700;900&family=Poppins:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 	<style>
 	    /* Asegurar que los contenedores permitan sticky */
 	    .app-content,
@@ -878,6 +878,7 @@
 	                        $fontOptions = [
 	                            '' => '— Tipografía del tema (default) —',
 	                            "'Playfair Display', serif" => 'Playfair Display',
+	                            "'Special Elite', cursive" => 'Special Elite (máquina de escribir)',
 	                            "'Montserrat', sans-serif" => 'Montserrat',
 	                            "'Roboto', sans-serif" => 'Roboto',
 	                            "'Open Sans', sans-serif" => 'Open Sans',

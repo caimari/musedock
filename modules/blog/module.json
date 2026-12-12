@@ -16,6 +16,10 @@
         }
     },
     "changelog": {
+        "pendiente (2026-12-09)": [
+            "Nueva opción por entrada «Posición de la imagen en las tarjetas» (crear y editar, superadmin y tenant): vista previa con forma de tarjeta donde se hace clic o se arrastra para elegir el punto de la imagen destacada que debe quedar visible, más botones Arriba, Centro, Abajo, Izquierda y Derecha. Se guarda en blog_posts.featured_image_position (migración 2026_12_09_200000, PostgreSQL y MySQL); vacío = centrada, como antes.",
+            "Las webs aplican ese punto en cualquier tema y plantilla sin tocarlas: al renderizar la página (View::renderTheme) Services\\CardImagePosition añade object-position a las <img> de la imagen destacada (también a sus tamaños reducidos ?size=) y background-position a los fondos con esa imagen."
+        ],
         "pendiente (auditoría 2026-11-30)": [
             "Seguridad: los avisos de éxito/error del panel (entradas, categorías, etiquetas, papelera, revisiones, traducciones) se escriben en el <script> con json_encode y banderas HEX, así un «</script>» en el mensaje ya no rompe la página."
         ],

@@ -26,8 +26,8 @@ $nEn=detectLanguage()==='en';
 @elseif(!$nHome)
 <p class="notebook-empty">{{ $nEn?'There are no published stories in this section yet.':'Todavía no hay historias publicadas en esta sección.' }}</p>
 @endif
+@include('blog.layouts._blog-pagination')
 @if($nHome)
 <section class="notebook-about" id="mirada"><span class="notebook-kicker">{{ $nEn?'Our perspective':'Nuestra mirada' }}</span><div><h2>{{ $nEn?'Every life has a voice.':'Cada vida tiene una voz.' }}</h2><p>{{ site_setting($nEn?'footer_short_description_en':'footer_short_description_es','') }}</p></div></section>
 @endif
-@include('blog.layouts._blog-pagination')
 </section>

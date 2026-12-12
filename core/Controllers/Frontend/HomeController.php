@@ -222,6 +222,55 @@ class HomeController
     }
 
     /**
+     * ¿La portada de la página 1 sale de la lista de artículos? (1 = sí, se pide uno más).
+     * - forum, frame, notebook y score: siempre toman el primero de la lista.
+     * - journal y atelier: toman el «Principal del hero» si lo hay; solo sale de la lista si no hay
+     *   principal o si el principal está entre los primeros posts_per_page + 1 artículos.
+     * Los tenants con plantilla propia del listado (themes/tenant_X/…/blog/index) quedan fuera.
+     */
+    private function autoHomeLeadExtra(?int $tenantId, int $postsPerPage): int
+    {
+        try {
+            $layout = (string) themeOption('blog.blog_layout', 'grid');
+            $always = ['forum', 'frame', 'notebook', 'score'];
+            $primaryAware = ['journal', 'atelier'];
+            if (!in_array($layout, $always, true) && !in_array($layout, $primaryAware, true)) return 0;
+            if ($tenantId && is_file(APP_ROOT . "/themes/tenant_{$tenantId}/" . get_active_theme_slug() . '/views/blog/index.blade.php')) return 0;
+            if (in_array($layout, $always, true)) return 1;
+
+            $lang = function_exists('blog_language_lists_enabled') && blog_language_lists_enabled() && function_exists('detectLanguage') ? detectLanguage() : null;
+            $primary = \Screenart\Musedock\Services\BlogHeroService::primary($tenantId, $lang);
+            if (!$primary) return 1;
+
+            $pdo = Database::connect();
+            $scope = $tenantId !== null ? 'tenant_id = ' . (int) $tenantId : 'tenant_id IS NULL';
+            $ids = $pdo->query("SELECT id FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND {$scope} AND COALESCE(post_type, 'post') != 'brief' ORDER BY published_at DESC LIMIT " . ((int) $postsPerPage + 1))->fetchAll(\PDO::FETCH_COLUMN);
+            return in_array((int) $primary->id, array_map('intval', $ids), true) ? 1 : 0;
+        } catch (\Throwable $e) {
+            error_log('HomeController autoHomeLeadExtra: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * Id del «Principal del hero» si el diseño lo pone como portada en TODAS las páginas (newspaper).
+     * 0 si no aplica (otro diseño, sin principal o plantilla propia del tenant).
+     */
+    private function pinnedHeroId(?int $tenantId): int
+    {
+        try {
+            if ((string) themeOption('blog.blog_layout', 'grid') !== 'newspaper') return 0;
+            if ($tenantId && is_file(APP_ROOT . "/themes/tenant_{$tenantId}/" . get_active_theme_slug() . '/views/blog/index.blade.php')) return 0;
+            $lang = function_exists('blog_language_lists_enabled') && blog_language_lists_enabled() && function_exists('detectLanguage') ? detectLanguage() : null;
+            $primary = \Screenart\Musedock\Services\BlogHeroService::primary($tenantId, $lang);
+            return $primary ? (int) $primary->id : 0;
+        } catch (\Throwable $e) {
+            error_log('HomeController pinnedHeroId: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * Muestra las últimas entradas del blog en la página de inicio
      */
     private function showLatestPosts()
@@ -232,38 +281,49 @@ class HomeController
         // Obtener página actual
         $currentPage = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
         $offset = ($currentPage - 1) * $postsPerPage;
-        // Ajuste «home_lead_extra»: los diseños que sacan el primer artículo como portada (forum, frame…)
-        // piden uno más en la página 1, para que se vean portada + posts_per_page y las demás páginas
-        // sigan sin saltarse ni repetir artículos.
-        $leadExtra = (string) tenant_setting('home_lead_extra', '0') === '1' ? 1 : 0;
+        // Obtener tenant actual
+        $tenantId = \Screenart\Musedock\Services\TenantManager::currentTenantId();
+
+        // Portada que sale de la lista: los diseños que sacan un artículo de la lista como portada en la
+        // página 1 (forum, frame, journal…) piden uno más en esa página, para que se vean portada +
+        // posts_per_page tarjetas en todas las páginas y ninguna se salte ni repita artículos.
+        // Ajuste «home_lead_extra»: 1 = siempre, 0 = nunca, sin ajuste = automático según el diseño.
+        $leadSetting = (string) tenant_setting('home_lead_extra', 'auto');
+        $leadExtra = $leadSetting === '1' ? 1 : ($leadSetting === '0' ? 0 : $this->autoHomeLeadExtra($tenantId, $postsPerPage));
         $pageLimit = $postsPerPage;
         if ($leadExtra) {
             $pageLimit = $currentPage === 1 ? $postsPerPage + 1 : $postsPerPage;
             $offset = $currentPage === 1 ? 0 : ($currentPage - 1) * $postsPerPage + 1;
         }
 
-        // Obtener tenant actual
-        $tenantId = \Screenart\Musedock\Services\TenantManager::currentTenantId();
+        // Portada fija en todas las páginas (diseño newspaper con «Principal del hero»): se aparta de la
+        // lista y cada página pide uno menos, así todas muestran portada + las mismas tarjetas debajo.
+        $pinSql = '';
+        if (!$leadExtra && ($pinnedId = $this->pinnedHeroId($tenantId))) {
+            $pinSql = ' AND id <> ' . (int) $pinnedId;
+            $pageLimit = max(1, $postsPerPage - 1);
+            $offset = ($currentPage - 1) * $pageLimit;
+        }
 
         try {
             $pdo = Database::connect();
 
             // Contar total de posts (excluir briefs)
             if ($tenantId !== null) {
-                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'");
+                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'{$pinSql}");
                 $countStmt->execute([$tenantId]);
             } else {
-                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'");
+                $countStmt = $pdo->prepare("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'{$pinSql}");
                 $countStmt->execute([]);
             }
             $totalPosts = $countStmt->fetchColumn();
-            $totalPages = $leadExtra ? max(1, (int) ceil(max(0, $totalPosts - 1) / $postsPerPage)) : ceil($totalPosts / $postsPerPage);
+            $totalPages = $leadExtra ? max(1, (int) ceil(max(0, $totalPosts - 1) / $postsPerPage)) : ($pinSql !== '' ? max(1, (int) ceil($totalPosts / $pageLimit)) : ceil($totalPosts / $postsPerPage));
 
             // Query para obtener posts publicados con paginación (excluir briefs)
             if ($tenantId !== null) {
                 $stmt = $pdo->prepare("
                     SELECT * FROM blog_posts
-                    WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'
+                    WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id = ? AND COALESCE(post_type, 'post') != 'brief'{$pinSql}
                     ORDER BY published_at DESC
                     LIMIT {$pageLimit} OFFSET {$offset}
                 ");
@@ -271,7 +331,7 @@ class HomeController
             } else {
                 $stmt = $pdo->prepare("
                     SELECT * FROM blog_posts
-                    WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'
+                    WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND tenant_id IS NULL AND COALESCE(post_type, 'post') != 'brief'{$pinSql}
                     ORDER BY published_at DESC
                     LIMIT {$pageLimit} OFFSET {$offset}
                 ");

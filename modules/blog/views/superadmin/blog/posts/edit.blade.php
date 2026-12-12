@@ -294,6 +294,7 @@
 
           {{-- Card Enlace de vista previa --}}
           @include('Blog::partials._preview_link', ['post' => $post, 'previewAction' => '/musedock/blog/posts/' . (int) $post->id . '/preview-link'])
+          @include('Blog::partials._post_sources', ['post' => $post, 'sourcesAction' => '/musedock/blog/posts/' . (int) $post->id . '/sources'])
           @if(($post->status ?? '') === 'published' && function_exists('instagram_has_publishable_connection') && instagram_has_publishable_connection((int) ($post->tenant_id ?? 0) ?: null) && userCan('instagram.edit'))
           <div class="card mb-3"><div class="card-body d-grid"><a class="btn btn-outline-danger" href="/musedock/social-publisher/compose?post_id={{ (int) $post->id }}" target="_blank" rel="noopener"><i class="bi bi-megaphone"></i> Publicar en redes</a></div></div>
           @endif
@@ -328,6 +329,8 @@
                   <img src="{{ $post->featured_image }}" class="img-fluid rounded" alt="Preview" style="max-height: 200px; object-fit: cover;">
                 @endif
               </div>
+
+              @include('Blog::partials._card_position', ['post' => $post ?? null])
 
               {{-- Checkbox para ocultar imagen --}}
               <div class="form-check form-switch mt-3">

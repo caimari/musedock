@@ -41,6 +41,7 @@ class BlogPost extends Model
         'base_locale',
         'allow_comments',
         'show_views',
+        'featured_image_position',
         'comment_count',
         'view_count',
         'featured',

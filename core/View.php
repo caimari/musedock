@@ -352,7 +352,9 @@ class View
     self::registerDirectives($blade);
 
     try {
-        return $blade->run($template, $data);
+        $html = $blade->run($template, $data);
+        // Punto focal de la imagen destacada en tarjetas (blog_posts.featured_image_position)
+        return \Screenart\Musedock\Services\CardImagePosition::apply((string) $html, $tenantId ? (int) $tenantId : null);
     } catch (\Exception $e) {
         Logger::log("Blade Theme Error: " . $e->getMessage(), 'ERROR');
         return "Error al renderizar tema: " . $e->getMessage();

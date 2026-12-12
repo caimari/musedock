@@ -1924,6 +1924,7 @@ class PageController
             "'Fira Code', monospace" => 'Fira+Code:wght@400;700',
             "'Source Code Pro', monospace" => 'Source+Code+Pro:wght@400;700',
             "'Bebas Neue', sans-serif" => 'Bebas+Neue',
+            "'Special Elite', cursive" => 'Special+Elite',
         ];
 
         // Read tenant typography options

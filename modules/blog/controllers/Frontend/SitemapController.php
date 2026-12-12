@@ -246,7 +246,8 @@ class SitemapController
             $blogPrefix = blog_prefix();
             // Con listados por idioma ya va arriba (paso 0) con sus hreflang: no repetirla
             $languageListed = function_exists('blog_language_lists_enabled') && blog_language_lists_enabled();
-            if ($blogPrefix !== '' && !$languageListed) {
+            // Un listado sin artículos es una página vacía: no se ofrece a los buscadores hasta que tenga alguno
+            if ($blogPrefix !== '' && !$languageListed && $posts) {
                 $urls[] = [
                     'loc' => $siteUrl . '/' . $blogPrefix,
                     'lastmod' => $listingLastmod,
@@ -257,7 +258,15 @@ class SitemapController
 
             // 3. Páginas estáticas (slugs de todas las páginas en una sola consulta)
             $pageSlugs = $this->getPageSlugs($pdo, $pages, $tenantId);
+            // La portada puede venir de Ajustes → Lectura (page_on_front) sin tener is_homepage marcado: ya está como /
+            $frontId = 0;
+            if ($tenantId !== null && function_exists('site_setting') && site_setting('show_on_front', '') === 'page') {
+                $frontId = (int) site_setting('page_on_front', 0);
+            }
             foreach ($pages as $page) {
+                if ($frontId > 0 && (int) $page->id === $frontId) {
+                    continue;
+                }
                 $pageUrl = $this->getPageUrl($pageSlugs, $page, $siteUrl);
                 if ($pageUrl) {
                     $addLocalized([

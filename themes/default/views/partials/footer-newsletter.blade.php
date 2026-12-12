@@ -1,6 +1,18 @@
 @php
 $nlEn=detectLanguage()==='en';
+// Textos del formulario por idioma (es, en, de, ca); otros idiomas → es
+$nlLg = in_array(detectLanguage(), ['es','en','de','ca'], true) ? detectLanguage() : 'es';
+$nlTx = [
+  'es' => ['title' => 'Newsletter de %s', 'intro' => 'Nuestras novedades en tu correo. Te das de baja cuando quieras.', 'ph' => 'Tu correo electrónico', 'btn' => 'Suscribirme', 'consent' => 'Quiero recibir la newsletter de %s. Cómo tratamos tus datos:', 'privacy' => 'política de privacidad', 'net' => 'Quiero conocer también los otros medios de la red', 'net2' => '(podrás elegirlos después).', 'small' => 'Confirma tu correo para completar la suscripción. Puedes darte de baja cuando quieras.'],
+  'en' => ['title' => '%s newsletter', 'intro' => 'Our news in your inbox. Unsubscribe whenever you want.', 'ph' => 'Your email address', 'btn' => 'Subscribe', 'consent' => 'I want to receive the %s newsletter. How we handle your data:', 'privacy' => 'privacy policy', 'net' => 'I also want to discover the other outlets in the', 'net2' => 'network (I will choose them later).', 'small' => 'Confirm your email to complete your subscription. Unsubscribe whenever you wish.'],
+  'de' => ['title' => '%s-Newsletter', 'intro' => 'Unsere Neuigkeiten in deinem Postfach. Du kannst dich jederzeit abmelden.', 'ph' => 'Deine E-Mail-Adresse', 'btn' => 'Abonnieren', 'consent' => 'Ich möchte den Newsletter von %s erhalten. Wie wir deine Daten verarbeiten:', 'privacy' => 'Datenschutzerklärung', 'net' => 'Ich möchte auch die anderen Medien des Netzwerks', 'net2' => 'kennenlernen (Auswahl später).', 'small' => 'Bestätige deine E-Mail-Adresse, um das Abonnement abzuschließen. Du kannst dich jederzeit abmelden.'],
+  'ca' => ['title' => 'Newsletter de %s', 'intro' => 'Les nostres novetats al teu correu. Et pots donar de baixa quan vulguis.', 'ph' => 'El teu correu electrònic', 'btn' => 'Subscriu-m\'hi', 'consent' => 'Vull rebre la newsletter de %s. Com tractam les teves dades:', 'privacy' => 'política de privacitat', 'net' => 'Vull conèixer també els altres mitjans de la xarxa', 'net2' => '(els podràs triar després).', 'small' => 'Confirma el teu correu per completar la subscripció. Et pots donar de baixa quan vulguis.'],
+][$nlLg];
 $nlSuccess=flash('success');$nlError=flash('error');
+// Texto del botón: blanco si el fondo (color de títulos del pie) es oscuro; color del pie si es claro (p. ej. dorado sobre azul)
+$nlBtnBg=ltrim((string)themeOption('footer.footer_heading_color','#222222'),'#');
+$nlBtnTx='#fff';
+if(preg_match('/^[0-9a-f]{6}$/i',$nlBtnBg)){[$nlR,$nlG,$nlB]=array_map('hexdec',str_split($nlBtnBg,2));if((0.299*$nlR+0.587*$nlG+0.114*$nlB)>150){$nlBtnTx=(string)themeOption('footer.footer_bg_color','#111111');}}
 @endphp
 {{-- Estilo base neutro (especificidad 0 con :where): hereda los colores del pie; el custom.css de cada sitio manda --}}
 <style>
@@ -14,14 +26,26 @@ $nlSuccess=flash('success');$nlError=flash('error');
 :where(.md-footer-newsletter .md-nl-consent input){margin-top:2px;flex:0 0 auto}
 :where(.md-footer-newsletter .md-nl-consent a){text-decoration:underline;color:inherit}
 :where(.md-footer-newsletter small){display:block;margin-top:10px;font-size:11px;line-height:1.5;opacity:.8;color:var(--footer-text-color,inherit)}
+/* Botón siempre visible: los estilos generales de botón del tema lo dejaban blanco sobre blanco (2026-12-12).
+   Especificidad baja a propósito: el custom.css de cada sitio puede seguir cambiándolo. */
+.md-footer-newsletter .md-nl-fields button{background:var(--footer-heading-color,#222);border-color:var(--footer-heading-color,#222);color:{{ $nlBtnTx }}}
+.md-footer-newsletter .md-nl-fields button:hover{opacity:.88}
+/* Casillas de consentimiento: centradas respecto a su texto y separadas de él (12-12-2026) */
+.md-footer-newsletter .md-nl-consent{display:flex !important;align-items:center;gap:10px;text-align:left}
+.md-footer-newsletter .md-nl-consent input[type=checkbox]{margin:0 !important;flex:0 0 auto;width:16px;height:16px;position:static;opacity:1}
+/* Título y frase a tamaño de pie (los h3 del tema salían enormes, en dos líneas) */
+.md-footer-newsletter h3{font-size:19px;line-height:1.3}
+.md-footer-newsletter>p{font-size:14px;line-height:1.55}
+/* En el pie por columnas la del boletín era estrecha (texto en muchas líneas): más ancha y a la derecha en escritorio */
+@media (min-width:992px){footer .row>div:has(>.md-footer-newsletter),footer .row>div:has(>*>.md-footer-newsletter){flex:0 0 40%;max-width:40%;margin-left:auto}}
 </style>
 <section class="md-footer-newsletter" id="footer-newsletter" aria-labelledby="footer-newsletter-title">
 @php
   // Título y frase por idioma (Ajustes → Footer); vacíos = «Newsletter de <sitio>» y frase genérica
   $nlL = detectLanguage();
   $nlSiteName = (string) site_setting('site_name', '');
-  $nlTitle = trim((string) site_setting('footer_newsletter_title_' . $nlL, '')) ?: ($nlEn ? trim($nlSiteName . ' newsletter') : 'Newsletter' . ($nlSiteName !== '' ? ' de ' . $nlSiteName : ''));
-  $nlIntro = trim((string) site_setting('footer_newsletter_intro_' . $nlL, '')) ?: ($nlEn ? 'Our news in your inbox. Unsubscribe whenever you want.' : 'Nuestras novedades en tu correo. Te das de baja cuando quieras.');
+  $nlTitle = trim((string) site_setting('footer_newsletter_title_' . $nlL, '')) ?: ($nlSiteName !== '' ? sprintf($nlTx['title'], $nlSiteName) : 'Newsletter');
+  $nlIntro = trim((string) site_setting('footer_newsletter_intro_' . $nlL, '')) ?: $nlTx['intro'];
 @endphp
 <h3 id="footer-newsletter-title">{{ $nlTitle }}</h3>
 <p>{{ $nlIntro }}</p>
@@ -32,11 +56,14 @@ $nlSuccess=flash('success');$nlError=flash('error');
 <input type="hidden" name="_page_url" value="{{ $_SERVER['REQUEST_URI'] ?? '/' }}">
 {{-- Antispam sin captcha (hora de carga firmada + campo trampa) --}}
 <input type="hidden" name="_ft" value="{{ form_time_token() }}">
+{{-- Prueba de JavaScript contra el bombardeo de suscripciones: se rellena al escribir el correo o al enviar --}}
+<input type="hidden" name="_jsv" value="1"><input type="hidden" name="_js" value="">
+<script>(function(){var f=document.currentScript.closest('form');if(!f)return;function p(){var t=f.querySelector('input[name="_ft"]'),j=f.querySelector('input[name="_js"]');if(t&&j)j.value=t.value.split('').reverse().join('');}f.addEventListener('input',p,{once:true});f.addEventListener('submit',p);})();</script>
 <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="lang" value="{{ in_array(detectLanguage(), ['es','en','de','ca'], true) ? detectLanguage() : 'es' }}">
 <label class="md-nl-label" for="footer-newsletter-email">Email</label>
-<div class="md-nl-fields"><input id="footer-newsletter-email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="{{ $nlEn?'Your email address':'Tu correo electrónico' }}"><button type="submit">{{ $nlEn?'Subscribe':'Suscribirme' }} <span aria-hidden="true">→</span></button></div>
-<label class="md-nl-consent"><input type="checkbox" name="newsletter_consent" value="1" required><span>{{ $nlEn?'I want to receive the '.site_setting('site_name','').' newsletter. How we handle your data:':'Quiero recibir la newsletter de '.site_setting('site_name','').'. Cómo tratamos tus datos:' }} <a href="{{ page_url('privacy') }}">{{ $nlEn?'privacy policy':'política de privacidad' }}</a>.</span></label>
+<div class="md-nl-fields"><input id="footer-newsletter-email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="{{ $nlTx['ph'] }}"><button type="submit">{{ $nlTx['btn'] }} <span aria-hidden="true">→</span></button></div>
+<label class="md-nl-consent"><input type="checkbox" name="newsletter_consent" value="1" required><span>{{ sprintf($nlTx['consent'], site_setting('site_name','')) }} <a href="{{ page_url('privacy') }}">{{ $nlTx['privacy'] }}</a>.</span></label>
 @php
   // Sitio de una red (lista única, p. ej. Screen Editorial): ofrecer conocer los otros medios
   $nlTid = tenant_id();
@@ -47,11 +74,16 @@ $nlSuccess=flash('success');$nlError=flash('error');
     $nlNetUrl = \Screenart\Musedock\Database::connect()->prepare("SELECT value FROM tenant_settings WHERE tenant_id = ? AND key = 'newsletter_network_url'");
     $nlNetUrl->execute([$nlOwner]);
     $nlNetUrl = (string) ($nlNetUrl->fetchColumn() ?: ('https://' . ($nlNet['domain'] ?? '')));
+    // Nombre visible de la red (p. ej. «Muse Layer» cuando la lista la guarda NY Cultura); si no hay, el del dueño
+    $nlNetName = \Screenart\Musedock\Database::connect()->prepare("SELECT value FROM tenant_settings WHERE tenant_id = ? AND key = 'newsletter_network_name'");
+    $nlNetName->execute([$nlOwner]);
+    $nlNetName = trim((string) $nlNetName->fetchColumn());
+    if ($nlNet && $nlNetName !== '') { $nlNet['name'] = $nlNetName; }
   }
 @endphp
 @if($nlNet)
-<label class="md-nl-consent"><input type="checkbox" name="newsletter_more" value="1"><span>{{ $nlEn?'I also want to discover the other outlets of the':'Quiero conocer también los otros medios de la red' }} <a href="{{ $nlNetUrl }}" target="_blank" rel="noopener">{{ $nlNet['name'] }}</a> {{ $nlEn?'(I will choose them later).':'(podrás elegirlos después).' }}</span></label>
+<label class="md-nl-consent"><input type="checkbox" name="newsletter_more" value="1"><span>{{ $nlTx['net'] }} <a href="{{ $nlNetUrl }}" target="_blank" rel="noopener">{{ $nlNet['name'] }}</a> {{ $nlTx['net2'] }}</span></label>
 @endif
-<small>{{ $nlEn?'Confirm your email to complete your subscription. Unsubscribe whenever you wish.':'Confirma tu correo para completar la suscripción. Puedes darte de baja cuando quieras.' }}</small>
+<small>{{ $nlTx['small'] }}</small>
 </form>
 </section>

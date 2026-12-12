@@ -15,6 +15,7 @@
             $fontOptions = [
                 '' => '— Heredar del slider/tema —',
                 "'Playfair Display', serif" => 'Playfair Display',
+                "'Special Elite', cursive" => 'Special Elite (máquina de escribir)',
                 "'Montserrat', sans-serif" => 'Montserrat',
                 "'Roboto', sans-serif" => 'Roboto',
                 "'Open Sans', sans-serif" => 'Open Sans',

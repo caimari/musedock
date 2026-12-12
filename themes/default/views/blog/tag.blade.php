@@ -2,7 +2,7 @@
 
 {{-- SEO --}}
 @section('title')
-    {{ $tag->name . ' | ' . blog_section_title() . ' | ' . site_setting('site_name', '') }}
+    {{ $tag->name . ' | ' . site_setting('site_name', '') }}
 @endsection
 
 @section('description')

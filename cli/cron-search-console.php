@@ -20,7 +20,7 @@ require_once APP_ROOT . '/core/Env.php';
 \Screenart\Musedock\Env::load();
 require_once APP_ROOT . '/config/config.php';
 require_once APP_ROOT . '/core/helpers.php';
-foreach (['Crypto', 'GoogleApiException', 'GoogleClient', 'PropertyService', 'CredentialStore', 'DomainVerifier', 'SyncService', 'BulkVerifyService', 'DomainExpiryService', 'SitemapService', 'SitemapDispatchService', 'IndexNowService', 'SyncQueueService', 'DropAlertService', 'BrandService', 'UrlNormalizer', 'ReportService', 'OpportunityService', 'GoalService', 'PriorityService'] as $class) {
+foreach (['Crypto', 'GoogleApiException', 'GoogleClient', 'PropertyService', 'CredentialStore', 'DomainVerifier', 'SyncService', 'BulkVerifyService', 'DomainExpiryService', 'SitemapService', 'SitemapDispatchService', 'IndexNowService', 'SyncQueueService', 'DropAlertService', 'BrandService', 'UrlNormalizer', 'ReportService', 'OpportunityService', 'GoalService', 'PriorityService', 'QueryLabelService'] as $class) {
     require_once APP_ROOT . "/modules/search-console/services/{$class}.php";
 }
 

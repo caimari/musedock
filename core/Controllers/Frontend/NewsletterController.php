@@ -61,6 +61,25 @@ class NewsletterController
             $listTenantId = $tenantId;
         }
         $wantsMore = $isNetwork && !empty($_POST['newsletter_more']) ? 1 : 0;
+
+        // Bombardeo de suscripciones (2026-12-12: 64 altas de bufetes de EE. UU. desde IPs distintas, ninguna
+        // confirmada). 1) Los pendientes de más de 7 días se borran: nunca confirmaron. 2) Si la lista ya tiene
+        // 5 altas sin confirmar en 24 h, no se guarda ni se envía nada más (respuesta igual que a una persona).
+        try {
+            $pdoNl = Database::connect();
+            $whereList = $listTenantId === null ? 'tenant_id IS NULL' : 'tenant_id = ?';
+            $argsList = $listTenantId === null ? [] : [(int) $listTenantId];
+            $pdoNl->prepare("DELETE FROM newsletter_subscribers WHERE {$whereList} AND status = 'pending' AND confirmed_at IS NULL AND updated_at < NOW() - INTERVAL '7 days'")
+                ->execute($argsList);
+            $st = $pdoNl->prepare("SELECT COUNT(*) FROM newsletter_subscribers WHERE {$whereList} AND status = 'pending' AND confirmed_at IS NULL AND updated_at > NOW() - INTERVAL '24 hours'");
+            $st->execute($argsList);
+            if ((int) $st->fetchColumn() >= 5) {
+                error_log('newsletter: alta descartada (' . ($tenantId ?? 'principal') . '): freno de lista, 5 altas sin confirmar en 24 h');
+                $this->finish('success', $okMessage);
+            }
+        } catch (\Throwable $e) {
+            error_log('newsletter freno de lista: ' . $e->getMessage());
+        }
         if ($isNetwork) {
             // Texto que se guarda como prueba del consentimiento: el mismo que ve la persona en el formulario
             $consentText = 'Quiero recibir la newsletter de ' . $siteName . '. Cómo tratamos tus datos: política de privacidad.'
@@ -168,6 +187,7 @@ class NewsletterController
             $text = $this->nlText('mail_text') . $confirmUrl . "\n" . $this->nlText('mail_text_optout');
         }
 
+        $this->notifyMaster('alta', $email, $tenantId !== null ? (int) $tenantId : null, $listTenantId !== null ? (int) $listTenantId : null, $ip, $sourceUrl);
         $sent = Mailer::send($email, $subject, $html, $text, null, null, $tenantId !== null ? (int)$tenantId : null);
 
         if ($sent) {
@@ -418,6 +438,8 @@ class NewsletterController
         if (!$already) {
             $up = $pdo->prepare("UPDATE newsletter_subscribers SET status = 'active', confirmed_at = NOW(), updated_at = NOW() WHERE id = ?");
             $up->execute([(int)$row['id']]);
+            $this->notifyMaster('confirmada', (string) $row['email'], function_exists('tenant_id') && tenant_id() !== null ? (int) tenant_id() : null,
+                !empty($row['tenant_id']) ? (int) $row['tenant_id'] : null, (string) ($row['consent_ip'] ?? ''), (string) ($row['source_url'] ?? ''));
 
             // Copia en Mailchimp si el tenant lo tiene configurado (no corta la confirmación si falla)
             if (!empty($row['tenant_id'])) {
@@ -714,6 +736,14 @@ class NewsletterController
         if (trim((string) ($_POST[$G::TRAP_FIELD] ?? '')) !== '') {
             $why[] = 'campo trampa relleno';
         }
+        // Prueba de JavaScript, obligatoria en todas las altas (2026-12-12): los layouts default y musedock añaden a
+        // cualquier formulario de newsletter _js = sello de tiempo al revés al escribir o enviar; un bot que
+        // reenvía el HTML no la trae. Sin JavaScript no hay alta (se responde igual que a una persona).
+        $ft = is_scalar($_POST[$G::TOKEN_FIELD] ?? null) ? (string) $_POST[$G::TOKEN_FIELD] : '';
+        $js = is_scalar($_POST['_js'] ?? null) ? (string) $_POST['_js'] : '';
+        if ($ft === '' || !hash_equals(strrev($ft), $js)) {
+            $why[] = 'sin prueba de JavaScript';
+        }
         $age = $G::tokenAge(is_scalar($_POST[$G::TOKEN_FIELD] ?? null) ? (string) $_POST[$G::TOKEN_FIELD] : null);
         if ($age === null) {
             $why[] = 'sin sello de tiempo';
@@ -762,6 +792,45 @@ class NewsletterController
     /**
      * Limita intentos por IP para reducir abuso/bots.
      */
+    /**
+     * Aviso interno de cada alta y cada confirmación a master@musedock.com (petición del usuario 2026-12-12:
+     * vigilar el spam). Ajuste global `newsletter_notify_email` para cambiar el destino (vacío = sin aviso).
+     * Nunca corta el alta si falla.
+     */
+    private function notifyMaster(string $event, string $email, ?int $siteTenantId, ?int $listTenantId, string $ip, string $sourceUrl): void
+    {
+        try {
+            $to = function_exists('setting') ? (string) setting('newsletter_notify_email', 'master@musedock.com') : 'master@musedock.com';
+            if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                return;
+            }
+            $pdo = Database::connect();
+            $name = static function (?int $id) use ($pdo): string {
+                if ($id === null) { return 'musedock.com (principal)'; }
+                $st = $pdo->prepare('SELECT domain FROM tenants WHERE id = ?');
+                $st->execute([$id]);
+                return (string) ($st->fetchColumn() ?: ('tenant ' . $id)) . " (t{$id})";
+            };
+            $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+            $site = $siteTenantId !== null ? $name($siteTenantId) : ($host !== '' ? $host : $name(null));
+            $list = $name($listTenantId);
+            $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+            $title = $event === 'confirmada' ? 'Newsletter: alta CONFIRMADA' : 'Newsletter: nueva alta (pendiente de confirmar)';
+            $subject = $title . ' · ' . $site;
+            $rows = ['Correo' => $email, 'Medio' => $site, 'Lista' => $list, 'IP' => $ip, 'Página' => $sourceUrl, 'Fecha' => date('Y-m-d H:i:s') . ' UTC'];
+            $html = '<h3 style="margin:0 0 10px">' . $e($title) . '</h3><table cellpadding="4" style="border-collapse:collapse;font-size:14px">';
+            $text = $title . "\n";
+            foreach ($rows as $k => $v) {
+                $html .= '<tr><td style="color:#666">' . $e($k) . '</td><td><strong>' . $e($v) . '</strong></td></tr>';
+                $text .= $k . ': ' . $v . "\n";
+            }
+            $html .= '</table>' . ($event === 'alta' ? '<p style="color:#666;font-size:12px">Si no confirma en 7 días se borra sola. Si ves muchas seguidas de desconocidos, es spam.</p>' : '');
+            Mailer::send($to, $subject, $html, $text, null, null, null);
+        } catch (\Throwable $ex) {
+            error_log('newsletter aviso interno: ' . $ex->getMessage());
+        }
+    }
+
     private function tooManyAttemptsByIp(string $ip, int $minutes, int $maxAttempts): bool
     {
         try {

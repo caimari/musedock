@@ -258,8 +258,8 @@ $footerBottomBorderColor = themeOption('footer.footer_bottom_border_color', '#e5
                     <input size="40" class="wpcf7-form-control wpcf7-email wpcf7-validates-as-required wpcf7-text wpcf7-validates-as-email" aria-required="true" aria-invalid="false" placeholder="{{ $__nlEn ? 'Your email' : 'Tu email' }}" value="" type="email" name="email" required>
                   </div>
                   <div class="ziph-input_single ziph-m-0" style="margin-top:10px;">
-                    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.4;color:#ddd;">
-                      <input type="checkbox" name="newsletter_consent" value="1" required>
+                    <label style="display:flex;align-items:center;gap:10px;font-size:12px;line-height:1.4;color:#ddd;">
+                      <input type="checkbox" name="newsletter_consent" value="1" required style="margin:0;flex:0 0 auto;width:16px;height:16px;">
                       <span>{{ $__nlEn ? 'I agree to receive communications and accept the' : 'Acepto recibir comunicaciones y la' }} <a class="ziph-privacy-link" href="{{ $__privacyUrl }}" target="_blank" rel="noopener noreferrer">{{ $__nlEn ? 'Privacy Policy' : 'Política de Privacidad' }}</a>.</span>
                     </label>
                   </div>

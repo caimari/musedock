@@ -55,6 +55,9 @@
                 </div>
 
                 {{-- Social + search right, vertically centered with logo --}}
+                {{-- Banner junto al logo (ajustes header_banner_*; solo ≥992 px): entre el logo y las redes --}}
+                @include('partials._promo-banner', ['bnPrefix' => 'header_banner'])
+
                 @if($__hdrSocialEnabled || $__hdrSearchEnabled)
                 <div class="logo-above-brand-right">
                     @if($__hdrSocialEnabled)

@@ -388,5 +388,20 @@ $_contactAddress = site_setting('contact_address', '');
     <script src="{{ asset('js/analytics.js') }}?v={{ @filemtime(APP_ROOT . '/public/assets/js/analytics.js') ?: '1' }}" data-consent-required="{{ \Screenart\Musedock\Services\WebAnalytics::consentRequired() ? '1' : '0' }}"></script>
     <script src="{{ asset('themes/musedock/js/cookie-consent.js') }}?v={{ file_exists(public_path('assets/themes/musedock/js/cookie-consent.js')) ? filemtime(public_path('assets/themes/musedock/js/cookie-consent.js')) : cms_version() }}"></script>
   @endif
+  {{-- Antispam de la newsletter (2026-12-12): prueba de JavaScript en TODOS los formularios de alta. El navegador
+       añade _jsv=1 y _js = sello de tiempo al revés al escribir o enviar; el servidor descarta las altas sin ella. --}}
+  <script>
+  (function () {
+    function proof(f) {
+      if (!f || !f.matches || !f.matches('form[action$="/newsletter/subscribe"]')) return;
+      ['_jsv', '_js'].forEach(function (n) { if (!f.querySelector('input[name="' + n + '"]')) { var h = document.createElement('input'); h.type = 'hidden'; h.name = n; f.appendChild(h); } });
+      var t = f.querySelector('input[name="_ft"]');
+      f.querySelector('input[name="_jsv"]').value = '1';
+      f.querySelector('input[name="_js"]').value = t ? String(t.value).split('').reverse().join('') : '';
+    }
+    document.addEventListener('submit', function (ev) { proof(ev.target); }, true);
+    document.addEventListener('input', function (ev) { proof(ev.target && ev.target.form); }, true);
+  })();
+  </script>
 </body>
 </html>

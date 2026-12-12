@@ -5,7 +5,7 @@ namespace Screenart\Musedock\Services;
 use Screenart\Musedock\Database;
 
 /**
- * Shortcode [blog_grid per_page="6"]: rejilla de los últimos artículos del sitio con foto redonda
+ * Shortcode [blog_grid per_page="6" offset="0"]: rejilla de los últimos artículos del sitio con foto redonda
  * (mismo aspecto que las tarjetas del diseño «fashion» del blog) y paginador propio (?pagina=N).
  *
  * Pensado para portadas que son una página fija: deja la página como está y añade debajo los
@@ -26,7 +26,9 @@ class BlogGridShortcode
             if (preg_match('/per_page\s*=\s*["\']?(\d{1,2})["\']?/i', $m[1], $p)) {
                 $per = max(1, min(24, (int) $p[1]));
             }
-            return self::render($per);
+            // offset="1": salta los primeros (p. ej. el que ya enseña [blog_lead] encima)
+            $skip = preg_match('/offset\s*=\s*["\']?(\d{1,2})["\']?/i', $m[1], $o) ? min(24, (int) $o[1]) : 0;
+            return self::render($per, $skip);
         }, $content);
     }
 
@@ -35,7 +37,7 @@ class BlogGridShortcode
         return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
     }
 
-    private static function render(int $per): string
+    private static function render(int $per, int $skip = 0): string
     {
         $tenantId = function_exists('tenant_id') ? tenant_id() : null;
         if (!$tenantId) {
@@ -56,7 +58,7 @@ class BlogGridShortcode
 
             $c = $pdo->prepare("SELECT COUNT(*) FROM blog_posts p LEFT JOIN blog_post_translations t ON t.post_id = p.id AND t.locale = ? WHERE {$where}");
             $c->execute($params);
-            $total = (int) $c->fetchColumn();
+            $total = max(0, (int) $c->fetchColumn() - $skip);
             if ($total === 0) {
                 return '';
             }
@@ -69,7 +71,7 @@ class BlogGridShortcode
                                   LEFT JOIN blog_post_translations t ON t.post_id = p.id AND t.locale = ?
                                  WHERE {$where}
                                  ORDER BY p.published_at DESC, p.id DESC
-                                 LIMIT " . (int) $per . ' OFFSET ' . (int) (($page - 1) * $per));
+                                 LIMIT " . (int) $per . ' OFFSET ' . (int) ($skip + ($page - 1) * $per));
             $q->execute($params);
             $posts = $q->fetchAll(\PDO::FETCH_OBJ);
         } catch (\Throwable $e) {

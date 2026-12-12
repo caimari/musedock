@@ -142,6 +142,7 @@
         // Mapa de fuentes de Google (las fuentes del sistema no necesitan carga)
         $googleFonts = [
             "'Playfair Display', serif" => 'Playfair+Display:wght@400;700',
+            "'Special Elite', cursive" => 'Special+Elite',
             "'Montserrat', sans-serif" => 'Montserrat:wght@400;500;600;700',
             "'Roboto', sans-serif" => 'Roboto:wght@400;500;700',
             "'Open Sans', sans-serif" => 'Open+Sans:wght@400;600;700',

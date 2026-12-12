@@ -16,6 +16,8 @@ Route::post('/blog/unlock/{id}', fn($id) => \Screenart\Musedock\Services\BlogAcc
 // --- Blog Posts Routes (Superadmin) ---
 Route::post('/musedock/blog/posts/{id}/preview-link', 'Blog\Controllers\Superadmin\BlogPostController@previewLink')
     ->middleware('superadmin');
+Route::post('/musedock/blog/posts/{id}/sources', 'Blog\Controllers\Superadmin\BlogPostController@postSources')
+    ->middleware('superadmin');
 
 Route::get('/musedock/blog/posts', 'Blog\Controllers\Superadmin\BlogPostController@index')
     ->name('blog.posts.index')
@@ -142,6 +144,7 @@ $adminPath = Env::get('ADMIN_PATH_TENANT', 'admin');
 // --- Blog Posts Routes (Tenant) ---
 Route::post("/{$adminPath}/blog/posts/{id}/review", 'Blog\Controllers\Tenant\BlogPostController@review')->middleware('auth');
 Route::post("/{$adminPath}/blog/posts/{id}/preview-link", 'Blog\Controllers\Tenant\BlogPostController@previewLink')->middleware('auth');
+Route::post("/{$adminPath}/blog/posts/{id}/sources", 'Blog\Controllers\Tenant\BlogPostController@postSources')->middleware('auth');
 Route::get("/{$adminPath}/blog/posts", 'Blog\Controllers\Tenant\BlogPostController@index')
     ->name('tenant.blog.posts.index')
     ->middleware('auth');

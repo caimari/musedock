@@ -174,7 +174,7 @@ $curatedFonts = [
     'Libre Baskerville' => "'Libre Baskerville', serif", 'Crimson Text' => "'Crimson Text', serif",
     'JetBrains Mono' => "'JetBrains Mono', monospace", 'Fira Code' => "'Fira Code', monospace",
     'Source Code Pro' => "'Source Code Pro', monospace",
-    'Oswald' => "'Oswald', sans-serif", 'Bebas Neue' => "'Bebas Neue', sans-serif",
+    'Oswald' => "'Oswald', sans-serif", 'Bebas Neue' => "'Bebas Neue', sans-serif", 'Special Elite' => "'Special Elite', cursive",
 ];
 $tenantHeadingFont = function_exists('themeOption') ? themeOption('typography.content_heading_font', 'inherit') : 'inherit';
 $tenantBodyFont = function_exists('themeOption') ? themeOption('typography.content_body_font', 'inherit') : 'inherit';

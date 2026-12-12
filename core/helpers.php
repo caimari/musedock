@@ -1518,6 +1518,11 @@ if (!function_exists('seo_self_url')) {
     function seo_self_url(): string
     {
         $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        // Sin barra final (salvo la portada): «/films/x/» y «/films/x» son la misma página y
+        // deben declarar la misma canónica, si no Google las trata como duplicadas
+        if ($path !== '/') {
+            $path = rtrim($path, '/') ?: '/';
+        }
         $page = (int) ($_GET['page'] ?? 1);
 
         return url($path) . ($page > 1 ? '?page=' . $page : '');
@@ -2018,6 +2023,9 @@ if (!function_exists('render_newsletter_box')) {
                 $st = \Screenart\Musedock\Database::connect()->prepare("SELECT value FROM tenant_settings WHERE tenant_id = ? AND key = 'newsletter_network_url'");
                 $st->execute([$owner]);
                 $netUrl = (string) ($st->fetchColumn() ?: $netUrl);
+                $st = \Screenart\Musedock\Database::connect()->prepare("SELECT value FROM tenant_settings WHERE tenant_id = ? AND key = 'newsletter_network_name'");
+                $st->execute([$owner]);
+                $netName = trim((string) $st->fetchColumn()) ?: $netName;
             } catch (\Throwable $e) {
             }
         }
@@ -2063,9 +2071,9 @@ if (!function_exists('render_newsletter_box')) {
             }
             $html .= '<div class="' . $p . '-row"><input type="email" name="email" required placeholder="' . $e($atts['placeholder'] ?? $t['ph']) . '" aria-label="Email" autocomplete="email" maxlength="254">'
                 . '<button type="submit">' . $e($atts['button'] ?? $t['btn']) . '</button></div>'
-                . '<label class="' . $p . '-consent"><input type="checkbox" name="newsletter_consent" value="1" required><span>' . sprintf($t['consent'], $e($site), $e($privacy)) . '</span></label>';
+                . '<label class="' . $p . '-consent" style="display:flex;align-items:center;gap:10px"><input type="checkbox" name="newsletter_consent" value="1" required style="margin:0;flex:0 0 auto"><span>' . sprintf($t['consent'], $e($site), $e($privacy)) . '</span></label>';
             if ($owner !== null && !$isOwner && $netName !== '') {
-                $html .= '<label class="' . $p . '-consent"><input type="checkbox" name="newsletter_more" value="1"><span>' . sprintf($t['more'], $e($netUrl), $e($netName)) . '</span></label>';
+                $html .= '<label class="' . $p . '-consent" style="display:flex;align-items:center;gap:10px"><input type="checkbox" name="newsletter_more" value="1" style="margin:0;flex:0 0 auto"><span>' . sprintf($t['more'], $e($netUrl), $e($netName)) . '</span></label>';
             }
             return $html . '</form>';
         }
@@ -2079,9 +2087,9 @@ if (!function_exists('render_newsletter_box')) {
             . '<div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><input type="text" name="_hp_web" value="" tabindex="-1" autocomplete="off"></div>'
             . '<div style="display:flex;gap:.5rem;flex-wrap:wrap;max-width:520px"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="' . $e($t['ph']) . '" aria-label="Email" style="flex:1 1 220px;min-width:0;height:44px;padding:0 .8rem;border:1px solid rgba(127,127,127,.45);border-radius:8px;font:inherit;background:#fff;color:#111">'
             . '<button type="submit" style="height:44px;padding:0 1.2rem;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer">' . $e($t['btn']) . ' &rarr;</button></div>'
-            . '<label style="display:flex;gap:.55rem;align-items:flex-start;margin:.9rem 0 0;font-size:.85rem;line-height:1.45;cursor:pointer"><input type="checkbox" name="newsletter_consent" value="1" required style="margin-top:.2rem;flex:0 0 auto"><span>' . sprintf($t['consent'], $e($site), $e($privacy)) . '</span></label>';
+            . '<label style="display:flex;gap:.55rem;align-items:center;margin:.9rem 0 0;font-size:.85rem;line-height:1.45;cursor:pointer"><input type="checkbox" name="newsletter_consent" value="1" required style="margin:0;flex:0 0 auto"><span>' . sprintf($t['consent'], $e($site), $e($privacy)) . '</span></label>';
         if ($owner !== null && !$isOwner && $netName !== '') {
-            $html .= '<label style="display:flex;gap:.55rem;align-items:flex-start;margin:.5rem 0 0;font-size:.85rem;line-height:1.45;cursor:pointer"><input type="checkbox" name="newsletter_more" value="1" style="margin-top:.2rem;flex:0 0 auto"><span>' . sprintf($t['more'], $e($netUrl), $e($netName)) . '</span></label>';
+            $html .= '<label style="display:flex;gap:.55rem;align-items:center;margin:.5rem 0 0;font-size:.85rem;line-height:1.45;cursor:pointer"><input type="checkbox" name="newsletter_more" value="1" style="margin:0;flex:0 0 auto"><span>' . sprintf($t['more'], $e($netUrl), $e($netName)) . '</span></label>';
         }
         return $html . '</form></section>';
     }
@@ -3173,7 +3181,7 @@ if (!function_exists('extract_google_fonts_from_content')) {
             'Playfair Display', 'Lora', 'Merriweather', 'PT Serif',
             'Libre Baskerville', 'Crimson Text',
             'JetBrains Mono', 'Fira Code', 'Source Code Pro',
-            'Oswald', 'Bebas Neue',
+            'Oswald', 'Bebas Neue', 'Special Elite',
         ];
 
         // Extract font-family values from inline styles
@@ -3220,6 +3228,7 @@ if (!function_exists('google_fonts_link_for_content')) {
             'JetBrains Mono' => 'JetBrains+Mono:wght@400;700', 'Fira Code' => 'Fira+Code:wght@400;700',
             'Source Code Pro' => 'Source+Code+Pro:wght@400;700',
             'Oswald' => 'Oswald:wght@400;700', 'Bebas Neue' => 'Bebas+Neue',
+            'Special Elite' => 'Special+Elite',
         ];
 
         $families = [];

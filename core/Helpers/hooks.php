@@ -81,3 +81,8 @@ add_filter('the_content', function ($content) {
     return \Screenart\Musedock\Services\BlogGridShortcode::process($content);
 }, 15);
 
+// [blog_lead]: el último artículo como tarjeta grande, para portadas que son una página fija
+add_filter('the_content', function ($content) {
+    return \Screenart\Musedock\Services\BlogLeadShortcode::process($content);
+}, 15);
+

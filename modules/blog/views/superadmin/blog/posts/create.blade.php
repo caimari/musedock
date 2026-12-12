@@ -264,6 +264,8 @@
               </div>
               <div id="featured-image-preview" class="mt-2"></div>
 
+              @include('Blog::partials._card_position', ['post' => $post ?? null])
+
               {{-- Checkbox para ocultar imagen --}}
               <div class="form-check form-switch mt-3">
                 <input class="form-check-input" type="checkbox" value="1" id="hide_featured_image" name="hide_featured_image" @checked(old('hide_featured_image'))>

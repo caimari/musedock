@@ -7,7 +7,7 @@
     arrastre y deslizamiento (galería del módulo Redes sociales).
 --}}
 @php
-    /* $igsConnection / $igsColumns: cuenta y fotos visibles pasadas en el include (webs sin medios, como muselayer.com) */
+    /* $igsConnection / $igsColumns: cuenta y fotos visibles pasadas en el include (webs sin medios) */
     $__igsId = (int) ($igsConnection ?? tenant_setting('instagram_strip_connection', 0));
     $__igsHtml = '';
     $__igsUser = '';
@@ -76,7 +76,7 @@
     .ig-strip--onwhite .ig-strip-card { background: #f5f4f1; border-color: rgba(0,0,0,.05); box-shadow: none; }
 </style>
 <script>
-/* Tarjeta blanca sobre fondos de color (como MuseDiary); sobre página blanca, un gris muy suave para que se distinga */
+/* Tarjeta blanca sobre fondos de color ; sobre página blanca, un gris muy suave para que se distinga */
 (function () {
     document.querySelectorAll('.ig-strip').forEach(function (s) {
         /* Si el contenido tiene fondo propio (ArtAutor: main blanco sobre página beige), la franja lo continúa hasta el pie */
@@ -98,7 +98,7 @@
    Cada diseño acaba distinto (paginación, márgenes pb-5…), así que se mide lo que se ve. */
 (function () {
     function visible(el) { var r = el.getBoundingClientRect(); return r.height > 0 && r.width > 0 ? r : null; }
-    function contentBottom(root) {
+    function contentBottom(root, baseBg) {
         var max = 0, els = root.querySelectorAll('*');
         for (var i = 0; i < els.length; i++) {
             var el = els[i], r = visible(el);
@@ -106,7 +106,8 @@
             var cs = getComputedStyle(el);
             if (cs.position === 'fixed' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
             /* Solo cuenta lo que se ve: hojas (texto, imágenes, botones) o cajas con fondo o borde (tarjetas) */
-            var boxy = parseFloat(cs.borderBottomWidth) > 0 || (cs.backgroundColor && !/rgba\([^)]*,\s*0\)$|transparent/.test(cs.backgroundColor)) || cs.backgroundImage !== 'none';
+            /* Un fondo igual al de alrededor no se ve como caja (p. ej. sección del mismo color con padding abajo) */
+            var boxy = parseFloat(cs.borderBottomWidth) > 0 || (cs.backgroundColor && !/rgba\([^)]*,\s*0\)$|transparent/.test(cs.backgroundColor) && cs.backgroundColor !== baseBg) || cs.backgroundImage !== 'none';
             if (el.childElementCount === 0 || boxy || /^(IMG|SVG|VIDEO|IFRAME|PICTURE|BUTTON)$/i.test(el.tagName)) max = r.bottom;
         }
         return max;
@@ -117,7 +118,15 @@
             var prev = s.previousElementSibling; while (prev && !visible(prev)) prev = prev.previousElementSibling;
             var next = s.nextElementSibling; while (next && !visible(next)) next = next.nextElementSibling;
             if (!prev || !next) return;
-            var cb = contentBottom(prev); if (!cb) return;
+            /* Banner bajo la franja: el hueco de abajo se mide hasta la imagen (su caja empieza pegada a la tarjeta) */
+            if (next.classList.contains('footer-promo-banner') && next.querySelector('img')) next = next.querySelector('img');
+            /* Otra franja justo debajo (dos franjas seguidas): se deja el espacio natural del CSS, sin recolocar */
+            if (next.classList.contains('ig-strip')) return;
+            /* Fondo que se ve detrás de la franja (el suyo o el del primer padre con color) */
+            var be = s, baseBg = '';
+            while (be && be !== document.documentElement) { baseBg = getComputedStyle(be).backgroundColor; if (baseBg && !/rgba\([^)]*,\s*0\)$|transparent/.test(baseBg)) break; baseBg = ''; be = be.parentElement; }
+            if (!baseBg) baseBg = getComputedStyle(document.body).backgroundColor;
+            var cb = contentBottom(prev, baseBg); if (!cb) return;
             var c = card.getBoundingClientRect();
             var below = next.getBoundingClientRect().top - c.bottom, above = c.top - cb;
             var cs = getComputedStyle(s);

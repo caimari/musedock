@@ -229,6 +229,14 @@ class HtmlCacheMiddleware
             return;
         }
 
+        // La copia en caché no conserva cabeceras: una respuesta con X-Robots-Tag (p. ej. noindex de un listado
+        // vacío) se serviría luego sin ella, así que no se guarda
+        foreach (headers_list() as $header) {
+            if (stripos($header, 'X-Robots-Tag:') === 0) {
+                return;
+            }
+        }
+
         // Resolve tenant ID (may already be resolved by now via globals)
         $tenantId = self::$tenantId;
         if ($tenantId === null && isset($GLOBALS['tenant']['id'])) {

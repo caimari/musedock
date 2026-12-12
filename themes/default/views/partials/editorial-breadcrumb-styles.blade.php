@@ -19,4 +19,11 @@ nav.md-collection-breadcrumb .md-crumb-home svg {flex:0 0 15px;}
 /* Cabecera sin descripción: solo la línea, pegada a la miga de pan */
 .md-category-section .category-header.md-header-empty,.md-taxonomy-section .tag-header.md-header-empty {padding-bottom:0!important;}
 .md-breadcrumb-top:has(+ .md-header-empty) {margin-bottom:14px;}
+@if(in_array(themeOption('blog.blog_layout', 'grid'), ['atelier','journal'], true))
+/* Atelier y journal: la miga de pan arriba va siempre entre dos líneas */
+.md-breadcrumb-top {border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;padding:14px 0 14px;margin-bottom:28px;}
+.md-breadcrumb-top:has(+ .md-header-empty) {margin-bottom:0;}
+.md-breadcrumb-top + .md-header-empty {display:none!important;}
+.md-breadcrumb-top ~ .atelier-magazine > .atelier-section-head:first-child,.md-breadcrumb-top ~ .journal-magazine > .journal-section-head:first-child {border-top:0;padding-top:24px;}
+@endif
 </style>

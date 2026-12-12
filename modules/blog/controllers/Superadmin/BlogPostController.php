@@ -255,6 +255,7 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
+        if (array_key_exists('featured_image_position', $data)) $data['featured_image_position'] = \Screenart\Musedock\Services\CardImagePosition::sanitize($data['featured_image_position']);
         $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
         unset($data['hero_primary'], $data['hero_primary_control']);
         $data['hide_featured_image'] = isset($data['hide_featured_image']) ? 1 : 0;
@@ -556,6 +557,7 @@ class BlogPostController
         $data['show_hero'] = isset($data['show_hero']) ? 1 : 0;
         $data['allow_comments'] = isset($data['allow_comments']) ? 1 : 0;
         $data['show_views'] = isset($data['show_views']) ? 1 : 0;
+        if (array_key_exists('featured_image_position', $data)) $data['featured_image_position'] = \Screenart\Musedock\Services\CardImagePosition::sanitize($data['featured_image_position']);
         $data['featured'] = (isset($data['featured']) || !empty($data['hero_primary'])) ? 1 : 0;
         unset($data['hero_primary'], $data['hero_primary_control']);
         $data['hide_featured_image'] = isset($data['hide_featured_image']) ? 1 : 0;
@@ -1108,6 +1110,17 @@ class BlogPostController
         $row = $q->fetch(\PDO::FETCH_ASSOC);
         if (!$row) \Screenart\Musedock\Security\Content\Access::deny(404);
         \Screenart\Musedock\Services\BlogPreviewPanel::handle($row, (int) $actor['id'], (string) $actor['type']);
+    }
+
+    /** Guardar la ficha privada «Fuentes y notas» (JSON). */
+    public function postSources($id)
+    {
+        $this->checkPermission('blog.edit');
+        $actor = \Screenart\Musedock\Security\Content\Access::permission('blog.edit', null, true);
+        $q = Database::connect()->prepare('SELECT id FROM blog_posts WHERE id = ? AND deleted_at IS NULL');
+        $q->execute([(int) $id]);
+        if (!$q->fetchColumn()) \Screenart\Musedock\Security\Content\Access::deny(404);
+        \Screenart\Musedock\Services\PostSources::handle((int) $id, (int) $actor['id']);
     }
 
     public function destroy($id)

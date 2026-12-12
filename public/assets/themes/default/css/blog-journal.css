@@ -20,7 +20,7 @@
 .journal-section-head h2{font-family:var(--j-serif)!important;font-size:1.75rem!important;font-style:italic;font-weight:400!important;margin:0!important;color:var(--j-ink)}
 .journal-section-head>span{font-size:.76rem;color:var(--j-soft)}
 .journal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 30px;margin-bottom:32px}
-.journal-card{display:flex;flex-direction:column;border-bottom:1px solid var(--j-line);padding-bottom:22px}
+.journal-card{display:flex;flex-direction:column;padding-bottom:22px}
 .journal-card-picture{display:block;position:relative;aspect-ratio:4/3;overflow:hidden;margin-bottom:20px;background:#eeebdf}
 .journal-card-picture img{transition:transform .5s ease}
 .journal-card:hover .journal-card-picture img{transform:scale(1.025)}
@@ -39,3 +39,7 @@
 .journal-pillars p{font-size:.74rem;line-height:1.5;color:var(--j-soft);margin:0}
 @media(max-width:991px){.journal-cover{gap:32px}.journal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.journal-statement{gap:30px}}
 @media(max-width:575px){.journal-running{flex-direction:column;gap:6px}.journal-cover{grid-template-columns:1fr;gap:24px;padding:24px 0 34px}.journal-cover-visual{padding:16px 0 18px 26px}.journal-cover-visual:before{right:30px}.journal-grid{grid-template-columns:1fr;gap:28px}.journal-section-head>span{display:none}.journal-statement{grid-template-columns:1fr;gap:24px}.journal-statement h2{max-width:none}.journal-pillars{gap:12px}}
+
+/* Páginas 2+ (sin presentación): paginador centrado entre las tarjetas y la franja de Instagram (lo lee el script de la franja) */
+body:has(.journal-magazine):not(:has(.journal-statement)) .ig-strip{--ig-gap-offset:23px}
+body:has(.journal-magazine) .ig-strip ~ .ig-strip{--ig-gap-offset:0px}

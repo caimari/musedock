@@ -173,6 +173,7 @@ protected static function renderSwiper(int $sliderId, array $slides, array $sett
         'Poppins' => 'Poppins:wght@400;500;600;700;800',
         'Oswald' => 'Oswald:wght@400;500;600;700',
         'Raleway' => 'Raleway:wght@400;500;600;700;800',
+        'Special Elite' => 'Special+Elite',
     ];
     $fontsWanted = [];
     $extractFirstFamily = static function (string $fontFamily): string {

@@ -46,6 +46,12 @@ class SearchController
             $results['total'] = count($results['pages']) + count($results['posts']);
         }
 
+        // Resultados de búsqueda: nunca al índice de Google (contenido fino/duplicado);
+        // por cabecera para que valga en todos los temas sin tocar sus layouts
+        if (!headers_sent()) {
+            header('X-Robots-Tag: noindex, follow', true);
+        }
+
         return View::renderTheme('search', [
             'query' => $query,
             'results' => $results

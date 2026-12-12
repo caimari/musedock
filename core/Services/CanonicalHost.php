@@ -32,6 +32,37 @@ class CanonicalHost
         exit;
     }
 
+    /**
+     * Barra final: «/rules/» → «/rules» con 301 (conserva los parámetros).
+     *
+     * Las páginas respondían 200 con y sin barra, y con barra declaraban su propio canonical:
+     * Google indexaba las dos copias. Solo GET/HEAD y solo en rutas públicas (las mismas que
+     * puede guardar la caché HTML: nunca panel, API, login, MCP…). La portada «/» no se toca.
+     */
+    public static function redirectTrailingSlash(): void
+    {
+        if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+            return;
+        }
+        $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+        $path = (string) (parse_url($uri, PHP_URL_PATH) ?? '/');
+        if ($path === '/' || !str_ends_with($path, '/') || str_contains($path, '//')) {
+            return;
+        }
+        if (!\Screenart\Musedock\Cache\HtmlCache::shouldCache($path)) {
+            return;
+        }
+        $target = rtrim($path, '/');
+        if ($target === '') {
+            return;
+        }
+        $query = (string) (parse_url($uri, PHP_URL_QUERY) ?? '');
+
+        header('Location: ' . $target . ($query !== '' ? '?' . $query : ''), true, 301);
+        header('Cache-Control: public, max-age=86400');
+        exit;
+    }
+
     private static function isSiteDomain(string $domain): bool
     {
         try {
