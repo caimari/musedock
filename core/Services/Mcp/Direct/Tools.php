@@ -10,8 +10,9 @@ final class Tools
         ...Editorial::MAP,
         ...PanelUsers::MAP,
         ...ReviewLinks::MAP,
+        ...SourceNotes::MAP,
         'publish_article_with_image'=>Policy::POSTS,'create_and_publish_article'=>Policy::EDITOR,
-        'list_posts'=>Policy::READ,'get_post'=>Policy::READ,'list_categories'=>Policy::READ,'list_tags'=>Policy::READ,
+        'get_site_instructions'=>Policy::READ,'list_posts'=>Policy::READ,'get_post'=>Policy::READ,'list_categories'=>Policy::READ,'list_tags'=>Policy::READ,
         'create_draft'=>Policy::CREATE,'update_draft'=>Policy::UPDATE,
         'get_post_details'=>Policy::READ,'list_comments'=>Policy::COMMENTS,'moderate_comment'=>Policy::COMMENTS,
         'list_translations'=>Policy::TRANSLATIONS,'save_translation'=>Policy::TRANSLATIONS,
@@ -21,19 +22,24 @@ final class Tools
         'resume_editorial_request'=>Policy::APPROVE,'get_request_status'=>Policy::READ,'list_requests'=>Policy::APPROVE,'approve_request'=>Policy::APPROVE,'reject_request'=>Policy::APPROVE,
         'list_news_sources'=>Policy::READ,'get_news_source'=>Policy::READ,'get_news_item'=>Policy::READ,'get_news_analysis'=>Policy::READ,'list_news_clusters'=>Policy::READ,'get_news_cluster'=>Policy::READ,
         'list_sites'=>Policy::READ,'copy_draft'=>Policy::COPY,'queue_editorial_summary'=>Policy::COPY,'get_editorial_brief'=>Policy::READ,'create_editorial_summary'=>Policy::COPY,'list_news_items'=>Policy::READ,
-        'set_news_item_status'=>Policy::IMPORT,'extract_news_context'=>Policy::IMPORT,'research_news_item'=>Policy::IMPORT,'fetch_news_now'=>Policy::IMPORT,'link_news_item_to_post'=>Policy::IMPORT,
+        'set_news_item_status'=>Policy::IMPORT,'extract_news_context'=>Policy::IMPORT,'research_news_item'=>Policy::IMPORT,'fetch_news_now'=>Policy::IMPORT,'link_news_item_to_post'=>Policy::IMPORT,'link_news_items_to_posts'=>Policy::IMPORT,
     ];
     public function __construct(public Store $store, public Content $content) {}
     public function catalog(array $auth): array
     {
         $out=[]; $r=$auth['resource']; $c=$auth['client']; $g=$auth['grant'];
-        foreach (self::MAP as $tool=>$scope) {
+        $extensionTools=McpReadTools::definitions($auth);
+        foreach (self::MAP+array_map(fn($def)=>$def['scope'],$extensionTools) as $tool=>$scope) {
             if (!$this->permitted($tool,$auth)) continue;
+            if(isset($extensionTools[$tool])&&!isset(self::MAP[$tool])){
+                $def=$extensionTools[$tool];$out[]=['name'=>$tool,'description'=>$def['description'],'inputSchema'=>$def['schema'],'annotations'=>['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false]];continue;
+            }
             $properties=[]; $required=[];
             if ($tool!=='get_post' && $tool!=='list_sites') {
                 $properties['site_id']=['type'=>'integer','minimum'=>0,'description'=>'ID devuelto por list_sites; el CMS principal usa 0.'];
-                if (Policy::site($r['id'])===null) $required[]='site_id';
+                if (Policy::site($r['id'])===null || $tool==='get_site_instructions') $required[]='site_id';
             }
+            if($tool==='copy_draft')$properties['copy_sources']=['type'=>'boolean','default'=>true,'description'=>\Screenart\Musedock\Services\PostSources::label('copy_help')];
             if (in_array($tool,['get_post','update_draft','copy_draft'],true)) { $properties['post_id']=['type'=>'integer','minimum'=>1]; $required[]='post_id'; }
             if (in_array($tool,NewsReader::TOOLS,true)) {
                 $properties['limit']=['type'=>'integer','minimum'=>1,'maximum'=>50];
@@ -43,6 +49,10 @@ final class Tools
             }
             if (in_array($tool,NewsActions::TOOLS,true)) {
                 if ($tool==='fetch_news_now') $properties['source_id']=['type'=>'integer','minimum'=>1];
+                elseif ($tool==='link_news_items_to_posts') {
+                    $properties['links']=['type'=>'array','maxItems'=>NewsActions::BATCH_MAX,'items'=>['type'=>'object','properties'=>['item_id'=>['type'=>'integer','minimum'=>1],'post_id'=>['type'=>'integer','minimum'=>1]],'required'=>['item_id','post_id']],'description'=>'Avisos a enlazar: [{item_id, post_id}], hasta 50; varios avisos pueden apuntar al mismo post.'];
+                    $properties['reject']=['type'=>'array','maxItems'=>NewsActions::BATCH_MAX,'items'=>['type'=>'object','properties'=>['item_id'=>['type'=>'integer','minimum'=>1],'note'=>['type'=>'string','maxLength'=>2000]],'required'=>['item_id']],'description'=>'Opcional: avisos a descartar en la misma llamada: [{item_id, note}].'];
+                }
                 else { $properties['item_id']=['type'=>'integer','minimum'=>1]; $required[]='item_id'; }
                 if ($tool==='set_news_item_status') {
                     $properties['status']=['type'=>'string','enum'=>['rejected','used','pending']]; $required[]='status';
@@ -55,6 +65,7 @@ final class Tools
                 $properties['source_id']=['type'=>'integer','minimum'=>1];
                 $properties['confirmed']=['type'=>'boolean','description'=>'true: solo las que cuentan 2+ periódicos distintos; false: solo las de un único periódico (sin confirmar).'];
             }
+            if (in_array($tool,['create_draft','update_draft'],true)) $properties['news_item_ids']=['type'=>'array','maxItems'=>NewsActions::BATCH_MAX,'items'=>['type'=>'integer','minimum'=>1],'description'=>'Opcional: avisos del News Aggregator que originaron este artículo; al confirmarse quedan used con created_post_id (mismo medio, sin otro artículo enlazado).'];
             if ($tool==='import_news_draft') { $properties['item_id']=['type'=>'integer','minimum'=>1]; $required[]='item_id'; }
             if (in_array($tool,['get_editorial_brief','create_editorial_summary'],true)) {
                 $properties['site_id']['description']='Medio de destino (site_id de list_sites).';
@@ -102,6 +113,7 @@ final class Tools
             if (isset(SocialActions::MAP[$tool])) { $properties+=SocialActions::schema($tool); $required=array_merge($required,SocialActions::required($tool)); }
             if (isset(PanelUsers::MAP[$tool])) { $properties+=PanelUsers::schema($tool); $required=array_merge($required,PanelUsers::required($tool)); }
             if (isset(ReviewLinks::MAP[$tool])) { $properties+=ReviewLinks::schema($tool); $required=array_merge($required,ReviewLinks::required($tool)); }
+            if (isset(SourceNotes::MAP[$tool])) { $properties+=SourceNotes::schema($tool); $required=array_merge($required,SourceNotes::required($tool)); }
             if (isset(Editor::MAP[$tool])) { $properties=Editor::schema($tool); $required=Editor::required($tool); if (Policy::site($r['id'])===null) $required[]='site_id'; }
             if (in_array($tool,['get_request_status','list_requests','approve_request','reject_request','resume_editorial_request'],true)) { $properties=$tool==='list_requests'?[]:['request_id'=>['type'=>'string','maxLength'=>48,'minLength'=>48]]; $required=$tool==='list_requests'?[]:['request_id']; }
             if ($tool==='publish_article_with_image') {
@@ -136,12 +148,14 @@ final class Tools
             if ($tool==='copy_draft') $description='Copia literal del artículo a otro sitio como borrador vinculado (sin IA, sin imágenes ni sincronización). No admite entrevistas: para llevar una entrevista a un medio usa queue_editorial_summary.';
             if ($tool==='list_sites') $description='Lista sitios autorizados con su site_id, dominio base, URL y aliases activos con sus URL públicas. Los alias pertenecen al mismo sitio: no son otros tenants ni amplían permisos. No presupongas que un subdominio carece de dominio público propio. No deduzcas una preferencia canónica entre aliases si no está configurada.';
             if ($tool==='save_translation') $description='Guarda una traducción vinculada con título, HTML y SEO. slug es opcional: crea su URL localizada sin modificar el artículo base; omitirlo conserva la ruta existente. No cambia un slug propio ya registrado sin gestionar su redirección. Conserva el flujo de aprobación. Consulta list_translations antes y get_request_status después; el resultado incluye slug y public_url cuando existe ruta localizada.';
+            if ($tool==='get_site_instructions') $description='Lee las instrucciones activas para un sitio autorizado, en orden grupo → sitio. Las instrucciones del sitio prevalecen sobre las del grupo.';
             if ($tool==='create_and_publish_article') $description='Crea borrador, genera portada sin texto, la asigna y publica usando un único trabajo persistente. Inicio: title, content HTML, prompt, idempotency_key estable y apply=true. mode=draft conserva el borrador con portada. Consulta con action=status y job_id; reanuda con action=resume, job_id y apply=true. No repitas la creación con otra clave. SEO y taxonomías usan los campos existentes.';
             if ($tool==='list_news_items') $description='Lista avisos por estado y fuente, con created_post_id y has_linked_article para evitar repetir ideas, y confirmations/verification: cuántos periódicos distintos cuentan la historia (confirmed = 2 o más; single_source = solo uno, posible exclusiva ajena). Los avisos no son artículos para publicar.';
             if (in_array($tool,NewsActions::TOOLS,true)) $description=NewsActions::description($tool).' apply=false prepara; apply=true solicita aprobación. No publica ni reescribe el aviso.';
             if (isset(SocialActions::MAP[$tool])) $description=SocialActions::description($tool);
             if (isset(PanelUsers::MAP[$tool])) $description=PanelUsers::description($tool);
             if (isset(ReviewLinks::MAP[$tool])) $description=ReviewLinks::description($tool);
+            if (isset(SourceNotes::MAP[$tool])) $description=SourceNotes::description($tool);
             if ($tool==='upload_image') $description='Sube una imagen al gestor de medios del sitio desde una URL HTTPS (preferible: p. ej. la URL temporal de un adjunto de MuseRelay; hasta 40 MB, configurable) o desde base64 (hasta 2 MB). Con url: el CMS la descarga UNA vez al crear la solicitud (apply=true), sin seguir redirecciones a otro dominio, y no guarda la URL. sha256 opcional verifica que es el archivo esperado. La foto se optimiza (WebP, ancho máximo 1920 px sin ampliar, orientación EXIF corregida) y se generan variantes de 320, 640 y 960 px; el original no se conserva. Créditos en campos propios (credit_author, credit_holder, credit_license, caption), aparte del alt_text; si la foto trae créditos IPTC/XMP se proponen en el plan (embedded_credits) y se aplican con use_embedded_credits. Si el mismo archivo ya se importó, devuelve la imagen existente. origin e idempotency_key opcionales evitan duplicados. apply=false prepara el plan (no descarga nada); apply=true solicita aprobación. Consulta el resultado con get_request_status: devuelve la URL de la imagen, sus variantes con URL, el ahorro de peso y un fragmento HTML con srcset.';
             $toolScopes=[Policy::READ,$scope];
             if (in_array($tool,['publish_article_with_image','create_and_publish_article'],true)) {
@@ -158,8 +172,17 @@ final class Tools
     }
     public function permitted(string $tool,array $auth): bool
     {
-        $scope=self::MAP[$tool]??null; if (!$scope) return false;
+        $scope=self::MAP[$tool]??(McpReadTools::definitions($auth)[$tool]['scope']??null); if (!$scope) return false;
+        if($tool==='copy_draft' && (!Policy::allows($auth['client'],$auth['grant'],Policy::READ)||!$this->content->actorActive($auth['resource']['id'],$auth['grant']['actor'],Policy::READ))) return false;
         $r=$auth['resource'];
+        if ($tool==='get_site_instructions') {
+            // Instructions also serve sites that use pages or collections without a blog.
+            $scope=null;
+            foreach ([Policy::READ,Policy::PAGES_READ,Policy::COLLECTIONS_READ,Policy::CREATE,Policy::UPDATE,Policy::EDITOR,Policy::PAGES_EDIT,Policy::COLLECTIONS_EDIT] as $candidate) {
+                if (Policy::allows($auth['client'],$auth['grant'],$candidate) && $this->content->actorActive($r['id'],$auth['grant']['actor'],$candidate)) {$scope=$candidate;break;}
+            }
+            if (!$scope || !(new SiteInstructions($this->content->db))->hasAuthorized($this->content,$auth)) return false;
+        }
         if (Policy::news($r['id']) && !Endpoint::installed($r['id'])) return false;
         if (!self::readOnly($tool) && empty($r['allow_drafts'])) return false;
         if (in_array($scope,[Policy::POSTS,Policy::PAGES_PUBLISH,Policy::COLLECTIONS_PUBLISH],true) && empty($r['allow_publishing'])) return false;
@@ -168,13 +191,14 @@ final class Tools
         if (isset(SocialActions::MAP[$tool]) && !SocialActions::available($r['id'])) return false;
         if (isset(PanelUsers::MAP[$tool]) && !PanelUsers::available($r['id'])) return false;
         if (isset(ReviewLinks::MAP[$tool]) && !ReviewLinks::available()) return false;
+        if (isset(SourceNotes::MAP[$tool]) && !\Screenart\Musedock\Services\PostSources::available($this->content->db)) return false;
         if ($scope===Policy::SOCIAL_PUBLISH && empty($r['allow_publishing'])) return false;
         if (in_array($tool,['copy_draft','queue_editorial_summary','get_editorial_brief','create_editorial_summary'],true) && $r['id']!=='plugin:cross-publisher') return false;
         if (in_array($tool,array_merge(['list_news_items','import_news_draft'],NewsReader::TOOLS,NewsActions::TOOLS),true) && !Policy::news($r['id'])) return false;
         return Policy::active($r,$auth['client'],$auth['grant']) && Policy::allows($auth['client'],$auth['grant'],$scope)
             && ($tool==='get_request_status'?$this->content->actorCanConnect($r['id'],$auth['grant']['actor']):$this->content->actorActive($r['id'],$auth['grant']['actor'],$scope));
     }
-    public static function readOnly(string $tool): bool { return str_starts_with($tool,'list_') || in_array($tool,array_merge(['get_review_link','preview_social_post','get_post','get_editorial_brief','get_post_details','get_request_status','get_page_details','get_page_revisions','get_collection','get_collection_revisions'],NewsReader::TOOLS),true); }
+    public static function readOnly(string $tool): bool { return str_starts_with($tool,'list_') || in_array($tool,array_merge(['get_site_instructions','get_post_sources','get_review_link','preview_social_post','get_post','get_editorial_brief','get_post_details','get_request_status','get_page_details','get_page_revisions','get_collection','get_collection_revisions'],NewsReader::TOOLS),true); }
     public function validate(string $tool,array $auth,array $args,bool $stored=false): void
     {
         $def=null; foreach ($this->catalog($auth) as $t) if ($t['name']===$tool) $def=$t;
@@ -193,7 +217,14 @@ final class Tools
             if ($type==='array') {
                 if (count($v)>($p['maxItems']??50)) throw new RuntimeException('Demasiados elementos.');
                 foreach ($v as $item) {
-                    if (($p['items']['type']??'integer')==='string') {
+                    if (($p['items']['type']??'integer')==='object') {
+                        $shape=(array)$p['items']['properties'];
+                        if (!is_array($item) || array_is_list($item) || array_diff(array_keys($item),array_keys($shape)) || array_diff((array)($p['items']['required']??[]),array_keys($item))) throw new RuntimeException("Elemento no válido en {$key}.");
+                        foreach ($item as $k=>$x) {
+                            $sp=$shape[$k];
+                            if (($sp['type']==='integer' && (!is_int($x)||$x<($sp['minimum']??PHP_INT_MIN))) || ($sp['type']==='string' && (!is_string($x)||mb_strlen($x)>($sp['maxLength']??255)))) throw new RuntimeException("Valor no válido en {$key}.{$k}.");
+                        }
+                    } elseif (($p['items']['type']??'integer')==='string') {
                         if (!is_string($item) || mb_strlen($item)<($p['items']['minLength']??0) || mb_strlen($item)>($p['items']['maxLength']??255)) throw new RuntimeException('Nombre de término no válido.');
                     } elseif (!is_int($item) || $item<=0) throw new RuntimeException('Identificador no válido.');
                 }
@@ -202,6 +233,12 @@ final class Tools
     }
     public function call(string $tool,array $auth,array $args): array
     {
+        $extension=McpReadTools::definitions($auth)[$tool]??null;
+        if($extension&&!isset(self::MAP[$tool])){ $this->validate($tool,$auth,$args);return ($extension['read'])($this->content,$auth,$args); }
+        if ($tool==='get_site_instructions') {
+            $this->validate($tool,$auth,$args);
+            return (new SiteInstructions($this->content->db))->read($this->content,$auth,$args);
+        }
         $this->validate($tool,$auth,$args); $r=$auth['resource']; $c=$auth['client']; $g=$auth['grant'];
         if(isset(Editorial::MAP[$tool])&&!self::readOnly($tool)&&!empty($args['apply'])) {
             $rid=substr(hash('sha256',$r['id'].':'.$c['id'].':'.$tool.':'.$args['idempotency_key']),0,48);
@@ -266,7 +303,7 @@ final class Tools
             }
             $count=$this->store->one("SELECT COUNT(*) AS n FROM requests WHERE client=? AND status='pending' AND expires>?",[$c['id'],time()]);
             if ($count['n']>=20) throw new RuntimeException('Máximo 20 solicitudes pendientes por cliente.');
-            $this->store->run("INSERT INTO requests(id,resource,client,status,expires,data) VALUES(?,?,?,'pending',?,?)",[$id,$r['id'],$c['id'],time()+600,Store::json($payload)]);
+            $this->store->run("INSERT INTO requests(id,resource,client,status,expires,data) VALUES(?,?,?,'pending',?,?)",[$id,$r['id'],$c['id'],time()+(in_array($payload['plan']['tool'],NewsActions::MARKS,true)?NewsActions::TTL:600),Store::json($payload)]);
             $this->store->event($r['id'],'request.created',$g['actor'],['client'=>$c['id'],'request'=>$id,'tool'=>$payload['plan']['tool']]);
             return true;
         });
@@ -283,7 +320,7 @@ final class Tools
             $this->store->event($r['id'],'request.acceptance.confirmed',(int)$g['actor'],['client'=>$c['id'],'request'=>$id,'queue_status'=>$queued['status']]);
             return $result+['auto_approved'=>true,'persistence_verified'=>true,'resource_url'=>$r['url'],'accepted_at'=>gmdate('c'),'plan'=>$plan,'next'=>'La solicitud se ejecutará en la cola. Consulta get_request_status; no repitas la operación.'];
         }
-        return ['status'=>'pending_approval','request_id'=>$id,'expires_in'=>600,'plan'=>$plan,'next'=>'Aprueba o rechaza en (MCP) Conexiones IA del CMS.'];
+        return ['status'=>'pending_approval','request_id'=>$id,'expires_in'=>in_array($tool,NewsActions::MARKS,true)?NewsActions::TTL:600,'plan'=>$plan,'next'=>'Aprueba o rechaza en (MCP) Conexiones IA del CMS.'];
     }
     public static function autoApprove(string $tool,array $client): bool
     {
@@ -292,8 +329,12 @@ final class Tools
         if ($tool==='generate_image') return !empty($client['auto_approve_images']);
         // Enlaces de vista previa (crear/renovar y revocar): casilla propia; no publican nada.
         if (isset(ReviewLinks::MAP[$tool])) return !empty($client['auto_approve_review']);
+        // Ficha privada «Fuentes y notas»: sigue la casilla de artículos.
+        if ($tool==='set_post_sources') return !empty($client['auto_approve_posts']);
         // Subir una imagen (base64 o URL): casilla propia, desactivada por defecto.
         if ($tool==='upload_image') return !empty($client['auto_approve_uploads']);
+        // Marcar avisos de noticias (estado interno del agregador, reversible, no publica nada): casilla propia.
+        if (in_array($tool,NewsActions::MARKS,true)) return !empty($client['auto_approve_news_marks']);
         if ($tool==='save_translation') return !empty($client['auto_approve_translations']);
         // publish_social_post nunca: siempre lo aprueba una persona
         return !empty($client['auto_approve_posts']) && in_array($tool,['propose_social_post','set_social_collaborators','create_draft','update_draft','create_post','update_post','publish_post','schedule_post','set_featured_image','queue_editorial_summary','create_editorial_summary'],true);
@@ -355,6 +396,7 @@ final class Tools
     }
     public function decide(string $resource,string $id,int $actor,bool $approve,bool $enqueue=false): array
     {
+        NewsActions::discard();
         $row=$this->store->one('SELECT * FROM requests WHERE id=? AND resource=?',[$id,$resource]);
         if (!$row || $row['status']!=='pending' || $row['expires']<=time()) throw new RuntimeException('Solicitud caducada o ya procesada.');
         if (!$this->content->actorActive($resource,$actor,self::MAP[$this->store->decode($row)['plan']['tool']]??Policy::CREATE)) throw new RuntimeException('No tienes permiso para aprobar.');
@@ -398,6 +440,8 @@ final class Tools
         $this->assertPublishing($tool,$plan,$auth,$actor);
         if ($enqueue) {
             $this->store->run("INSERT INTO approval_jobs(request_id,resource,actor,status,created) VALUES(?,?,?,'queued',?) ON CONFLICT(request_id) DO NOTHING",[$id,$resource,$actor,time()]);
+            // Aprobada y esperando turno en la cola: no puede caducar mientras tanto (mínimo 1 h desde la aprobación).
+            $this->store->run("UPDATE requests SET expires=? WHERE id=? AND status='pending' AND expires<?",[time()+3600,$id,time()+3600]);
             return ['status'=>'queued','request_id'=>$id];
         }
         // Durable consumption before any CMS mutation. No retry after partial failure.
@@ -426,11 +470,13 @@ final class Tools
                 }
                 return $this->content->execute($plan,$actor,$auth,$p['args']);
             });
+            if (in_array($tool,NewsActions::TOOLS,true) || !empty($plan['news_item_ids'])) NewsActions::flush($this->store,$resource,$actor,(string)$row['client'],$id);
             if ($tool==='schedule_post') (new Scheduler($this->store,$this->content))->register($auth,$result,$actor);
             $p['result']=$result; $p['approved_by']=$actor;
             $this->store->run("UPDATE requests SET status='completed',data=? WHERE id=?",[Store::json($p),$id]);
             $this->store->event($resource,'request.completed',$actor,['request'=>$id,'object_id'=>$result['post_id']??$result['id']??null,'categories'=>$result['categories']??null,'tags'=>$result['tags']??null]); return $result;
         } catch (\Throwable $e) {
+            NewsActions::discard();
             $this->store->run("UPDATE requests SET status='failed' WHERE id=?",[$id]);
             $this->store->event($resource,'request.failed',$actor,['request'=>$id]); throw $e;
         }

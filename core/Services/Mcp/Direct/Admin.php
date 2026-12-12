@@ -80,8 +80,8 @@ final class Admin
                     flash('success','Servicio global MCP actualizado.'); header('Location: '.$back); return;
                 }
                 if ($action==='configure') {
-                    $r['managed']=$r['managed']??false;
-                    $r['url']=$url; $r['enabled']=isset($_POST['enabled']); $r['allow_drafts']=isset($_POST['allow_drafts']); $r['allow_publishing']=isset($_POST['allow_publishing']); $r['require_featured_image']=isset($_POST['require_featured_image']); $r['allow_mcp_approval']=isset($_POST['allow_mcp_approval']); $r['revision']++;
+                    $before=$r; $r['managed']=$r['managed']??false;
+                    $r['url']=$url; $r['enabled']=isset($_POST['enabled']); $r['allow_drafts']=isset($_POST['allow_drafts']); $r['allow_publishing']=isset($_POST['allow_publishing']); $r['require_featured_image']=isset($_POST['require_featured_image']); $r['allow_mcp_approval']=isset($_POST['allow_mcp_approval']);
                     if (Policy::site($id)===null) {
                         $ids=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['owned_sites']??[])),fn($n)=>$n>0)));
                         foreach ($ids as $site) {
@@ -90,9 +90,18 @@ final class Admin
                         }
                         $r['owned_sites']=$ids;
                     }
+                    $fixedSite=Policy::site($id);
+                    // La vista de tenant no incluye esta lista: conserva su configuración.
+                    if (!$tenant) {
+                        $scope=$fixedSite!==null?[$fixedSite]:$r['owned_sites'];
+                        $optional=array_map('intval',(array)($_POST['featured_image_optional_sites']??[]));
+                        $r['featured_image_optional_sites']=array_values(array_unique(array_intersect($optional,array_map('intval',$scope))));
+                    }
+                    $restricted=Policy::resourceRestricted($before,$r);
+                    if ($restricted) $r['revision']++;
                     $ep->store->putResource($r);
-                    $ep->store->run("UPDATE requests SET status='revoked' WHERE resource=? AND status='pending'",[$id]);
-                    $ep->store->event($id,'resource.configured',$actor);
+                    if ($restricted) $ep->store->run("UPDATE requests SET status='revoked' WHERE resource=? AND status='pending'",[$id]);
+                    $ep->store->event($id,'resource.configured',$actor,['reauthorization_required'=>$restricted]);
                 } elseif ($action==='create_client') {
                     if (!$ep->store->resource($id)) $ep->store->putResource($r);
                     $sites=[]; $groups=[];
@@ -118,8 +127,9 @@ final class Admin
                     $saved['auto_approve_translations']=isset($_POST['auto_approve_translations']);
                     $saved['auto_approve_review']=isset($_POST['auto_approve_review']);
                     $saved['auto_approve_uploads']=isset($_POST['auto_approve_uploads']);
+                    $saved['auto_approve_news_marks']=isset($_POST['auto_approve_news_marks']);
                     $ep->store->putClient($saved);
-                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads'])) {
+                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads']) || !empty($saved['auto_approve_news_marks'])) {
                         $current=$ep->store->resource($id)??$r;
                         $current['enabled']=true;
                         $current['allow_drafts']=true;
@@ -153,7 +163,7 @@ final class Admin
                         $ep->store->putClient($client);
                     }
                     $scopes=$action==='revoke_client'?$client['scopes']:(array)($_POST['scopes']??[]);
-                    $ep->oauth->reviseClient($id,$client['id'],$scopes,$action!=='revoke_client');
+                    $ep->oauth->reviseClient($id,$client['id'],$scopes,$action!=='revoke_client',(int)$actor);
                     if ($action==='client_permissions') {
                         $saved=$ep->store->client($client['id']);
                         $saved['auto_approve_editorial']=isset($_POST['auto_approve_editorial']);
@@ -163,8 +173,9 @@ final class Admin
                     $saved['auto_approve_translations']=isset($_POST['auto_approve_translations']);
                     $saved['auto_approve_review']=isset($_POST['auto_approve_review']);
                     $saved['auto_approve_uploads']=isset($_POST['auto_approve_uploads']);
+                    $saved['auto_approve_news_marks']=isset($_POST['auto_approve_news_marks']);
                         $ep->store->putClient($saved);
-                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads'])) {
+                    if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads']) || !empty($saved['auto_approve_news_marks'])) {
                         $current=$ep->store->resource($id)??$r;
                         $current['enabled']=true;
                         $current['allow_drafts']=true;
@@ -174,7 +185,7 @@ final class Admin
                         $r=$current;
                         $ep->store->event($id,'resource.auto_approval.requirements.enabled',$actor,['client'=>$saved['id'],'allow_publishing'=>!empty($current['allow_publishing'])]);
                     }
-                        $ep->store->event($id,'client.auto_approval.updated',$actor,['client'=>$client['id'],'editorial'=>$saved['auto_approve_editorial'],'posts'=>$saved['auto_approve_posts'],'images'=>$saved['auto_approve_images'],'taxonomy'=>$saved['auto_approve_taxonomy'],'translations'=>$saved['auto_approve_translations'],'review'=>$saved['auto_approve_review'],'uploads'=>$saved['auto_approve_uploads']]);
+                        $ep->store->event($id,'client.auto_approval.updated',$actor,['client'=>$client['id'],'editorial'=>$saved['auto_approve_editorial'],'posts'=>$saved['auto_approve_posts'],'images'=>$saved['auto_approve_images'],'taxonomy'=>$saved['auto_approve_taxonomy'],'translations'=>$saved['auto_approve_translations'],'review'=>$saved['auto_approve_review'],'uploads'=>$saved['auto_approve_uploads'],'news_marks'=>$saved['auto_approve_news_marks']]);
                     }
                     $ep->store->event($id,$action,$actor,['client'=>$client['id']]);
                 } elseif ($action==='revoke_grant') {

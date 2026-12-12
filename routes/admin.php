@@ -725,3 +725,6 @@ Route::post("$adminPath/ads/ads-txt", 'tenant.AdsController@saveAdsTxt')
 
 Route::get("$adminPath/mcp/direct", fn() => (new \Screenart\Musedock\Services\Mcp\Direct\Admin())->handle())->middleware('auth');
 Route::post("$adminPath/mcp/direct", fn() => (new \Screenart\Musedock\Services\Mcp\Direct\Admin())->handle())->middleware('auth');
+
+Route::get("$adminPath/mcp/instructions", fn() => (new \Screenart\Musedock\Services\Mcp\Direct\SiteInstructionsAdmin())->handle())->middleware('auth');
+Route::post("$adminPath/mcp/instructions", fn() => (new \Screenart\Musedock\Services\Mcp\Direct\SiteInstructionsAdmin())->handle())->middleware('auth');

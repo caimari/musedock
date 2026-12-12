@@ -44,7 +44,7 @@ final class Policy
     }
     public static function label(string $scope): string
     {
-        return match($scope) { self::PAGES_ARCHIVE=>'Archivar páginas',self::COLLECTIONS_ARCHIVE=>'Archivar colecciones', self::PAGES_READ=>'Consultar páginas',self::PAGES_EDIT=>'Crear y editar páginas',self::PAGES_PUBLISH=>'Publicar y despublicar páginas',self::COLLECTIONS_READ=>'Consultar colecciones',self::COLLECTIONS_EDIT=>'Organizar colecciones y capítulos',self::COLLECTIONS_PUBLISH=>'Publicar y despublicar colecciones', self::READ=>'Consultar contenido autorizado', self::CREATE=>'Crear borradores', self::UPDATE=>'Editar borradores', self::EDITOR=>'Editar todas las opciones de borradores', self::POSTS=>'Publicar, programar y editar artículos publicados', self::TAXONOMY=>'Crear y editar categorías y etiquetas', self::COMMENTS=>'Consultar y moderar comentarios', self::TRANSLATIONS=>'Consultar y guardar traducciones', self::MEDIA=>'Consultar, subir y generar imágenes', self::APPROVE=>'Aprobar solicitudes propias desde MCP', self::COPY=>'Copiar artículos a otros sitios como borradores y encargar resúmenes editoriales', self::SOCIAL=>'Preparar publicaciones en redes sociales (por aprobar)', self::SOCIAL_PUBLISH=>'Publicar en redes sociales (cada una la aprueba una persona)', self::REVIEW=>(function_exists('detectLanguage') && detectLanguage()==='en' ? 'Draft preview links (show an article to its author without publishing)' : 'Enlaces de vista previa de borradores (enseñar un artículo al autor sin publicarlo)'),self::USERS=>(function_exists('detectLanguage') && detectLanguage()==='en' ? 'Invite accounts to the site panel: Contributor, Writer or Editor (no passwords; a person approves each invitation)' : 'Invitar cuentas al panel del sitio: Colaborador, Redactor o Editor (sin contraseñas; cada invitación la aprueba una persona)'),self::IMPORT=>(function_exists('detectLanguage') && detectLanguage()==='en' ? 'Manage news tips and evidence' : 'Gestionar avisos y documentación de noticias'), default=>$scope };
+        return match($scope) { self::PAGES_ARCHIVE=>'Archivar páginas',self::COLLECTIONS_ARCHIVE=>'Archivar colecciones', self::PAGES_READ=>'Consultar páginas',self::PAGES_EDIT=>'Crear y editar páginas',self::PAGES_PUBLISH=>'Publicar y despublicar páginas',self::COLLECTIONS_READ=>'Consultar colecciones',self::COLLECTIONS_EDIT=>'Organizar colecciones y capítulos',self::COLLECTIONS_PUBLISH=>'Publicar y despublicar colecciones', self::READ=>'Consultar contenido autorizado', self::CREATE=>'Crear borradores', self::UPDATE=>'Editar borradores', self::EDITOR=>'Editar todas las opciones de borradores', self::POSTS=>'Publicar, programar y editar artículos publicados', self::TAXONOMY=>'Crear y editar categorías y etiquetas', self::COMMENTS=>'Consultar y moderar comentarios', self::TRANSLATIONS=>'Consultar y guardar traducciones', self::MEDIA=>'Consultar, subir y generar imágenes', self::APPROVE=>'Aprobar solicitudes propias desde MCP', self::COPY=>'Copiar artículos a otros sitios como borradores y encargar resúmenes editoriales', self::SOCIAL=>'Preparar publicaciones en redes sociales (por aprobar)', self::SOCIAL_PUBLISH=>'Publicar en redes sociales (cada una la aprueba una persona)', self::REVIEW=>'Enlaces de vista previa de borradores (enseñar un artículo al autor sin publicarlo)',self::USERS=>'Invitar cuentas al panel del sitio: Colaborador, Redactor o Editor (sin contraseñas; cada invitación la aprueba una persona)',self::IMPORT=>'Gestionar avisos y documentación de noticias', default=>$scope };
     }
     public static function news(string $resource): bool
     {
@@ -89,6 +89,18 @@ final class Policy
         if (array_diff($requested, $allowed) || !in_array(self::READ, $requested, true)) throw new RuntimeException('Ámbitos no autorizados.');
         return $requested;
     }
+    /**
+     * ¿El cambio de configuración de la conexión quita o endurece algo? Solo entonces se anulan las autorizaciones y
+     * las solicitudes pendientes; ampliar (activar opciones, añadir sitios o excepciones) las conserva.
+     */
+    public static function resourceRestricted(array $old, array $new): bool
+    {
+        foreach (['enabled','allow_drafts','allow_publishing','allow_mcp_approval'] as $k) if (!empty($old[$k]) && empty($new[$k])) return true;
+        if (!($old['require_featured_image']??true) && ($new['require_featured_image']??true)) return true;
+        foreach (['owned_sites','featured_image_optional_sites'] as $k)
+            if (array_diff(array_map('intval',(array)($old[$k]??[])),array_map('intval',(array)($new[$k]??[])))) return true;
+        return ($old['url']??'')!==($new['url']??'');
+    }
     public static function allows(array $client, array $grant, string $scope): bool
     {
         return in_array($scope, $client['scopes'], true) && in_array($scope, $grant['scopes'], true);
@@ -102,6 +114,8 @@ final class Policy
     }
     public static function fingerprint(array $plan): string
     {
+        // Lote de avisos: el resumen por aviso es informativo (se revalida al ejecutar), no forma parte de la huella.
+        if (($plan['tool'] ?? '') === 'link_news_items_to_posts') unset($plan['news_preview'], $plan['summary']);
         $sort = function (&$a) use (&$sort) { if (!is_array($a)) return; if (!array_is_list($a)) ksort($a); foreach ($a as &$v) $sort($v); };
         $sort($plan); return hash('sha256', Store::json($plan));
     }

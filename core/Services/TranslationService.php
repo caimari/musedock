@@ -302,6 +302,9 @@ class TranslationService
                 self::$currentLocale = $_COOKIE['superadmin_locale'];
                 return self::$currentLocale;
             }
+            // Match the panel language selector: absent a saved preference, use Spanish.
+            // Frontend force_lang and browser language must not select the admin language.
+            return self::$currentLocale = self::$fallbackLocale;
         }
 
         // Para frontend: usar detectLanguage() que maneja force_lang

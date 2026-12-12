@@ -168,4 +168,5 @@ require __DIR__.'/upload_checks.php';
 require __DIR__.'/lifecycle_checks.php';
 require __DIR__.'/annotations_checks.php';
 require __DIR__.'/news_reader_checks.php';
+require __DIR__.'/tenant_capabilities_checks.php';
 echo "PASS: {$count} checks; isolated fixtures, no production changes.\n";

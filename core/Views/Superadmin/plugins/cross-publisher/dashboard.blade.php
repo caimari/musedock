@@ -3,6 +3,8 @@
 @section('title', 'Cross-Publisher - Dashboard')
 
 @section('content')
+<p class="m-3"><a class="btn btn-outline-primary" href="/musedock/cross-publisher/instruction-groups">{{ __('instruction_groups.title') }}</a></p>
+<p class="m-3"><a class="btn btn-outline-warning" href="/musedock/cross-publisher/pending-checks">{{ __('post_sources.network_title') }}</a></p>
 <div class="px-4 pt-3"><a class="btn btn-outline-primary" href="/musedock/settings/mcp?resource=plugin%3Across-publisher"><i class="bi bi-robot me-1"></i>Conexiones MCP</a></div>
 <div class="container-fluid p-4">
     @include('partials.alerts-sweetalert2')
@@ -20,7 +22,7 @@
                 <i class="bi bi-search me-1"></i>Explorar Posts
             </a>
             <a href="/musedock/cross-publisher/groups" class="btn btn-outline-primary">
-                <i class="bi bi-collection me-1"></i>Grupos
+                <i class="bi bi-collection me-1"></i>{{ __('instruction_groups.publishing') }}
             </a>
             <a href="/musedock/cross-publisher/settings" class="btn btn-outline-secondary">
                 <i class="bi bi-gear me-1"></i>Configuración
@@ -123,7 +125,7 @@
                             <i class="bi bi-diagram-3 me-2"></i>Relaciones y Sync
                         </a>
                         <a href="/musedock/cross-publisher/groups" class="btn btn-outline-secondary text-start">
-                            <i class="bi bi-collection me-2"></i>Grupos editoriales
+                            <i class="bi bi-collection me-2"></i>{{ __('instruction_groups.publishing') }}
                             <span class="badge bg-secondary float-end">{{ count($groups) }}</span>
                         </a>
                     </div>

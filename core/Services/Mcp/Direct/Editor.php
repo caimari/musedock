@@ -29,6 +29,7 @@ final class Editor
             $p['create_missing_terms']=['type'=>'boolean','default'=>false,'description'=>'Crear los nombres que falten con permiso de taxonomías y política del sitio; reutilizar los existentes.'];
             $p['taxonomy_mode']=['type'=>'string','enum'=>['merge','replace'],'default'=>'merge','description'=>'merge conserva términos actuales; replace sustituye solo los tipos de taxonomía indicados.'];
             $p['featured_image_id']=$id;
+            $p['news_item_ids']=['type'=>'array','items'=>['type'=>'integer','minimum'=>1],'maxItems'=>50,'description'=>'Opcional: avisos del News Aggregator que originaron este artículo; al confirmarse quedan used con created_post_id, en la misma operación (mismo medio, sin otro artículo enlazado). Alternativa: link_news_items_to_posts.'];
             $p['seo_title']=['type'=>'string','maxLength'=>60,'description'=>'Título SEO: 60 caracteres como máximo (el nombre del sitio se añade solo).'];
             $p['seo_description']=['type'=>'string','maxLength'=>155,'description'=>'Meta descripción: 155 caracteres como máximo, con la idea principal al principio.'];
             $p['seo_keywords']=['type'=>'string','maxLength'=>255,'description'=>'Palabras clave separadas por comas (de 4 a 8).'];
@@ -193,8 +194,9 @@ final class Editor
                 if (strtotime($fields['published_at'])<=time()+60) throw new RuntimeException('La programación debe ser al menos un minuto en el futuro.');
                 if ($source['status']==='published') throw new RuntimeException('No puedes reprogramar un artículo ya publicado.');
             }
-            if (($r['require_featured_image']??true) && ($tool==='schedule_post' || (($fields['status']??$source['status']??'draft')==='published' && ($source['status']??'draft')!=='published'))) (new Media($this->content))->assertPublicationImage($site,$fields['featured_image']??$source['featured_image']??null);
-            if ($tool==='update_post' && !$fields && !$tax) throw new RuntimeException('No hay cambios.');
+            if (($r['require_featured_image']??true) && !in_array((int)$site,array_map('intval',(array)($r['featured_image_optional_sites']??[])),true) && ($tool==='schedule_post' || (($fields['status']??$source['status']??'draft')==='published' && ($source['status']??'draft')!=='published'))) (new Media($this->content))->assertPublicationImage($site,$fields['featured_image']??$source['featured_image']??null);
+            $newsIds=isset($args['news_item_ids'])?NewsActions::planIds($this->content,$r,$c,$site,$args['news_item_ids'],$source?(int)$source['id']:null):[];
+            if ($tool==='update_post' && !$fields && !$tax && !$newsIds) throw new RuntimeException('No hay cambios.');
             if (isset($fields['slug']) && $this->q('SELECT id FROM blog_posts WHERE COALESCE(tenant_id,0)=? AND slug=? AND id<>?',[$site,$fields['slug'],$source['id']??0])) throw new RuntimeException('El slug ya está en uso.');
         } elseif (str_contains($tool,'category') || str_contains($tool,'tag')) {
             $table=str_contains($tool,'category')?'blog_categories':'blog_tags';
@@ -255,7 +257,8 @@ final class Editor
         } elseif (in_array($tool,['upload_image','generate_image'],true)) $fields=(new Media($this->content))->plan($tool,$site,$args);
         else throw new RuntimeException('Operación no autorizada.');
         return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$tax,'source'=>$source,'translations'=>$taxonomyTranslations??null,'result_status'=>$tool==='schedule_post'?'scheduled':($fields['status']??'saved')]
-            +(isset($args['origin'])&&$tool==='create_post'?['origin'=>Provenance::origin($args['origin'])]:[]);
+            +(isset($args['origin'])&&$tool==='create_post'?['origin'=>Provenance::origin($args['origin'])]:[])
+            +(!empty($newsIds)?['news_item_ids'=>$newsIds]:[]);
     }
     private function quote(string $name): string { return $this->content->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?'`'.$name.'`':'"'.$name.'"'; }
     private function insert(string $table,array $row): int
@@ -341,6 +344,7 @@ final class Editor
                 return (new Media($this->content))->execute($tool,$site,$actor,$args);
             }
             if ($onSaved) $onSaved($id);
+            if (!empty($plan['news_item_ids'])) NewsActions::linkIds($db,$auth,$this->content,$actor,(int)$site,$id,$plan['news_item_ids']);
             $db->commit();
             if($site>0&&in_array($tool,['create_post','update_post'],true)) \Screenart\Musedock\Services\Panel\PostReview::afterSaved((int)$site,$id,$source['status']??null,$f['status']??$source['status']??'draft');
             $cache=\Screenart\Musedock\Cache\HtmlCache::class;

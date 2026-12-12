@@ -13,7 +13,13 @@ final class ApprovalQueue
             $this->store->run("UPDATE approval_jobs SET status='failed',error=? WHERE request_id=? AND status='executing'",['Ejecución interrumpida; comprueba los medios antes de solicitar otra generación.',$job['request_id']]);
             $this->store->run("UPDATE requests SET status='failed' WHERE id=? AND status='executing'",[$job['request_id']]);
         }
-        foreach ($this->store->all("SELECT * FROM approval_jobs WHERE status='queued' ORDER BY created LIMIT 5") as $job) {
+        // Las de marcar avisos (rápidas, solo estado interno) se despachan todas en esta pasada; el resto, de 5 en 5.
+        $regular=0;
+        foreach ($this->store->all("SELECT * FROM approval_jobs WHERE status='queued' ORDER BY created LIMIT 300") as $job) {
+            $request=$this->store->one('SELECT data FROM requests WHERE id=?',[$job['request_id']]);
+            $isMark=in_array($this->store->decode($request)['plan']['tool']??'',NewsActions::MARKS,true);
+            if (!$isMark && $regular>=5) continue;
+            if (!$isMark) $regular++;
             $claimed=$this->store->run("UPDATE approval_jobs SET status='executing',started=? WHERE request_id=? AND status='queued'",[time(),$job['request_id']]);
             if (!$claimed) continue;
             try {

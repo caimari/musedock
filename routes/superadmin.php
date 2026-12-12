@@ -951,3 +951,6 @@ Route::post('/musedock/settings/mcp', fn() => (new \Screenart\Musedock\Services\
 
 Route::post('/musedock/tenants/bulk', 'superadmin.TenantsController@bulk')->middleware('superadmin');
 Route::post('/musedock/tenants/{id}/classification', 'superadmin.TenantsController@classification')->middleware('superadmin');
+
+Route::get('/musedock/settings/mcp/instructions', fn() => (new \Screenart\Musedock\Services\Mcp\Direct\SiteInstructionsAdmin())->handle())->middleware('superadmin');
+Route::post('/musedock/settings/mcp/instructions', fn() => (new \Screenart\Musedock\Services\Mcp\Direct\SiteInstructionsAdmin())->handle())->middleware('superadmin');

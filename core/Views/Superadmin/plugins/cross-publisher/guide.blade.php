@@ -3,6 +3,8 @@
 @section('title', 'Cross-Publisher - Guía')
 
 @section('content')
+<div class="container-fluid px-4 pt-4"><section class="card"><div class="card-body"><h2 class="h5">{{ __('instruction_groups.help_title') }}</h2><p>{{ __('instruction_groups.help_body') }}</p><p>{{ __('instruction_groups.help_actions') }}</p><a href="/musedock/cross-publisher/instruction-groups">{{ __('instruction_groups.title') }}</a></div></section></div>
+<div class="container-fluid px-4 pt-4"><section class="card" id="sources-pending-checks"><div class="card-body"><h2 class="h5">{{ __('post_sources.help_title') }}</h2><p>{{ __('post_sources.help_body') }}</p><a href="/musedock/cross-publisher/pending-checks">{{ __('post_sources.network_title') }}</a></div></section></div>
 <style>
     .cp-guide h2 { font-size: 1.15rem; margin-top: 2rem; margin-bottom: .75rem; padding-bottom: .35rem; border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
     .cp-guide h3 { font-size: 1rem; margin-top: 1.25rem; }
@@ -73,7 +75,7 @@
             <table class="table table-sm align-middle">
                 <tbody>
                     <tr><th style="width:28%">Origen</th><td>El sitio donde está el artículo original. Puede ser cualquier sitio activo, también festivales sin grupo.</td></tr>
-                    <tr><th>Destino (medio)</th><td>Sitio que recibe la versión. Solo sitios que pertenecen a un <a href="/musedock/cross-publisher/groups">grupo editorial</a>.</td></tr>
+                    <tr><th>Destino (medio)</th><td>Sitio que recibe la versión. Solo sitios que pertenecen a un <a href="/musedock/cross-publisher/groups">{{ __('instruction_groups.publishing') }}</a>.</td></tr>
                     <tr><th>Resumen editorial</th><td>Modo recomendado. La IA escribe un artículo nuevo para el medio, en su idioma, con citas cortas y enlace al original. <strong>Único modo permitido para entrevistas.</strong></td></tr>
                     <tr><th>Copia</th><td>El mismo texto (o traducido) con crédito al original. Solo para noticias que no sean entrevistas. Si se usa, conviene activar el canonical al original en Configuración.</td></tr>
                     <tr><th>Cola</th><td>Lista de encargos pendientes. El cron la revisa cada minuto.</td></tr>
@@ -268,7 +270,7 @@ Ya está indexada en Google, sin espera.</pre>
                 <li>No publica solo: todo resumen queda en borrador, salvo que por MCP se pida expresamente publicarlo y la conexión lo permita (<a href="#mcp">sección 11</a>).</li>
                 <li>No copia entrevistas enteras a otros medios (ni desde el panel, ni por API, ni por MCP).</li>
                 <li>No reescribe con IA una entrevista («Readaptar» está bloqueado para entrevistas).</li>
-                <li>No escribe en sitios que no estén en un grupo editorial.</li>
+                <li>No escribe en sitios que no estén en un {{ __('instruction_groups.publishing') }}.</li>
                 <li>No publica directamente en la web del festival: el original se crea en su propio blog (a mano, o con el MCP de ese sitio).</li>
             </ul>
 
@@ -286,7 +288,7 @@ Ya está indexada en Google, sin espera.</pre>
                     <tr><td>«Las entrevistas no se copian enteras»</td><td>Se eligió el modo Copia (o <code>copy_draft</code>) con una entrevista. Usa «Resumen editorial».</td></tr>
                     <tr><td>Fallido: «Error de red (cURL): Operation timed out…»</td><td>La IA tardó demasiado en responder. El cron espera hasta 4 minutos por resumen; el botón «Procesar» de la página, como mucho 100 segundos (la web corta a los 120). Pulsa Reintentar: lo cogerá el cron en el siguiente minuto.</td></tr>
                     <tr><td>Fallido: «No hay proveedor de IA configurado…»</td><td>Elige el proveedor de IA en Configuración.</td></tr>
-                    <tr><td>Un medio no aparece como destino</td><td>No está en ningún grupo editorial o no está activo. Añádelo en Grupos.</td></tr>
+                    <tr><td>Un medio no aparece como destino</td><td>No está en ningún {{ __('instruction_groups.publishing') }} o no está activo. {{ __('instruction_groups.publishing') }}.</td></tr>
                     <tr><td>No aparece la casilla «Sin espera»</td><td>Falta la migración indicada en la sección 8.</td></tr>
                     <tr><td>No aparecen las casillas de idiomas en un medio</td><td>El medio tiene un solo idioma activo, o falta la migración indicada en la sección 6.</td></tr>
                 </tbody>

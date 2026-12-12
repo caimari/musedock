@@ -24,7 +24,7 @@
         <div class="card-body">
             <div class="row g-3 align-items-end">
                 <div class="col-md-3">
-                    <label class="form-label small">Grupo Editorial</label>
+                    <label class="form-label small">{{ __('instruction_groups.publishing') }}</label>
                     <select class="form-select" id="filter-group">
                         <option value="">Todos los grupos</option>
                         @foreach($groups as $g)
@@ -79,7 +79,7 @@
                                 <th width="50"></th>
                                 <th>Título</th>
                                 <th>Tenant</th>
-                                <th>Grupo</th>
+                                <th>{{ __('instruction_groups.publishing') }}</th>
                                 <th>Estado</th>
                                 <th>Fecha</th>
                                 <th width="100">Acciones</th>
@@ -302,6 +302,10 @@ function openPublishModal(btn) {
                 popup.querySelectorAll('.summary-only').forEach(el => el.style.display = summary ? '' : 'none');
             };
             popup.querySelectorAll('input[name="swal-mode"]').forEach(r => r.addEventListener('change', applyMode));
+            const sourcesLabel=document.createElement('label');sourcesLabel.className='copy-only d-block mt-2';
+            const sourcesCheckbox=document.createElement('input');sourcesCheckbox.type='checkbox';sourcesCheckbox.id='swal-copy-sources';sourcesCheckbox.checked=true;
+            const sourcesText=document.createElement('span');sourcesText.textContent=@json(__('post_sources.copy_sources'));
+            sourcesLabel.append(sourcesCheckbox,document.createTextNode(' '),sourcesText);popup.appendChild(sourcesLabel);
             applyMode();
         },
         preConfirm: () => {
@@ -335,9 +339,10 @@ function openPublishModal(btn) {
                 }
             });
 
+            const copySourcesEl=popup.querySelector('#swal-copy-sources');
             const skipEl = popup.querySelector('#swal-skip-delay');
             const skipDelay = mode === 'summary' && skipEl && skipEl.checked ? '1' : '';
-            return { targets: targets, targetStatus: targetStatus, mode: mode, angle: angle, skipDelay: skipDelay };
+            return { targets: targets, targetStatus: targetStatus, mode: mode, angle: angle, skipDelay: skipDelay, copySources: !copySourcesEl || copySourcesEl.checked };
         }
     }).then((result) => {
         if (result.isConfirmed && result.value) {
@@ -353,6 +358,8 @@ function openPublishModal(btn) {
             csrf.name = '_token';
             csrf.value = '{{ csrf_token() }}';
             form.appendChild(csrf);
+
+            const copySourcesInput=document.createElement('input');copySourcesInput.type='hidden';copySourcesInput.name='copy_sources';copySourcesInput.value=result.value.copySources?'1':'0';form.appendChild(copySourcesInput);
 
             // Source post
             const postIdInput = document.createElement('input');

@@ -98,6 +98,7 @@ final class Content
         if (in_array($tool,SocialActions::READ,true)) return (new SocialActions($this))->read($tool,$r,$c,$args);
         if (in_array($tool,PanelUsers::READ,true)) return (new PanelUsers($this))->read($tool,$r,$c,$args);
         if (in_array($tool,ReviewLinks::READ,true)) return (new ReviewLinks($this))->read($tool,$r,$c,$args);
+        if (in_array($tool,SourceNotes::READ,true)) return (new SourceNotes($this))->read($tool,$r,$c,$args);
         if (in_array($tool,NewsReader::TOOLS,true)) { if (!Policy::news($r['id'])) throw new RuntimeException('Consulta exclusiva de News Aggregator.'); return (new NewsReader($this))->read($tool,$r,$c,$args); }
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->read($tool,$r,$c,$args);
         if ($tool==='list_sites') return $this->listSites($r,$c);
@@ -175,6 +176,7 @@ final class Content
         if (in_array($tool,SocialActions::WRITE,true)) return (new SocialActions($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,PanelUsers::WRITE,true)) return (new PanelUsers($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,ReviewLinks::WRITE,true)) return (new ReviewLinks($this))->plan($tool,$r,$c,$args);
+        if (in_array($tool,SourceNotes::WRITE,true)) return (new SourceNotes($this))->plan($tool,$r,$c,$args);
         if ($tool==='import_news_draft') throw new RuntimeException('Escribe un artículo propio con create_draft y enlázalo con link_news_item_to_post.');
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->plan($tool,$r,$c,$args);
         $site=$this->siteArg($r,$c,$args);
@@ -186,7 +188,7 @@ final class Content
         if ($tool==='update_draft') {
             $snapshot=$this->post($r,$c,$args['post_id']);
             if ((int)($snapshot['tenant_id']??0)!==$site || $snapshot['status']!=='draft') throw new RuntimeException('Solo se pueden modificar borradores del sitio elegido.');
-            if (!$fields && !isset($args['category_ids'],$args['tag_ids']) && !isset($args['category_ids']) && !isset($args['tag_ids'])) throw new RuntimeException('No hay cambios.');
+            if (!$fields && !isset($args['category_ids'],$args['tag_ids']) && !isset($args['category_ids']) && !isset($args['tag_ids']) && !isset($args['news_item_ids'])) throw new RuntimeException('No hay cambios.');
         } elseif ($tool==='copy_draft' && $r['id']==='plugin:cross-publisher') {
             $snapshot=$this->post($r,$c,$args['post_id']);
             if ((int)$snapshot['tenant_id']===$site) throw new RuntimeException('El destino debe ser otro sitio.');
@@ -198,7 +200,9 @@ final class Content
         } elseif ($tool!=='create_draft') throw new RuntimeException('Operación no autorizada.');
         if ($tool!=='update_draft' && (empty($fields['title']) || empty($fields['content']))) throw new RuntimeException('Indica título y contenido.');
         return ['tool'=>$tool,'site_id'=>$site,'fields'=>$fields,'taxonomy'=>$this->taxonomy($site,$args),'source'=>$snapshot,'result_status'=>'draft']
-            +(isset($args['origin'])&&$tool==='create_draft'?['origin'=>Provenance::origin($args['origin'])]:[]);
+            +($tool==='copy_draft'?['copy_sources'=>$args['copy_sources']??true]:[])
+            +(isset($args['origin'])&&$tool==='create_draft'?['origin'=>Provenance::origin($args['origin'])]:[])
+            +(isset($args['news_item_ids'])&&in_array($tool,['create_draft','update_draft'],true)?['news_item_ids'=>NewsActions::planIds($this,$r,$c,$site,$args['news_item_ids'],$snapshot?(int)$snapshot['id']:null)]:[]);
     }
     public function execute(array $plan,int $actor,?array $auth=null, array $args=[]): array
     {
@@ -207,6 +211,7 @@ final class Content
         if (in_array($plan['tool'],SocialActions::WRITE,true)) return (new SocialActions($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],PanelUsers::WRITE,true)) return (new PanelUsers($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],ReviewLinks::WRITE,true)) return (new ReviewLinks($this))->execute($plan,$actor,$auth,$args);
+        if (in_array($plan['tool'],SourceNotes::WRITE,true)) return (new SourceNotes($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],NewsActions::TOOLS,true)) return (new NewsActions($this))->execute($plan,$actor,$auth,$args);
         if (isset(Editor::MAP[$plan['tool']])) return (new Editor($this))->execute($plan,$actor,$auth,$args);
         if ($plan['tool']==='queue_editorial_summary') return $this->executeSummary($plan,$actor,$auth,$args);
@@ -238,6 +243,9 @@ final class Content
                 $prefix=$site===0?(function_exists('setting')?setting('blog_url_prefix','blog'):'blog'):$this->tenantPrefix($site);
                 $this->db->prepare('INSERT INTO slugs(module,reference_id,slug,tenant_id,prefix) VALUES(?,?,?,?,?)')->execute(['blog',$id,$slug,$site?:null,$prefix?:null]);
                 if ($plan['tool']==='copy_draft') {
+                    if(!empty($plan['copy_sources']))foreach(\Screenart\Musedock\Services\IntegrationRegistry::providers('posts.copied') as $provider) {
+                        ($provider['after_copy'])($this,$auth,$plan,(int)$id,$actor);
+                    }
                     $this->db->prepare('INSERT INTO cross_publish_relations(source_post_id,source_tenant_id,target_post_id,target_tenant_id,sync_enabled,created_at) VALUES(?,?,?,?,?,?)')->execute([$plan['source']['id'],(int)$plan['source']['tenant_id'],$id,$site,0,$now]);
                 }
 
@@ -251,6 +259,7 @@ final class Content
                     $this->db->prepare("UPDATE blog_{$kind} SET post_count=(SELECT COUNT(*) FROM blog_post_{$kind} WHERE {$column}=?) WHERE id=?")->execute([$taxId,$taxId]);
                 }
             }
+            if (!empty($plan['news_item_ids'])) NewsActions::linkIds($this->db,$auth,$this,$actor,(int)$site,(int)$id,$plan['news_item_ids']);
             $this->db->commit(); return ['post_id'=>$id,'site_id'=>$site,'status'=>'draft'];
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }

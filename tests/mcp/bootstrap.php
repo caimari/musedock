@@ -43,6 +43,7 @@ function fixture(): PDO
     } elseif ($dsn) {
         $schema=str_replace(['INTEGER PRIMARY KEY AUTOINCREMENT','INTEGER PRIMARY KEY','key TEXT'],['INT PRIMARY KEY AUTO_INCREMENT','INT PRIMARY KEY','`key` VARCHAR(100)'],$schema);
     }
+    $schema.="CREATE TABLE blog_post_sources(post_id INTEGER NOT NULL PRIMARY KEY,notes TEXT NOT NULL,pending_checks BOOLEAN NOT NULL DEFAULT FALSE,updated_at BIGINT NOT NULL,updated_by INTEGER,updated_via VARCHAR(8) NOT NULL);";
     $schema.="CREATE TABLE superadmin_plugins(id INTEGER PRIMARY KEY,slug TEXT,is_active INTEGER,is_installed INTEGER); INSERT INTO superadmin_plugins VALUES(1,'cross-publisher',1,1),(2,'news-aggregator',1,1);
     CREATE TABLE blog_comments(id INTEGER PRIMARY KEY AUTOINCREMENT,tenant_id INTEGER,post_id INTEGER,author_name TEXT,author_email TEXT,content TEXT,status TEXT,ip_address TEXT,user_agent TEXT,approved_at TEXT,approved_by INTEGER,approved_by_type TEXT,created_at TEXT,updated_at TEXT);
     INSERT INTO blog_comments(tenant_id,post_id,author_name,author_email,content,status) VALUES(1,2,'Autor','private@example.com','Hola','pending'),(3,3,'Cliente','client@example.com','Secreto','pending');

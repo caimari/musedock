@@ -156,9 +156,11 @@ final class ArticleWorkflow
                         $j['stage']='creating'; $this->save($j);
                         $args=$this->creationArgs($j);
                         $plan=$this->content->plan('create_post',$auth['resource'],$auth['client'],$args);
+                        NewsActions::discard();
                         $created=(new Editor($this->content))->execute($plan,$actor,$auth,$args,function(int $post) use ($j) {
                             $this->content->db->prepare('INSERT INTO mcp_article_receipts(job_id,post_id,site_id) VALUES(?,?,?)')->execute([$j['id'],$post,$j['site']]);
                         });
+                        NewsActions::flush($this->store,$auth['resource']['id'],$actor,(string)$auth['client']['id'],(string)$j['id']);
                         $j['post']=(int)$created['post_id'];
                     }
                     $j['stage']='draft_created'; $this->save($j);

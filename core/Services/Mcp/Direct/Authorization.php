@@ -45,12 +45,28 @@ final class Authorization
             $this->store->putClient($c);
         });
     }
-    public function reviseClient(string $resource, string $id, array $scopes, bool $enabled): void
+    /**
+     * Cambia permisos/estado de un acceso. Si no se quita nada, no se anula nada: las autorizaciones vigentes que
+     * concedió la misma persona que ahora edita ($actor) se ponen al día con los permisos del acceso (el asistente los
+     * ve al actualizar sus herramientas). Las de otras personas siguen con los permisos que tenían hasta que vuelvan a
+     * autorizar. Quitar un permiso o desactivar el acceso anula todo, como siempre.
+     */
+    public function reviseClient(string $resource, string $id, array $scopes, bool $enabled, int $actor=0): void
     {
         $c=$this->store->client($id);
         if (!$c || $c['resource']!==$resource) throw new RuntimeException('Cliente no encontrado.');
         $normalized=Policy::requestedScopes(implode(' ',$scopes),Policy::scopes($resource));
         $previous=$c['scopes']; $compare=$normalized; sort($previous); sort($compare);
+        if ($actor>0 && $enabled && $c['enabled'] && !array_diff($previous,$normalized)) {
+            // Nada se quita: al guardar, las autorizaciones vigentes de quien edita quedan al día con el acceso.
+            $c['scopes']=$normalized; $this->store->putClient($c);
+            foreach ($this->store->all('SELECT data FROM grants WHERE client=?',[$id]) as $row) {
+                $g=$this->store->decode($row);
+                if (empty($g['active']) || (int)($g['actor']??0)!==$actor || $g['revision']!==$c['revision'] || !array_diff($normalized,$g['scopes'])) continue;
+                $g['scopes']=array_values(array_unique(array_merge($g['scopes'],$normalized))); $this->store->putGrant($g);
+            }
+            return;
+        }
         if ($previous===$compare && $c['enabled']===$enabled) return;
         $c['scopes']=$normalized;
         $c['enabled']=$enabled; $c['revision']++; $this->store->putClient($c);
@@ -75,7 +91,11 @@ final class Authorization
         // ofrecen los permisos que el administrador eligió para este acceso; la pantalla de consentimiento los muestra.
         $askedScope=trim((string)($p['scope']??''));
         if (($askedScope==='' || $askedScope===Policy::READ) && in_array(Policy::READ,$c['scopes'],true)) $askedScope=implode(' ',$c['scopes']);
-        $scopes=Policy::requestedScopes($askedScope,$c['scopes']);
+        // Se rechaza lo que no esté permitido, pero se ofrece TODO lo que el administrador dio a este acceso: ChatGPT
+        // conserva la lista de ámbitos de cuando se instaló y, si no, un permiso añadido después no llegaría nunca.
+        // La pantalla de consentimiento enseña la lista completa antes de aprobar.
+        Policy::requestedScopes($askedScope,$c['scopes']);
+        $scopes=array_values($c['scopes']);
         return ['resource'=>$resource,'client'=>$c['id'],'callback'=>$c['callback'],'challenge'=>$p['code_challenge'],
             'scopes'=>$scopes,'state'=>substr((string)($p['state']??''),0,2048),'revision'=>$c['revision'],'resource_revision'=>$r['revision'],'created'=>time()];
     }

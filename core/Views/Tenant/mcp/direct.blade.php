@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', $title)
 @section('content')
+<p class="m-3"><a class="btn btn-outline-primary" href="{{ preg_replace('~/mcp/direct$~', '', $base) }}/mcp/instructions">{{ __('mcp_instructions.title') }}</a></p>
 <style>
 .mcp-access-sites { display:block;min-width:0;width:100%;box-sizing:border-box;padding:18px;border:1px solid #e2e8f0;border-radius:10px;background:#fafbfd; }
 .mcp-access-sites > h4 { float:none!important;display:block;width:auto;margin:0 0 14px;text-align:left; }
@@ -157,7 +158,7 @@
         @endforeach
       </fieldset>
       @endif
-      <p class="small text-muted">Guardar cambia la autorización del recurso: los clientes deberán volver a dar su consentimiento.</p>
+      <p class="small text-muted">Si solo amplías (activar opciones, añadir sitios), los asistentes siguen conectados. Si quitas o restringes algo, tendrán que volver a autorizarse.</p>
       <button class="btn btn-primary">{{ $isPluginConnection ? 'Guardar conexión y sitios disponibles' : 'Guardar' }}</button>
     </form>
   </div></div>
@@ -213,6 +214,7 @@
     @if($isPluginConnection)<p class="text-muted">Crea credenciales independientes para ChatGPT, Claude u otro asistente. Aquí decides qué puede hacer y a cuáles de los sitios guardados en el paso 1 podrá acceder.</p>@endif
     <form method="post" action="{{ $back }}">
       {!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="action" value="create_client">
+
       <label class="form-label">Nombre del acceso</label><input name="name" class="form-control mb-2" required maxlength="100" placeholder="ChatGPT · Grupo A / Claude · Grupo B">
       <label for="mcp-provider" class="form-label">Asistente</label>
       <select id="mcp-provider" name="provider" class="form-select mb-2"><option value="chatgpt">ChatGPT — dirección de retorno automática</option><option value="claude">Claude — dirección de retorno automática</option><option value="custom">Personalizado — otro asistente o callback distinto</option></select>
@@ -242,16 +244,21 @@
       </fieldset>
       @endif
         <div class="border rounded p-3 mb-3">
-          <h3 class="h6">Aprobación automática de este acceso</h3>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial"> Aprobar automáticamente páginas, colecciones y capítulos (solo con sus permisos explícitos)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" > Aprobar automáticamente artículos, publicación, programación y asignación de portada</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" > Aprobar automáticamente generaciones de imágenes</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" > Aprobar automáticamente creación y edición de categorías y etiquetas</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" > Aprobar automáticamente creación y edición de traducciones</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" > Aprobar automáticamente los enlaces de vista previa de borradores (crear, renovar y revocar; no publican nada)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" > Aprobar automáticamente las subidas de imágenes (en base64 o por URL; ocupan espacio del sitio)</label>
-          <p class="small text-muted">Las traducciones requieren su permiso específico; modificar traducciones de artículos publicados exige además permiso de publicación.</p>
-          <p class="small text-muted mb-0">Solo para este acceso y sus sitios autorizados. Al guardar se habilitan esta conexión y las solicitudes de cambios; si autorizas publicación, también se habilita publicar en «Servicio y sitios». Se mantienen los permisos del resto de accesos, las cuotas y el requisito de portada. Generar imágenes puede consumir saldo. Se aplica a nuevas solicitudes; las pendientes conservan su aprobación manual.</p>
+          <h3 class="h6">Hacer sin pedirme aprobación</h3>
+          <p class="small text-muted mb-2">Estas casillas <strong>no dan permisos</strong>: solo evitan que tengas que aprobar algo que el acceso ya puede hacer.</p>
+          <p class="small fw-semibold mt-2 mb-1">Contenido</p>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" > Artículos: crear, editar, publicar, programar y poner portada</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial"> Páginas, colecciones y capítulos</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" > Categorías y etiquetas</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" > Traducciones</label>
+          <p class="small fw-semibold mt-2 mb-1">Imágenes</p>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" > Subir imágenes (ocupan espacio del sitio)</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" > Generar imágenes (puede gastar saldo de IA)</label>
+          <p class="small fw-semibold mt-2 mb-1">Otros</p>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" > Enlaces de vista previa de borradores (no publican nada)</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_news_marks" > Marcar avisos de noticias como usados o descartados (no publican nada)</label>
+          <p class="small mt-2 mb-1"><strong>Al guardar se activa esta conexión.</strong> Si el acceso puede publicar, también se activa publicar en «Servicio y sitios».</p>
+          <p class="small text-muted mb-0">Solo para este acceso y sus sitios. Se aplica a las solicitudes nuevas; las pendientes se aprueban a mano. No cambia otros accesos, las cuotas ni la exigencia de imagen destacada. Traducir artículos ya publicados exige además permiso de publicación.</p>
         </div>
       <details class="mt-3"><summary>Redes permitidas (opcional)</summary><label class="form-label">IPs o CIDR de salida fiables del cliente</label><textarea name="networks" class="form-control" rows="3"></textarea><p class="small text-muted">Por defecto, déjalo vacío: se exige OAuth válido desde cualquier IP. No desactiva el firewall ni abre puertos nuevos; esta conexión utiliza el HTTPS de tu web (443). Rellénalo únicamente si conoces las IPs o rangos de salida del asistente: una lista incorrecta impedirá conectar. Se aplica a MCP y al intercambio de tokens, no al consentimiento del navegador.</p></details>
       <button class="btn btn-primary mt-3" {{ $isPluginConnection && !count($clientSites) ? 'disabled' : '' }}>Crear credenciales del asistente</button>
@@ -285,6 +292,7 @@
       <details class="mb-3"><summary>Editar permisos de este acceso</summary>
       <form method="post" action="{{ $back }}" class="mb-2">
         {!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="client" value="{{ $client['id'] }}"><input type="hidden" name="action" value="client_permissions">
+
         @if($isPluginConnection)
         <div class="mcp-access-sites" data-mcp-sites-editor>
           <h4 class="h6">Sitios de este acceso</h4>
@@ -308,20 +316,25 @@
         </div>
         @endif
         <div class="border rounded p-3 mb-3">
-          <h4 class="h6">Aprobación automática de este acceso</h4>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial" {{ !empty($client['auto_approve_editorial']) ? 'checked' : '' }}> Aprobar automáticamente páginas, colecciones y capítulos (solo con sus permisos explícitos)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" {{ !empty($client['auto_approve_posts']) ? 'checked' : '' }}> Aprobar automáticamente artículos, publicación, programación y asignación de portada</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" {{ !empty($client['auto_approve_images']) ? 'checked' : '' }}> Aprobar automáticamente generaciones de imágenes</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" {{ !empty($client['auto_approve_taxonomy']) ? 'checked' : '' }}> Aprobar automáticamente creación y edición de categorías y etiquetas</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" {{ !empty($client['auto_approve_translations']) ? 'checked' : '' }}> Aprobar automáticamente creación y edición de traducciones</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" {{ !empty($client['auto_approve_review']) ? 'checked' : '' }}> Aprobar automáticamente los enlaces de vista previa de borradores (crear, renovar y revocar; no publican nada)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" {{ !empty($client['auto_approve_uploads']) ? 'checked' : '' }}> Aprobar automáticamente las subidas de imágenes (en base64 o por URL; ocupan espacio del sitio)</label>
-          <p class="small text-muted">Las traducciones requieren su permiso específico; modificar traducciones de artículos publicados exige además permiso de publicación.</p>
-          <p class="small text-muted mb-0">Solo para este acceso y sus sitios autorizados. Al guardar se habilitan esta conexión y las solicitudes de cambios; si autorizas publicación, también se habilita publicar en «Servicio y sitios». Se mantienen los permisos del resto de accesos, las cuotas y el requisito de portada. Generar imágenes puede consumir saldo. Se aplica a nuevas solicitudes; las pendientes conservan su aprobación manual.</p>
+          <h4 class="h6">Hacer sin pedirme aprobación</h4>
+          <p class="small text-muted mb-2">Estas casillas <strong>no dan permisos</strong>: solo evitan que tengas que aprobar algo que el acceso ya puede hacer.</p>
+          <p class="small fw-semibold mt-2 mb-1">Contenido</p>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" {{ !empty($client['auto_approve_posts']) ? 'checked' : '' }}> Artículos: crear, editar, publicar, programar y poner portada</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial" {{ !empty($client['auto_approve_editorial']) ? 'checked' : '' }}> Páginas, colecciones y capítulos</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" {{ !empty($client['auto_approve_taxonomy']) ? 'checked' : '' }}> Categorías y etiquetas</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" {{ !empty($client['auto_approve_translations']) ? 'checked' : '' }}> Traducciones</label>
+          <p class="small fw-semibold mt-2 mb-1">Imágenes</p>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" {{ !empty($client['auto_approve_uploads']) ? 'checked' : '' }}> Subir imágenes (ocupan espacio del sitio)</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" {{ !empty($client['auto_approve_images']) ? 'checked' : '' }}> Generar imágenes (puede gastar saldo de IA)</label>
+          <p class="small fw-semibold mt-2 mb-1">Otros</p>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" {{ !empty($client['auto_approve_review']) ? 'checked' : '' }}> Enlaces de vista previa de borradores (no publican nada)</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_news_marks" {{ !empty($client['auto_approve_news_marks']) ? 'checked' : '' }}> Marcar avisos de noticias como usados o descartados (no publican nada)</label>
+          <p class="small mt-2 mb-1"><strong>Al guardar se activa esta conexión.</strong> Si el acceso puede publicar, también se activa publicar en «Servicio y sitios».</p>
+          <p class="small text-muted mb-0">Solo para este acceso y sus sitios. Se aplica a las solicitudes nuevas; las pendientes se aprueban a mano. No cambia otros accesos, las cuotas ni la exigencia de imagen destacada. Traducir artículos ya publicados exige además permiso de publicación.</p>
         </div>
         @foreach($scopes as $scope)<label class="form-check"><input class="form-check-input" type="checkbox" name="scopes[]" value="{{ $scope }}" {{ in_array($scope,$client['scopes'],true) ? 'checked' : '' }}> {{ \Screenart\Musedock\Services\Mcp\Direct\Policy::label($scope) }} <small class="text-muted">({{ $scope }})</small></label>@endforeach
         <button class="btn btn-sm btn-outline-primary mt-2">Guardar cambios del acceso</button>
-        <p class="small text-muted">Solo cambiar los permisos OAuth exige nuevo consentimiento. Cambiar sitios o aprobación automática conserva la conexión.</p>
+        <p class="small text-muted">Añadir permisos conserva la conexión: pulsa «Actualizar herramientas» en el asistente (vale para las autorizaciones que diste tú). Quitar permisos exige autorizar de nuevo. Cambiar sitios o la aprobación automática conserva la conexión.</p>
       </form>
       </details>
       <details class="mb-3"><summary>Autorizaciones OAuth de este acceso</summary>
