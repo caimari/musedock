@@ -94,6 +94,7 @@
 @endif
 
 @section('content')
+@include('partials.article-table-spacing')
 
 <div class="container py-5">
     <div class="row">

@@ -246,6 +246,13 @@ textarea::placeholder {
                                         <label class="form-check-label" for="has_paid_services">Ofrece servicios de pago</label>
                                         <small class="d-block text-muted">Añade condiciones de contratación, precios, reembolso y desistimiento en T&C.</small>
                                     </div>
+
+                                    <div class="form-check mb-2">
+                                        <input type="checkbox" class="form-check-input" name="site_contacts_public_profiles" value="1" id="contacts_public_profiles"
+                                               {{ ($settings['site_contacts_public_profiles'] ?? '0') == '1' ? 'checked' : '' }}>
+                                        <label class="form-check-label" for="contacts_public_profiles">Escribe a artistas o profesionales usando sus datos públicos</label>
+                                        <small class="d-block text-muted">Explica en la política de privacidad cómo se les propone una entrevista, de dónde salen sus datos y cuánto se guardan (art. 14 RGPD).</small>
+                                    </div>
                                 </div>
                             </div>
                         </div>

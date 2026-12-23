@@ -25,7 +25,7 @@ if(count($rtIds)){
 </div>
 @endif
 @if(count($rtRest))
-<div class="rt-section-title"><h2>{{ detectLanguage()==='en' ? 'More articles' : 'Más artículos' }}</h2></div>
+<div class="rt-section-title{{ $rtHero ? '' : ' rt-section-title--plain' }}"><h2>{{ detectLanguage()==='en' ? 'More articles' : 'Más artículos' }}</h2></div>
 <div class="rt-card-grid">
 @foreach($rtRest as $rtPost)
 {!! render_ad_slot('in-feed', ['index'=>$loop->index]) !!}
@@ -63,6 +63,8 @@ if(count($rtIds)){
 .rt-magazine .rt-card--secondary .rt-card-excerpt{-webkit-line-clamp:2;font-size:.82rem;line-height:1.5;margin-bottom:12px;}
 .rt-magazine .rt-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;}
 .rt-magazine .rt-section-title{border-top:1px solid var(--rt-border);padding-top:20px;margin-bottom:18px;}
+/* Sin destacados encima (categorías, etiquetas): la cabecera ya trae su línea, no se duplica */
+.rt-magazine .rt-section-title--plain{border-top:0;padding-top:0;}
 .rt-magazine .rt-section-title h2{font-size:1.1rem!important;line-height:1.4!important;margin:0!important;color:var(--rt-ink);}
 .rt-magazine a:focus-visible{outline:2px solid var(--rt-accent);outline-offset:3px;border-radius:3px;}
 @media(max-width:1199px){.rt-magazine .rt-card--secondary{grid-template-columns:96px minmax(0,1fr);}.rt-magazine .rt-card--secondary .rt-card-copy{padding:13px;}}

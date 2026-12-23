@@ -97,6 +97,22 @@ class BlogPost extends Model
         'show_hero'           => 'boolean',
     ];
 
+    public function __construct($data = [])
+    {
+        $data = is_object($data) ? (array) $data : $data;
+        parent::__construct($data);
+
+        // El ORM carga registros mediante este constructor. Conservar sus fechas
+        // sin incluirlas en $fillable: los formularios no deben poder cambiarlas.
+        if ($this->exists) {
+            foreach (['created_at', 'updated_at'] as $field) {
+                if (array_key_exists($field, $data)) {
+                    $this->attributes[$field] = $data[$field];
+                }
+            }
+        }
+    }
+
     /**
      * Relación con tenant (opcional).
      */

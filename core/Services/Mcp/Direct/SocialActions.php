@@ -10,10 +10,11 @@ use RuntimeException;
 final class SocialActions
 {
     public const READ = ['list_social_accounts', 'list_social_posts', 'preview_social_post'];
-    public const WRITE = ['propose_social_post', 'publish_social_post', 'set_social_collaborators'];
+    public const WRITE = ['propose_social_post', 'publish_social_post', 'set_social_collaborators', 'approve_social_post'];
     public const MAP = [
         'list_social_accounts' => Policy::READ, 'list_social_posts' => Policy::READ, 'preview_social_post' => Policy::READ,
         'propose_social_post' => Policy::SOCIAL, 'publish_social_post' => Policy::SOCIAL_PUBLISH, 'set_social_collaborators' => Policy::SOCIAL,
+        'approve_social_post' => Policy::SOCIAL_PUBLISH,
     ];
 
     public function __construct(private Content $content) {}
@@ -62,6 +63,10 @@ final class SocialActions
         $account = ['account_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Cuenta devuelta por list_social_accounts.']];
         $locale = ['locale' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 5, 'description' => 'Idioma del artículo (por defecto, el suyo). preview_social_post da los disponibles.']];
         if ($tool === 'list_social_accounts') return [];
+        if ($tool === 'approve_social_post') return [
+            'social_post_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'id de la publicación «por aprobar» (o con problemas) que da list_social_posts.'],
+            'publish_at' => ['type' => 'string', 'maxLength' => 40, 'description' => 'Opcional: fecha y hora ISO 8601 con zona (p. ej. 2026-12-24T18:00:00+01:00). Sin ella, sale en cuanto le toque a la cuenta.'],
+        ];
         if ($tool === 'list_social_posts') return ['post_id' => ['type' => 'integer', 'minimum' => 1], 'view' => ['type' => 'string', 'enum' => ['pending', 'scheduled', 'problems', 'done', 'discarded']]];
         if ($tool === 'preview_social_post') return $post + $account + $locale;
         $collab = ['collaborators' => ['type' => 'array', 'maxItems' => 3, 'items' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120],
@@ -87,6 +92,7 @@ final class SocialActions
             'preview_social_post' => ['post_id', 'account_id'],
             'propose_social_post', 'publish_social_post' => ['post_id', 'account_id', 'networks'],
             'set_social_collaborators' => ['post_id', 'collaborators'],
+            'approve_social_post' => ['social_post_id'],
             default => [],
         };
     }
@@ -99,6 +105,7 @@ final class SocialActions
             'preview_social_post' => 'Prepara sin guardar nada: idiomas, enlace, textos propuestos e imágenes disponibles de un artículo para una cuenta.',
             'propose_social_post' => 'Deja una publicación en «Por aprobar» de Social Publisher. No publica nada.',
             'set_social_collaborators' => 'Pone, cambia o quita los colaboradores de Instagram (publicación «collab», hasta 3) de las publicaciones de un artículo que aún no han salido (por aprobar o programadas). No cambia su estado ni su hora. apply=false enseña a qué publicaciones afecta.',
+            'approve_social_post' => 'Aprueba (y opcionalmente programa con publish_at) una publicación que ya existe en «Por aprobar» o «Con problemas» (por ejemplo, la que el CMS prepara solo al publicar un artículo), sin cambiar su texto, imágenes ni colaboradores: la publica el cron en las cuentas REALES. Úsala SOLO si el usuario lo pide. apply=false enseña exactamente qué saldría; apply=true crea la solicitud que aprueba una persona (o approve_request si la conexión lo permite). Una publicación ya aprobada o publicada no se repite. Después, list_social_posts dice si salió y collaborators_rejected si Meta quitó a algún colaborador.',
             'publish_social_post' => 'Publica (o programa) un artículo en las cuentas REALES de Instagram/Facebook del medio. Úsala SOLO si el usuario lo pide. apply=false enseña exactamente qué saldría: enséñaselo; apply=true crea la solicitud que aprueba una persona (nunca se aprueba sola). Después, list_social_posts dice si salió.',
         };
     }
@@ -149,7 +156,7 @@ final class SocialActions
             $rows = isset($args['post_id']) ? $queue->forPost((int) $this->post($queue, $site, $args['post_id'])['id']) : $queue->all([$site], (string) ($args['view'] ?? 'pending'), 50);
             return array_map(static fn ($s) => ['id' => (int) $s['id'], 'post_id' => (int) $s['post_id'], 'network' => $s['network'], 'account' => '@' . $s['username'], 'locale' => $s['locale'], 'status' => $s['status'],
                 'caption' => $s['caption'], 'scheduled_at_utc' => $s['scheduled_at'], 'published_at_utc' => $s['published_at'], 'url' => $s['permalink'], 'error' => $s['last_error'], 'source' => $s['source'],
-                'collaborators' => \Modules\InstagramGallery\Services\SocialQueue::collaboratorsOf($s)], $rows);
+                'collaborators' => \Modules\InstagramGallery\Services\SocialQueue::collaboratorsOf($s), 'collaborators_rejected' => self::rejectedCollaborators($s['last_error'] ?? null)], $rows);
         }
         $this->siteActive($site);
         $post = $this->post($queue, $site, $args['post_id']);
@@ -164,6 +171,20 @@ final class SocialActions
             'existing' => array_map(static fn ($s) => ['id' => (int) $s['id'], 'network' => $s['network'], 'locale' => $s['locale'], 'status' => $s['status']], $queue->forPost((int) $post['id']))];
     }
 
+    /**
+     * Colaboradores que Meta no aceptó y se quitaron al publicar. El publicador deja la nota
+     * «Publicado sin colaboradores (@a, @b): motivo» o «Publicado sin estos colaboradores (@a): motivo».
+     * @return list<array{username:string,reason:string}>
+     */
+    public static function rejectedCollaborators(?string $note): array
+    {
+        if ($note === null || !preg_match('/^Publicado sin (?:estos )?colaboradores \(@([^)]*)\):\s*(.*)$/su', $note, $m)) return [];
+        $reason = trim($m[2]);
+        $out = [];
+        foreach (preg_split('/,\s*@?/', $m[1]) as $u) if (($u = trim($u, " @")) !== '') $out[] = ['username' => $u, 'reason' => $reason];
+        return $out;
+    }
+
     public function plan(string $tool, array $r, array $c, array $args): array
     {
         if (!self::available($r['id'])) throw new RuntimeException('Redes sociales no disponibles en esta conexión.');
@@ -171,6 +192,7 @@ final class SocialActions
         $this->siteActive($site);
         $queue = $this->queue();
         $composer = $queue->composer();
+        if ($tool === 'approve_social_post') return $this->planApprove($queue, $site, $args);
         $post = $this->post($queue, $site, $args['post_id']);
         if ($tool === 'set_social_collaborators') return $this->planCollaborators($queue, $site, $post, $args);
         $account = $this->account($site, $args['account_id']);
@@ -206,6 +228,26 @@ final class SocialActions
             'result_status' => $tool === 'publish_social_post' ? 'live_social_post' : 'social_proposal'];
     }
 
+    /** Aprobar (y programar) una publicación ya preparada, tal cual está. */
+    private function planApprove(\Modules\InstagramGallery\Services\SocialQueue $queue, int $site, array $args): array
+    {
+        $row = $queue->find((int) $args['social_post_id']);
+        if (!$row || (int) $row['tenant_id'] !== $site) throw new RuntimeException('Publicación no encontrada en este sitio.');
+        if (!in_array($row['status'], ['proposed', 'failed'], true)) throw new RuntimeException('Esa publicación no está pendiente (estado «' . $row['status'] . '»): no se aprueba otra vez.');
+        $account = $this->account($site, (int) $row['connection_id']);
+        $post = $this->post($queue, $site, (int) $row['post_id']);
+        if ($why = $queue->problem($post, $account, $row['network'])) throw new RuntimeException(ucfirst($row['network']) . ': ' . $why);
+        if ($why = $queue->composer()::captionProblem($row['network'], (string) $row['caption'])) throw new RuntimeException(ucfirst($row['network']) . ': ' . $why);
+        if (isset($args['publish_at']) && (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/', $args['publish_at']) || strtotime($args['publish_at']) === false)) throw new RuntimeException('publish_at debe ser ISO 8601 con zona horaria.');
+        if (isset($args['publish_at']) && strtotime($args['publish_at']) > time() + 180 * 86400) throw new RuntimeException('publish_at: como mucho, dentro de 180 días.');
+        $slides = json_decode((string) ($row['slides'] ?? ''), true) ?: [];
+        return ['tool' => 'approve_social_post', 'site_id' => $site, 'taxonomy' => [], 'source' => ['post_id' => (int) $post['id'], 'title' => $post['title'], 'status' => $post['status']],
+            'fields' => ['social_post_id' => (int) $row['id'], 'network' => $row['network'], 'account' => '@' . $account->username, 'locale' => $row['locale'], 'status_before' => $row['status'],
+                'caption' => $row['caption'], 'headline' => $row['headline'], 'slides' => array_values(array_column($slides, 'path')), 'link' => $row['link'],
+                'collaborators' => \Modules\InstagramGallery\Services\SocialQueue::collaboratorsOf($row), 'publish_at' => $args['publish_at'] ?? null],
+            'result_status' => 'live_social_post'];
+    }
+
     /** Publicaciones de Instagram del artículo que aún no han salido y a las que se cambian los colaboradores. */
     private function planCollaborators(\Modules\InstagramGallery\Services\SocialQueue $queue, int $site, array $post, array $args): array
     {
@@ -233,6 +275,12 @@ final class SocialActions
         $current = $this->plan($tool, $auth['resource'], $auth['client'], $args);
         if (!hash_equals(Policy::fingerprint($plan), Policy::fingerprint($current))) throw new RuntimeException('El contenido ha cambiado. Solicita un plan nuevo.');
         $queue = $this->queue();
+        $type = Policy::site($auth['resource']['id']) === null ? 'super_admin' : ($actor > 0 ? 'admin' : 'user');
+        if ($tool === 'approve_social_post') {
+            $row = $queue->approve((int) $plan['fields']['social_post_id'], abs($actor), $type, $plan['fields']['publish_at']);
+            return ['site_id' => $plan['site_id'], 'post_id' => (int) $plan['source']['post_id'], 'social_posts' => [['social_post_id' => (int) $row['id'], 'network' => $row['network'], 'status' => $row['status'], 'scheduled_at_utc' => $row['scheduled_at']]],
+                'next' => 'Saldrá a su hora o en cuanto le toque a la cuenta. Comprueba con list_social_posts (url, error, collaborators_rejected); no repitas la orden.'];
+        }
         if ($tool === 'set_social_collaborators') {
             $out = [];
             foreach ($plan['fields']['social_post_ids'] as $id) {

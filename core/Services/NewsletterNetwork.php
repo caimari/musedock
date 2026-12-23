@@ -252,6 +252,42 @@ class NewsletterNetwork
         }
     }
 
+    /** ¿Puede $tenantId enviar correo? (SMTP general autorizado o SMTP propio relleno). */
+    public static function canSend(int $tenantId): bool
+    {
+        try {
+            $st = Database::connect()->prepare("SELECT key, value FROM tenant_settings WHERE tenant_id = ? AND key IN ('smtp_use_global', 'smtp_host', 'smtp_username')");
+            $st->execute([$tenantId]);
+            $s = $st->fetchAll(\PDO::FETCH_KEY_PAIR);
+            $global = ($s['smtp_use_global'] ?? '0') === '1' && class_exists(\Screenart\Musedock\Mail\TenantSmtpPolicy::class)
+                && \Screenart\Musedock\Mail\TenantSmtpPolicy::allowsGlobal($tenantId);
+            return $global || (trim((string) ($s['smtp_host'] ?? '')) !== '' && trim((string) ($s['smtp_username'] ?? '')) !== '');
+        } catch (\Throwable $e) {
+            error_log('NewsletterNetwork::canSend: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Quién envía el correo de confirmación de un alta hecha en $tenantId (2026-12-16): el dueño de la lista, con su
+     * correo, su nombre y su dominio, aunque la persona se apunte en otro medio de la red. Null = lo envía el propio
+     * sitio como siempre (sin red, es el dueño, o el dueño no tiene correo o dominio).
+     * @return array{id:int, name:string, domain:string}|null
+     */
+    public static function confirmationSender(?int $tenantId): ?array
+    {
+        $owner = self::ownerFor($tenantId);
+        if ($owner === null || $owner === $tenantId || !self::canSend($owner)) {
+            return null;
+        }
+        foreach (self::sites($owner) as $site) {
+            if ($site['owner'] && $site['domain'] !== '') {
+                return ['id' => $owner, 'name' => $site['name'], 'domain' => $site['domain']];
+            }
+        }
+        return null;
+    }
+
     /**
      * Comprobaciones de un sitio de la red para el panel:
      * ['can_send' => bool (puede enviar los correos de confirmación), 'has_form' => bool (tiene dónde apuntarse)].
@@ -261,13 +297,11 @@ class NewsletterNetwork
         $out = ['can_send' => false, 'has_form' => false];
         try {
             $pdo = Database::connect();
-            $st = $pdo->prepare("SELECT key, value FROM tenant_settings WHERE tenant_id = ? AND key IN ('smtp_use_global', 'smtp_host', 'smtp_username', 'footer_newsletter_enabled')");
+            $out['can_send'] = self::canSend($tenantId) || self::confirmationSender($tenantId) !== null;
+
+            $st = $pdo->prepare("SELECT key, value FROM tenant_settings WHERE tenant_id = ? AND key = 'footer_newsletter_enabled'");
             $st->execute([$tenantId]);
             $s = $st->fetchAll(\PDO::FETCH_KEY_PAIR);
-            $global = ($s['smtp_use_global'] ?? '0') === '1' && class_exists(\Screenart\Musedock\Mail\TenantSmtpPolicy::class)
-                && \Screenart\Musedock\Mail\TenantSmtpPolicy::allowsGlobal($tenantId);
-            $out['can_send'] = $global || (trim((string) ($s['smtp_host'] ?? '')) !== '' && trim((string) ($s['smtp_username'] ?? '')) !== '');
-
             $form = ($s['footer_newsletter_enabled'] ?? '0') === '1';
             if (!$form) {
                 $st = $pdo->prepare("SELECT 1 FROM pages WHERE tenant_id = ? AND status = 'published' AND content ~ '\\[newsletter( |\\])' LIMIT 1");

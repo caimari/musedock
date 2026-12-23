@@ -81,6 +81,7 @@
 @endif
 
 @section('content')
+@include('partials.article-table-spacing')
 @php
     $pdo = \Screenart\Musedock\Database::connect();
     $tenantId = tenant_id();

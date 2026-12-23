@@ -34,7 +34,7 @@ final class BlogPreviewPanel
             $seen = !empty($row['last_seen_at'])
                 ? __('blog.preview_last_seen', ['date' => date('d/m/Y H:i', strtotime((string) $row['last_seen_at'])), 'count' => (int) $row['views']])
                 : __('blog.preview_never_seen');
-            $html .= '<p class="small mb-1">' . self::e(__('blog.preview_expires', ['date' => date('d/m/Y H:i', (int) $row['expires_at'])])) . '</p>'
+            $html .= '<p class="small mb-1">' . self::e(__('blog.preview_expires', ['date' => date('d/m/Y H:i', BlogPreview::validUntil($row))])) . '</p>'
                 . '<p class="small text-muted">' . self::e($seen) . '</p>';
         } elseif ($row !== null && empty($row['revoked_at'])) {
             $html .= '<p class="small text-muted">' . self::e(__('blog.preview_expired')) . '</p>';

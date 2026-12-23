@@ -36,6 +36,7 @@
 @endif
 
 @section('content')
+@include('partials.article-table-spacing')
 
 <!-- ====== Banner Start ====== -->
 <section class="ud-page-banner" style="background-image: linear-gradient(rgba(48, 86, 211, 0.55), rgba(48, 86, 211, 0.55)), url('{{ asset('img/background.jpg') }}'); background-size: cover; background-position: center; background-repeat: no-repeat;">

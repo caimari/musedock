@@ -8,6 +8,10 @@ $nlTx = [
   'de' => ['title' => '%s-Newsletter', 'intro' => 'Unsere Neuigkeiten in deinem Postfach. Du kannst dich jederzeit abmelden.', 'ph' => 'Deine E-Mail-Adresse', 'btn' => 'Abonnieren', 'consent' => 'Ich möchte den Newsletter von %s erhalten. Wie wir deine Daten verarbeiten:', 'privacy' => 'Datenschutzerklärung', 'net' => 'Ich möchte auch die anderen Medien des Netzwerks', 'net2' => 'kennenlernen (Auswahl später).', 'small' => 'Bestätige deine E-Mail-Adresse, um das Abonnement abzuschließen. Du kannst dich jederzeit abmelden.'],
   'ca' => ['title' => 'Newsletter de %s', 'intro' => 'Les nostres novetats al teu correu. Et pots donar de baixa quan vulguis.', 'ph' => 'El teu correu electrònic', 'btn' => 'Subscriu-m\'hi', 'consent' => 'Vull rebre la newsletter de %s. Com tractam les teves dades:', 'privacy' => 'política de privacitat', 'net' => 'Vull conèixer també els altres mitjans de la xarxa', 'net2' => '(els podràs triar després).', 'small' => 'Confirma el teu correu per completar la subscripció. Et pots donar de baixa quan vulguis.'],
 ][$nlLg];
+// Texto de consentimiento único (v4, core/helpers.php newsletter_consent_parts): noticias, convocatorias, ofertas e invitaciones
+$__nc = newsletter_consent_parts($nlLg);
+$nlTx['consent'] = $__nc['lead'] . ' ' . $__nc['privacy_lead'];
+$nlTx['privacy'] = $__nc['privacy'];
 $nlSuccess=flash('success');$nlError=flash('error');
 // Texto del botón: blanco si el fondo (color de títulos del pie) es oscuro; color del pie si es claro (p. ej. dorado sobre azul)
 $nlBtnBg=ltrim((string)themeOption('footer.footer_heading_color','#222222'),'#');
@@ -38,6 +42,15 @@ if(preg_match('/^[0-9a-f]{6}$/i',$nlBtnBg)){[$nlR,$nlG,$nlB]=array_map('hexdec',
 .md-footer-newsletter>p{font-size:14px;line-height:1.55}
 /* En el pie por columnas la del boletín era estrecha (texto en muchas líneas): más ancha y a la derecha en escritorio */
 @media (min-width:992px){footer .row>div:has(>.md-footer-newsletter),footer .row>div:has(>*>.md-footer-newsletter){flex:0 0 40%;max-width:40%;margin-left:auto}}
+/* Pie «banner» (p. ej. ibestff, 13-12-2026): bloque más alargado y bajo; los tamaños grandes del tema lo hacían enorme */
+@media (min-width:992px){footer.footer-banner .row>div:has(>*>.md-footer-newsletter),footer .footer-banner .row>div:has(>*>.md-footer-newsletter){flex:0 0 58%;max-width:58%}}
+.footer-banner .md-footer-newsletter h3{font-size:17px !important;margin:0 0 4px !important}
+.footer-banner .md-footer-newsletter>p{font-size:13px !important;margin:0 0 10px !important}
+.footer-banner .md-footer-newsletter .md-nl-fields input{height:38px !important;font-size:13px !important;padding:0 10px !important}
+.footer-banner .md-footer-newsletter .md-nl-fields button{height:38px !important;font-size:13px !important;padding:0 16px !important}
+.footer-banner .md-footer-newsletter .md-nl-consent{font-size:11.5px !important;line-height:1.4 !important;margin-top:8px !important}
+.footer-banner .md-footer-newsletter .md-nl-consent input[type=checkbox]{width:14px;height:14px}
+.footer-banner .md-footer-newsletter small{font-size:11px !important;margin-top:6px !important}
 </style>
 <section class="md-footer-newsletter" id="footer-newsletter" aria-labelledby="footer-newsletter-title">
 @php
@@ -47,8 +60,14 @@ if(preg_match('/^[0-9a-f]{6}$/i',$nlBtnBg)){[$nlR,$nlG,$nlB]=array_map('hexdec',
   $nlTitle = trim((string) site_setting('footer_newsletter_title_' . $nlL, '')) ?: ($nlSiteName !== '' ? sprintf($nlTx['title'], $nlSiteName) : 'Newsletter');
   $nlIntro = trim((string) site_setting('footer_newsletter_intro_' . $nlL, '')) ?: $nlTx['intro'];
 @endphp
-<h3 id="footer-newsletter-title">{{ $nlTitle }}</h3>
-<p>{{ $nlIntro }}</p>
+{{-- $nlForceColor: lo pasa el pie «minimal», cuyo color de títulos no está pensado para este bloque --}}
+@php
+  $__nlFc = preg_match('/^#[0-9a-fA-F]{3,6}$/', (string) ($nlForceColor ?? '')) ? $nlForceColor : '';
+  $__nlH3Style = $__nlFc !== '' ? ' style="color: ' . $__nlFc . ' !important"' : '';
+  $__nlPStyle = $__nlFc !== '' ? ' style="color: ' . $__nlFc . ' !important; opacity: .85"' : '';
+@endphp
+<h3 id="footer-newsletter-title"{!! $__nlH3Style !!}>{{ $nlTitle }}</h3>
+<p{!! $__nlPStyle !!}>{{ $nlIntro }}</p>
 @if($nlSuccess)<p class="md-newsletter-status" role="status">{{ $nlSuccess }}</p>@endif
 @if($nlError)<p class="md-newsletter-status md-newsletter-error" role="alert">{{ $nlError }}</p>@endif
 <form method="POST" action="{{ url('/newsletter/subscribe') }}">

@@ -260,7 +260,8 @@ $footerBottomBorderColor = themeOption('footer.footer_bottom_border_color', '#e5
                   <div class="ziph-input_single ziph-m-0" style="margin-top:10px;">
                     <label style="display:flex;align-items:center;gap:10px;font-size:12px;line-height:1.4;color:#ddd;">
                       <input type="checkbox" name="newsletter_consent" value="1" required style="margin:0;flex:0 0 auto;width:16px;height:16px;">
-                      <span>{{ $__nlEn ? 'I agree to receive communications and accept the' : 'Acepto recibir comunicaciones y la' }} <a class="ziph-privacy-link" href="{{ $__privacyUrl }}" target="_blank" rel="noopener noreferrer">{{ $__nlEn ? 'Privacy Policy' : 'Política de Privacidad' }}</a>.</span>
+                      @php $__nc = newsletter_consent_parts($__nlEn ? 'en' : 'es'); @endphp
+                      <span>{{ sprintf($__nc['lead'], site_setting('site_name', 'MuseDock')) }} {{ $__nc['privacy_lead'] }} <a class="ziph-privacy-link" href="{{ $__privacyUrl }}" target="_blank" rel="noopener noreferrer">{{ $__nc['privacy'] }}</a>.</span>
                     </label>
                   </div>
                   <small style="display:block;color:#c9d3ef;line-height:1.4;margin:8px 0 12px;">

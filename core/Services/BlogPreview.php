@@ -69,7 +69,25 @@ final class BlogPreview
 
     public static function isActive(?array $row): bool
     {
-        return $row !== null && empty($row['revoked_at']) && (int) $row['expires_at'] > time();
+        return $row !== null && empty($row['revoked_at']) && self::validUntil($row) > time();
+    }
+
+    /** Momento en que deja de funcionar: la caducidad firmada o, si se prorrogó, la prórroga. */
+    public static function validUntil(array $row): int
+    {
+        return max((int) $row['expires_at'], (int) ($row['extended_until'] ?? 0));
+    }
+
+    /**
+     * Alarga la validez de un enlace (también si ya caducó) sin cambiar su dirección: expires_at forma parte de
+     * la firma y no se toca. No revive un enlace desactivado ni el de un artículo que ya no es borrador.
+     */
+    public static function extend(int $postId, int $until): bool
+    {
+        $q = Database::connect()->prepare("UPDATE blog_post_previews SET extended_until = ? WHERE post_id = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM blog_posts p WHERE p.id = blog_post_previews.post_id AND p.deleted_at IS NULL AND p.status IN ('draft', 'pending'))");
+        $q->execute([$until, $postId]);
+
+        return $q->rowCount() === 1;
     }
 
     /** Crea el enlace del artículo o lo renueva (el anterior deja de funcionar). */
@@ -87,6 +105,10 @@ final class BlogPreview
         $post = $q->fetch(PDO::FETCH_ASSOC);
         if (!$post || $post['deleted_at'] !== null || !in_array($post['status'], self::STATUSES, true)) {
             throw new \InvalidArgumentException('The article is not a draft');
+        }
+        // Un enlace nuevo no hereda la prórroga del anterior
+        if (!empty(self::find($postId)['extended_until'])) {
+            $db->prepare('UPDATE blog_post_previews SET extended_until = NULL WHERE post_id = ?')->execute([$postId]);
         }
         $values = [
             $post['tenant_id'] === null ? null : (int) $post['tenant_id'],
@@ -156,9 +178,12 @@ final class BlogPreview
         $q = $db->prepare('SELECT * FROM blog_post_previews WHERE public_id = ?');
         $q->execute([substr($token, 0, 32)]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
-        if (!$row || !hash_equals(self::token($row), $token) || (int) $row['expires_at'] <= time()) {
+        if (!$row || !hash_equals(self::token($row), $token)) {
             return null;
         }
+        /* Caducado: ya no enseña borradores, pero si el artículo se publicó sigue llevando a él (2026-12-22):
+           el artículo ya es público y así ningún enlace que se haya mandado acaba en un error */
+        $expired = self::validUntil($row) <= time();
         $q = $db->prepare('SELECT * FROM blog_posts WHERE id = ? AND deleted_at IS NULL');
         $q->execute([(int) $row['post_id']]);
         $post = $q->fetch(PDO::FETCH_ASSOC);
@@ -170,7 +195,7 @@ final class BlogPreview
         if ($post['status'] === 'published' && in_array($row['revoked_reason'], [null, 'published'], true)) {
             return ['post' => $post, 'published' => true];
         }
-        if (!empty($row['revoked_at']) || !in_array($post['status'], self::STATUSES, true)) {
+        if ($expired || !empty($row['revoked_at']) || !in_array($post['status'], self::STATUSES, true)) {
             return null;
         }
 

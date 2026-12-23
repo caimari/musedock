@@ -169,6 +169,13 @@ Route::get('/robots.txt', 'Blog\Controllers\Frontend\RobotsController@index')->n
 // ============================================================================
 
 // ============================================================================
+// WEB APP MANIFEST (nombre, icono y color al instalar el sitio en el móvil)
+// ============================================================================
+Route::get('/site.webmanifest', 'Frontend.ManifestController@manifest')->name('site.webmanifest');
+Route::get('/site-icon-{size}.png', 'Frontend.ManifestController@icon')->name('site.icon');
+// ============================================================================
+
+// ============================================================================
 // ADS.TXT (per-tenant virtual ads.txt for AdSense/ad networks)
 // ============================================================================
 Route::get('/ads.txt', function() {

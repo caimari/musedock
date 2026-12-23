@@ -103,6 +103,7 @@ class SettingsController
                 'site_uses_analytics_cookies',
                 'site_has_user_registration',
                 'site_has_paid_services',
+                'site_contacts_public_profiles',
 
                 // Footer
                 'footer_copyright',
@@ -129,7 +130,7 @@ class SettingsController
                 $value = $_POST[$key] ?? null;
 
                 // Manejar checkboxes
-                if (in_array($key, ['show_logo', 'show_title', 'show_subtitle', 'show_language_switcher', 'site_has_economic_activity', 'legal_targets_eu', 'site_uses_analytics_cookies', 'site_has_user_registration', 'site_has_paid_services', 'footer_newsletter_enabled'])) {
+                if (in_array($key, ['show_logo', 'show_title', 'show_subtitle', 'show_language_switcher', 'site_has_economic_activity', 'legal_targets_eu', 'site_uses_analytics_cookies', 'site_has_user_registration', 'site_has_paid_services', 'site_contacts_public_profiles', 'footer_newsletter_enabled'])) {
                     $value = isset($_POST[$key]) ? '1' : '0';
                 }
 

@@ -10,6 +10,7 @@ final class Tools
         ...Editorial::MAP,
         ...PanelUsers::MAP,
         ...ReviewLinks::MAP,
+        ...FeaturedStory::MAP,
         ...SourceNotes::MAP,
         'publish_article_with_image'=>Policy::POSTS,'create_and_publish_article'=>Policy::EDITOR,
         'get_site_instructions'=>Policy::READ,'list_posts'=>Policy::READ,'get_post'=>Policy::READ,'list_categories'=>Policy::READ,'list_tags'=>Policy::READ,
@@ -24,6 +25,8 @@ final class Tools
         'list_sites'=>Policy::READ,'copy_draft'=>Policy::COPY,'queue_editorial_summary'=>Policy::COPY,'get_editorial_brief'=>Policy::READ,'create_editorial_summary'=>Policy::COPY,'list_news_items'=>Policy::READ,
         'set_news_item_status'=>Policy::IMPORT,'extract_news_context'=>Policy::IMPORT,'research_news_item'=>Policy::IMPORT,'fetch_news_now'=>Policy::IMPORT,'link_news_item_to_post'=>Policy::IMPORT,'link_news_items_to_posts'=>Policy::IMPORT,
     ];
+    /** Herramientas añadidas para MuseRelay (23-12-2026) que también aceptan idempotency_key: repetirla devuelve la misma solicitud. */
+    public const IDEMPOTENT_EXTRA = ['create_review_link', 'set_featured_story', 'approve_social_post'];
     public function __construct(public Store $store, public Content $content) {}
     public function catalog(array $auth): array
     {
@@ -113,6 +116,8 @@ final class Tools
             if (isset(SocialActions::MAP[$tool])) { $properties+=SocialActions::schema($tool); $required=array_merge($required,SocialActions::required($tool)); }
             if (isset(PanelUsers::MAP[$tool])) { $properties+=PanelUsers::schema($tool); $required=array_merge($required,PanelUsers::required($tool)); }
             if (isset(ReviewLinks::MAP[$tool])) { $properties+=ReviewLinks::schema($tool); $required=array_merge($required,ReviewLinks::required($tool)); }
+            if (isset(FeaturedStory::MAP[$tool])) { $properties+=FeaturedStory::schema($tool); $required=array_merge($required,FeaturedStory::required($tool)); }
+            if (in_array($tool,self::IDEMPOTENT_EXTRA,true)) $properties['idempotency_key']=Provenance::props()['idempotency_key'];
             if (isset(SourceNotes::MAP[$tool])) { $properties+=SourceNotes::schema($tool); $required=array_merge($required,SourceNotes::required($tool)); }
             if (isset(Editor::MAP[$tool])) { $properties=Editor::schema($tool); $required=Editor::required($tool); if (Policy::site($r['id'])===null) $required[]='site_id'; }
             if (in_array($tool,['get_request_status','list_requests','approve_request','reject_request','resume_editorial_request'],true)) { $properties=$tool==='list_requests'?[]:['request_id'=>['type'=>'string','maxLength'=>48,'minLength'=>48]]; $required=$tool==='list_requests'?[]:['request_id']; }
@@ -155,6 +160,7 @@ final class Tools
             if (isset(SocialActions::MAP[$tool])) $description=SocialActions::description($tool);
             if (isset(PanelUsers::MAP[$tool])) $description=PanelUsers::description($tool);
             if (isset(ReviewLinks::MAP[$tool])) $description=ReviewLinks::description($tool);
+            if (isset(FeaturedStory::MAP[$tool])) $description=FeaturedStory::description($tool);
             if (isset(SourceNotes::MAP[$tool])) $description=SourceNotes::description($tool);
             if ($tool==='upload_image') $description='Sube una imagen al gestor de medios del sitio desde una URL HTTPS (preferible: p. ej. la URL temporal de un adjunto de MuseRelay; hasta 40 MB, configurable) o desde base64 (hasta 2 MB). Con url: el CMS la descarga UNA vez al crear la solicitud (apply=true), sin seguir redirecciones a otro dominio, y no guarda la URL. sha256 opcional verifica que es el archivo esperado. La foto se optimiza (WebP, ancho máximo 1920 px sin ampliar, orientación EXIF corregida) y se generan variantes de 320, 640 y 960 px; el original no se conserva. Créditos en campos propios (credit_author, credit_holder, credit_license, caption), aparte del alt_text; si la foto trae créditos IPTC/XMP se proponen en el plan (embedded_credits) y se aplican con use_embedded_credits. Si el mismo archivo ya se importó, devuelve la imagen existente. origin e idempotency_key opcionales evitan duplicados. apply=false prepara el plan (no descarga nada); apply=true solicita aprobación. Consulta el resultado con get_request_status: devuelve la URL de la imagen, sus variantes con URL, el ahorro de peso y un fragmento HTML con srcset.';
             $toolScopes=[Policy::READ,$scope];
@@ -247,7 +253,7 @@ final class Tools
         }
         // Idempotencia opcional (idempotency_key u origin con message_id) al subir una imagen o crear un borrador:
         // repetir la petición devuelve la solicitud ya registrada en vez de crear otra cosa.
-        if (in_array($tool,['upload_image','create_draft','create_post','update_post','set_featured_image','save_translation'],true) && !empty($args['apply']) && ($idemKey=Provenance::key($tool,$args))!==null) {
+        if (in_array($tool,array_merge(['upload_image','create_draft','create_post','update_post','set_featured_image','save_translation'],self::IDEMPOTENT_EXTRA),true) && !empty($args['apply']) && ($idemKey=Provenance::key($tool,$args))!==null) {
             $rid=substr(hash('sha256',$r['id'].':'.$c['id'].':'.$tool.':'.$idemKey),0,48);
             $existing=$this->store->one('SELECT * FROM requests WHERE id=? AND resource=? AND client=?',[$rid,$r['id'],$c['id']]);
             if ($existing) {

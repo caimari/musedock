@@ -6,6 +6,23 @@
     $__bl = $currentLang;
 @endphp
 <footer class="footer-minimal">
+    @if(site_setting('footer_newsletter_enabled', '0') === '1')
+    {{-- Newsletter (solo si el sitio la activa; 2026-12-13, Angeles Fest/Post) --}}
+    {{-- El pie minimal no usa color de títulos: título y entradilla con el color del texto del pie, para que se lean --}}
+    @php
+        // Texto blanco sobre fondo oscuro y casi negro sobre fondo claro (luminancia del color de fondo del pie)
+        $__fnBg = ltrim((string) themeOption('footer.footer_bg_color', '#1a1a1a'), '#');
+        if (strlen($__fnBg) === 3) { $__fnBg = $__fnBg[0].$__fnBg[0].$__fnBg[1].$__fnBg[1].$__fnBg[2].$__fnBg[2]; }
+        $__fnLum = ctype_xdigit($__fnBg) && strlen($__fnBg) === 6 ? (0.299 * hexdec(substr($__fnBg, 0, 2)) + 0.587 * hexdec(substr($__fnBg, 2, 2)) + 0.114 * hexdec(substr($__fnBg, 4, 2))) / 255 : 0.1;
+        $__fnText = $__fnLum < 0.5 ? '#ffffff' : '#1f1f1f';
+    @endphp
+    <style>.footer-minimal-newsletter .md-footer-newsletter h3{color:{{ $__fnText }} !important}.footer-minimal-newsletter .md-footer-newsletter p,.footer-minimal-newsletter .md-footer-newsletter small,.footer-minimal-newsletter .md-nl-consent{color:{{ $__fnText }} !important;opacity:.85}.footer-minimal-newsletter .md-nl-consent a{color:{{ $__fnText }} !important}</style>
+    <div class="footer-minimal-newsletter" style="background-color: var(--footer-bg-color, #1a1a1a); color: var(--footer-text-color, #ddd); padding: 34px 0 8px; border-bottom: 1px solid rgba(255,255,255,.08);">
+        <div class="container" style="max-width: 560px;">
+            @include('partials.footer-newsletter', ['nlForceColor' => $__fnText])
+        </div>
+    </div>
+    @endif
     {{-- Copyright bar: site name + year left, social icons right --}}
     <div class="footer-minimal-copyright" style="background-color: var(--footer-bg-color, #1a1a1a);">
         <div class="container">
@@ -109,16 +126,16 @@
             @else
                 <ul class="footer-minimal-nav">
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlAvisoLegal }}" class="footer-minimal-nav-link">{{ ['en' => 'Legal Notice', 'ca' => 'Avís legal'][$__bl] ?? 'Aviso Legal' }}</a>
+                        <a href="{{ $urlAvisoLegal }}" class="footer-minimal-nav-link">{{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali'][$__bl] ?? 'Aviso Legal' }}</a>
                     </li>
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlPrivacidad }}" class="footer-minimal-nav-link">{{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa'][$__bl] ?? 'Política de Privacidad' }}</a>
+                        <a href="{{ $urlPrivacidad }}" class="footer-minimal-nav-link">{{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy'][$__bl] ?? 'Política de Privacidad' }}</a>
                     </li>
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlCookies }}" class="footer-minimal-nav-link">{{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes'][$__bl] ?? 'Política de Cookies' }}</a>
+                        <a href="{{ $urlCookies }}" class="footer-minimal-nav-link">{{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy'][$__bl] ?? 'Política de Cookies' }}</a>
                     </li>
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlTerminos }}" class="footer-minimal-nav-link">{{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions'][$__bl] ?? 'Términos y Condiciones' }}</a>
+                        <a href="{{ $urlTerminos }}" class="footer-minimal-nav-link">{{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni'][$__bl] ?? 'Términos y Condiciones' }}</a>
                     </li>
                     @php
                         $cookieIconEnabled = themeOption('footer.footer_cookie_icon_enabled', site_setting('cookies_show_icon', '1') == '1');
@@ -136,7 +153,7 @@
                         }
                     @endphp
                     <li class="footer-minimal-nav-item">
-                        <button type="button" id="open-cookie-settings" class="footer-minimal-nav-link" style="background: none; border: none; cursor: pointer; padding: 0; font-family: inherit;">{!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes'][$__bl] ?? 'Configuración de Cookies' }}</button>
+                        <button type="button" id="open-cookie-settings" class="footer-minimal-nav-link" style="background: none; border: none; cursor: pointer; padding: 0; font-family: inherit;">{!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie'][$__bl] ?? 'Configuración de Cookies' }}</button>
                     </li>
                     @endif
                 </ul>
@@ -159,8 +176,8 @@
             @endphp
             @if(count($__footLangs) > 1)
                 <div class="footer-minimal-lang">
-                    <label for="footer-lang-select"><i class="fas fa-globe" aria-hidden="true"></i> <span class="visually-hidden">{{ ['en' => 'Language', 'ca' => 'Llengua'][$__bl] ?? 'Idioma' }}</span></label>
-                    <select id="footer-lang-select" onchange="if(this.value){window.location.href='?lang='+encodeURIComponent(this.value);}" aria-label="{{ ['en' => 'Language', 'ca' => 'Llengua'][$__bl] ?? 'Idioma' }}">
+                    <label for="footer-lang-select"><i class="fas fa-globe" aria-hidden="true"></i> <span class="visually-hidden">{{ ['en' => 'Language', 'ca' => 'Llengua', 'de' => 'Sprache', 'fr' => 'Langue', 'it' => 'Lingua'][$__bl] ?? 'Idioma' }}</span></label>
+                    <select id="footer-lang-select" onchange="if(this.value){window.location.href='?lang='+encodeURIComponent(this.value);}" aria-label="{{ ['en' => 'Language', 'ca' => 'Llengua', 'de' => 'Sprache', 'fr' => 'Langue', 'it' => 'Lingua'][$__bl] ?? 'Idioma' }}">
                         @foreach($__footLangs as $__fl)
                             <option value="{{ $__fl['code'] }}" {{ $__bl === $__fl['code'] ? 'selected' : '' }}>{{ $__fl['name'] }}</option>
                         @endforeach

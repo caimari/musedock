@@ -176,6 +176,7 @@ final class Content
         if (in_array($tool,SocialActions::WRITE,true)) return (new SocialActions($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,PanelUsers::WRITE,true)) return (new PanelUsers($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,ReviewLinks::WRITE,true)) return (new ReviewLinks($this))->plan($tool,$r,$c,$args);
+        if (in_array($tool,FeaturedStory::WRITE,true)) return (new FeaturedStory($this))->plan($tool,$r,$c,$args);
         if (in_array($tool,SourceNotes::WRITE,true)) return (new SourceNotes($this))->plan($tool,$r,$c,$args);
         if ($tool==='import_news_draft') throw new RuntimeException('Escribe un artículo propio con create_draft y enlázalo con link_news_item_to_post.');
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->plan($tool,$r,$c,$args);
@@ -211,6 +212,7 @@ final class Content
         if (in_array($plan['tool'],SocialActions::WRITE,true)) return (new SocialActions($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],PanelUsers::WRITE,true)) return (new PanelUsers($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],ReviewLinks::WRITE,true)) return (new ReviewLinks($this))->execute($plan,$actor,$auth,$args);
+        if (in_array($plan['tool'],FeaturedStory::WRITE,true)) return (new FeaturedStory($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],SourceNotes::WRITE,true)) return (new SourceNotes($this))->execute($plan,$actor,$auth,$args);
         if (in_array($plan['tool'],NewsActions::TOOLS,true)) return (new NewsActions($this))->execute($plan,$actor,$auth,$args);
         if (isset(Editor::MAP[$plan['tool']])) return (new Editor($this))->execute($plan,$actor,$auth,$args);

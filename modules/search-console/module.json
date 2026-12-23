@@ -1,8 +1,15 @@
 {
   "name": "Search Console",
   "slug": "search-console",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "changelog": [
+    {
+      "version": "0.9.6",
+      "date": "2026-12-17",
+      "changes": [
+        "Caducidad de dominios: avisos a los 60, 30 y 15 días (se quita el de 7). Los dominios que entran en un aviso en los 7 días siguientes van en el mismo correo. Una consulta fallida ya no hace que se repita un aviso enviado."
+      ]
+    },
     {
       "version": "0.9.5",
       "date": "2026-10-18",

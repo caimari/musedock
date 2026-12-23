@@ -36,6 +36,7 @@
 @endif
 
 @section('content')
+@include('partials.article-table-spacing')
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
     <div class="lg:flex lg:gap-12">

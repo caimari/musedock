@@ -796,8 +796,9 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
          Solo se conserva su efecto útil: cambiar no-js → js en <html>. --}}
     <script>document.documentElement.className=document.documentElement.className.replace(/\bno-js\b/,'js');</script>
 
-    <!-- Progressive Web App (PWA)  -->
-    <!-- <link rel="manifest" href="{{ asset('site.webmanifest') }}"> -->
+    {{-- Manifiesto web generado por sitio (ManifestController): nombre, icono y color al instalarlo en el móvil --}}
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="{{ preg_match('/^#[0-9a-f]{3}([0-9a-f]{3})?$/i', (string) themeOption('topbar.topbar_bg_color', '')) ? themeOption('topbar.topbar_bg_color') : '#ffffff' }}">
 
 <style>
 body.mobile-menu-open {
@@ -2943,6 +2944,11 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
 
     {!! render_ad_slot('header-below') !!}
 
+    {{-- Newsletter común (ajuste newsletter_band): «top» solo en la portada; «footer» encima de la franja de Instagram y del pie --}}
+    @if(!empty($__isHomeReq))
+        @include('partials._newsletter-band', ['nbPlace' => 'top'])
+    @endif
+
     {{-- Contenedor principal para el contenido yield --}}
     @if($headerLayout === 'sidebar')
     <div class="sidebar-layout-content">
@@ -2954,6 +2960,8 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
     {!! render_ad_slot('content-below') !!}
 
     {!! render_ad_slot('footer-above') !!}
+
+    @include('partials._newsletter-band', ['nbPlace' => 'footer'])
 
     {{-- Franjas de Instagram: varias cuentas con «instagram_strip_connections» (ids separados por comas; también en una
          instalación principal, p. ej. muselayer.com) o una sola con «instagram_strip_connection» (tenants, como hasta ahora) --}}
@@ -3055,6 +3063,11 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
                 '/p/terms-and-conditions'
             );
         @endphp
+        {{-- Páginas del enlace del correo (confirmar, baja, preferencias): el aviso tapaba el botón de confirmar y se perdían altas.
+             No se enseña ahí; sin elección las cookies opcionales siguen apagadas y se preguntará en la siguiente página. --}}
+        @if(preg_match('#^/(?:[a-z]{2}/)?newsletter/(confirm|unsubscribe|preferences)/#', (string) ($_SERVER['REQUEST_URI'] ?? '')))
+        <style>#cookie-consent-popup{display:none !important}</style>
+        @endif
         <!-- ===== Cookie Consent Popup ===== -->
         <div id="cookie-consent-popup" class="cookie-consent-popup cookie-layout-{{ $cookieLayout }}" data-google-cmp="{{ site_setting('cookies_google_cmp', '0') == '1' ? '1' : '0' }}" style="display: none; --cookie-bg: {{ $cookieBg }}; --cookie-text: {{ $cookieText }}; --cookie-btn-accept: {{ $cookieBtnAccept }}; --cookie-btn-reject: {{ $cookieBtnReject }};">
         <div class="cookie-popup-content">

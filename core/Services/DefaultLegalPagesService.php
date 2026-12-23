@@ -171,6 +171,9 @@ class DefaultLegalPagesService
             $page['content'] = preg_replace('/<li><strong>[^<]*direcci[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>[^<]*domicilio[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>Address[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
+            // Plantillas en catalán, alemán, francés e italiano (Domicili, Anschrift, Adresse, Indirizzo)
+            $page['content'] = preg_replace('/<li><strong>\s*(?:Domicili|Anschrift|Adresse|Indirizzo)[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
+            $page['content'] = preg_replace('/\s*<strong>(?:Domicili|Anschrift|Adresse|Indirizzo)\s*:?<\/strong>:?\s*\.\s*/ui', ' ', $page['content']);
             // Mención en línea («<strong>Address:</strong> .»), p. ej. el resumen del responsable en privacidad
             $page['content'] = preg_replace('/\s*<strong>(?:Address|Direcci[oó]n|Domicilio):?<\/strong>:?\s*\.\s*/ui', ' ', $page['content']);
         }
@@ -187,6 +190,8 @@ class DefaultLegalPagesService
         if (empty($legalRegistryData) || $entityType !== 'empresa') {
             $page['content'] = preg_replace('/<li><strong>[^<]*registr[^<]*<\/strong>[^<]*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>[^<]*inscrit[^<]*<\/strong>[^<]*<\/li>\s*/ui', '', $page['content']);
+            // Alemán e italiano («Eingetragen in», «Iscritta al»)
+            $page['content'] = preg_replace('/<li><strong>[^<]*(?:Eingetragen|Iscritt)[^<]*<\/strong>[^<]*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>[^<]*State of[^<]*<\/strong>[^<]*<\/li>\s*/ui', '', $page['content']);
             $page['content'] = preg_replace('/<li><strong>[^<]*Filing[^<]*<\/strong>[^<]*<\/li>\s*/ui', '', $page['content']);
         }
@@ -246,6 +251,24 @@ class DefaultLegalPagesService
             $page['content'] = preg_replace('/<!-- paid-services-start -->.*?<!-- paid-services-end -->/s', '', $page['content']);
         }
 
+        // Cláusula de traspaso de actividad (empresa entera o un solo sitio/medio/festival)
+        if (($slug === 'privacy' || $slug === 'terms-and-conditions') && !str_contains($page['content'], 'legal-business-transfer')) {
+            $bt = self::businessTransferSection($locale, $slug === 'privacy' ? 'privacy' : 'terms');
+            $c = $page['content'];
+            $pos = false;
+            if ($slug === 'privacy') {
+                // Al final del apartado de destinatarios («con quién compartimos»), en cualquier idioma
+                if (preg_match('/<h2[^>]*>[^<]*(?:destinat|compart|share|recipient|empfänger|weitergabe)[^<]*<\/h2>/iu', $c, $m, PREG_OFFSET_CAPTURE)) {
+                    $next = strpos($c, '<h2', $m[0][1] + strlen($m[0][0]));
+                    $pos = $next !== false ? $next : false;
+                }
+            }
+            if ($pos === false) {
+                $pos = strrpos($c, '<h2');
+            }
+            $page['content'] = $pos !== false ? substr_replace($c, $bt, $pos, 0) : $c . $bt;
+        }
+
         // Sitio de una red de newsletter (lista única): explicarlo al final de «finalidades» (antes del punto 4)
         if ($slug === 'privacy') {
             $nl = self::newsletterNetworkSection($locale);
@@ -255,7 +278,102 @@ class DefaultLegalPagesService
             }
         }
 
+        // Sitio que escribe a artistas o profesionales a partir de datos públicos (casilla en Datos legales)
+        if ($slug === 'privacy' && site_setting('site_contacts_public_profiles', '0') === '1') {
+            $pc = self::publicContactSection($locale);
+            $pos = strpos($page['content'], '<h2>4.');
+            $page['content'] = $pos !== false ? substr_replace($page['content'], $pc, $pos, 0) : $page['content'] . $pc;
+        }
+
         return $page;
+    }
+
+    /**
+     * Primer contacto con artistas y profesionales a partir de datos que ellos publican (art. 14 RGPD). La inserta
+     * getDefaultPage() si el sitio tiene activada la casilla «site_contacts_public_profiles».
+     */
+    public static function publicContactSection(string $locale = 'es'): string
+    {
+        $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $site = $e(site_setting('site_name', ''));
+        $mail = $e(site_setting('legal_email', '') ?: site_setting('contact_email', ''));
+        $m = $mail !== '' ? '<a href="mailto:' . $mail . '">' . $mail . '</a>' : '';
+        $T = [
+            'es' => ['Si te hemos escrito para proponerte una entrevista', "En {$site} buscamos artistas y profesionales para entrevistarlos. A veces les escribimos por primera vez usando datos que ellos mismos han hecho públicos.", [
+                ['Datos y origen', 'nombre, actividad, perfil público y contacto profesional, tomados de tu web, de tus perfiles públicos en redes sociales o de otra página pública. En el correo te decimos de dónde salió tu dirección.'],
+                ['Para qué', 'proponerte una entrevista gratuita y, si aceptas, prepararla. No te apuntamos a la newsletter ni te enviamos publicidad por haberte escrito, y no vendemos tus datos.'],
+                ['Base legal', 'nuestro interés legítimo en contactar con personas relevantes para nuestros contenidos (art. 6.1.f RGPD).'],
+                ['Conservación', 'si no contestas, no insistimos y borramos tu ficha de contacto como máximo 60 días después del mensaje. El mensaje enviado puede quedar en nuestro buzón, y guardamos una huella no legible de tu usuario y tu correo para no volver a escribirte.'],
+                ['Tus derechos', 'puedes oponerte, pedir una copia o pedir que borremos tus datos respondiendo al mensaje' . ($m ? " o escribiendo a {$m}" : '') . '.']]],
+            'en' => ['If we wrote to you to suggest an interview', "At {$site} we look for artists and professionals to interview. Sometimes we contact them for the first time using details they have made public themselves.", [
+                ['Data and source', 'name, activity, public profile and professional contact details, taken from your website, your public social media profiles or another public page. In the email we tell you where we found your address.'],
+                ['Purpose', 'to suggest a free interview and, if you accept, to prepare it. We do not add you to the newsletter or send you advertising because we wrote to you, and we do not sell your data.'],
+                ['Legal basis', 'our legitimate interest in contacting people who are relevant to our content (art. 6.1.f GDPR).'],
+                ['Retention', 'if you do not reply, we do not insist and we delete your contact record no later than 60 days after the message. The message itself may remain in our mailbox, and we keep an unreadable fingerprint of your username and email so that we do not write to you again.'],
+                ['Your rights', 'you can object, ask for a copy or ask us to delete your data by replying to the message' . ($m ? " or writing to {$m}" : '') . '.']]],
+            'ca' => ['Si t\'hem escrit per proposar-te una entrevista', "A {$site} cercam artistes i professionals per entrevistar-los. De vegades els escrivim per primera vegada amb dades que ells mateixos han fet públiques.", [
+                ['Dades i origen', 'nom, activitat, perfil públic i contacte professional, extrets de la teva web, dels teus perfils públics a les xarxes socials o d\'una altra pàgina pública. Al correu et deim d\'on ha sortit la teva adreça.'],
+                ['Per a què', 'proposar-te una entrevista gratuïta i, si acceptes, preparar-la. No t\'apuntam a la newsletter ni t\'enviam publicitat pel fet d\'haver-te escrit, i no venem les teves dades.'],
+                ['Base legal', 'el nostre interès legítim a contactar amb persones rellevants per als nostres continguts (art. 6.1.f RGPD).'],
+                ['Conservació', 'si no contestes, no insistim i esborram la teva fitxa de contacte com a màxim 60 dies després del missatge. El missatge enviat pot quedar a la nostra bústia, i guardam una empremta no llegible del teu usuari i del teu correu per no tornar-te a escriure.'],
+                ['Els teus drets', 'pots oposar-t\'hi, demanar-ne una còpia o demanar que esborrem les teves dades responent al missatge' . ($m ? " o escrivint a {$m}" : '') . '.']]],
+            'de' => ['Wenn wir dir wegen eines Interviews geschrieben haben', "Bei {$site} suchen wir Künstlerinnen, Künstler und Fachleute für Interviews. Manchmal nehmen wir zum ersten Mal Kontakt mit ihnen auf und verwenden dafür Daten, die sie selbst veröffentlicht haben.", [
+                ['Daten und Herkunft', 'Name, Tätigkeit, öffentliches Profil und berufliche Kontaktdaten von deiner Website, deinen öffentlichen Profilen in sozialen Netzwerken oder einer anderen öffentlichen Seite. In der E-Mail sagen wir dir, woher wir deine Adresse haben.'],
+                ['Zweck', 'dir ein kostenloses Interview vorzuschlagen und es vorzubereiten, wenn du zusagst. Wir melden dich deshalb nicht zum Newsletter an, senden dir keine Werbung und verkaufen deine Daten nicht.'],
+                ['Rechtsgrundlage', 'unser berechtigtes Interesse, Menschen zu kontaktieren, die für unsere Inhalte relevant sind (Art. 6 Abs. 1 lit. f DSGVO).'],
+                ['Speicherdauer', 'wenn du nicht antwortest, fragen wir nicht nach und löschen deinen Kontakteintrag spätestens 60 Tage nach der Nachricht. Die Nachricht selbst kann in unserem Postfach verbleiben, und wir speichern einen nicht lesbaren Fingerabdruck deines Benutzernamens und deiner E-Mail-Adresse, um dir nicht erneut zu schreiben.'],
+                ['Deine Rechte', 'du kannst widersprechen, eine Kopie oder die Löschung deiner Daten verlangen, indem du auf die Nachricht antwortest' . ($m ? " oder an {$m} schreibst" : '') . '.']]],
+            'fr' => ['Si nous vous avons écrit pour vous proposer un entretien', "Chez {$site}, nous recherchons des artistes et des professionnels à interviewer. Nous les contactons parfois pour la première fois à partir de données qu’ils ont eux-mêmes rendues publiques.", [
+                ['Données et origine', 'nom, activité, profil public et coordonnées professionnelles, issus de votre site web, de vos profils publics sur les réseaux sociaux ou d’une autre page publique. Dans l’e-mail, nous vous indiquons où nous avons trouvé votre adresse.'],
+                ['Finalité', 'vous proposer un entretien gratuit et, si vous acceptez, le préparer. Nous ne vous inscrivons pas à la newsletter, ne vous envoyons pas de publicité de ce fait et ne vendons pas vos données.'],
+                ['Base légale', 'notre intérêt légitime à contacter des personnes pertinentes pour nos contenus (art. 6.1.f RGPD).'],
+                ['Conservation', 'sans réponse de votre part, nous n’insistons pas et supprimons votre fiche de contact au plus tard 60 jours après le message. Le message envoyé peut rester dans notre messagerie, et nous conservons une empreinte illisible de votre nom d’utilisateur et de votre e-mail afin de ne plus vous écrire.'],
+                ['Vos droits', 'vous pouvez vous opposer, demander une copie ou la suppression de vos données en répondant au message' . ($m ? " ou en écrivant à {$m}" : '') . '.']]],
+            'it' => ['Se ti abbiamo scritto per proporti un’intervista', "{$site} cerca artisti e professionisti da intervistare. A volte li contattiamo per la prima volta usando dati che loro stessi hanno reso pubblici.", [
+                ['Dati e origine', 'nome, attività, profilo pubblico e contatto professionale, presi dal tuo sito, dai tuoi profili pubblici sui social o da un’altra pagina pubblica. Nell’email ti diciamo dove abbiamo trovato il tuo indirizzo.'],
+                ['Finalità', 'proporti un’intervista gratuita e, se accetti, prepararla. Non ti iscriviamo alla newsletter né ti inviamo pubblicità per averti scritto, e non vendiamo i tuoi dati.'],
+                ['Base giuridica', 'il nostro interesse legittimo a contattare persone rilevanti per i nostri contenuti (art. 6.1.f GDPR).'],
+                ['Conservazione', 'se non rispondi, non insistiamo e cancelliamo la tua scheda di contatto entro 60 giorni dal messaggio. Il messaggio inviato può restare nella nostra casella, e conserviamo un’impronta non leggibile del tuo nome utente e della tua email per non scriverti di nuovo.'],
+                ['I tuoi diritti', 'puoi opporti, chiedere una copia o la cancellazione dei tuoi dati rispondendo al messaggio' . ($m ? " o scrivendo a {$m}" : '') . '.']]],
+        ];
+        [$title, $lead, $items] = $T[strtolower(substr($locale, 0, 2))] ?? $T['en'];
+        $li = '';
+        foreach ($items as [$k, $v]) {
+            $li .= "<li><strong>{$k}:</strong> {$v}</li>\n";
+        }
+        return "<h3>{$title}</h3>\n<p>{$lead}</p>\n<ul>\n{$li}</ul>\n\n";
+    }
+
+    /**
+     * Cláusula de traspaso de actividad (2026-12-13, pedida por el usuario): cubre tanto el traspaso de la empresa
+     * entera como el de un solo sitio, medio, festival o dominio. $kind: 'privacy' (los datos pasan al nuevo titular
+     * para los mismos fines, con aviso y opción de baja/borrado) o 'terms' (cesión de los términos). La inserta
+     * getDefaultPage() y el shortcode [business-transfer lang="xx" kind="privacy|terms"] en políticas propias.
+     */
+    public static function businessTransferSection(string $locale = 'es', string $kind = 'privacy'): string
+    {
+        $site = htmlspecialchars((string) (function_exists('site_setting') ? site_setting('site_name', '') : ''), ENT_QUOTES, 'UTF-8');
+        $l = strtolower(substr($locale, 0, 2));
+        $P = [
+            'es' => ['Traspaso de actividad.', "Si {$site} —o el medio, festival, evento o web concreto que has utilizado— pasa a otra organización, ya sea por la venta, fusión o reorganización de la empresa titular o por separado (por ejemplo, si solo cambia de manos esta web, este medio o este festival), los datos personales relacionados con él pasarán al nuevo titular, que seguirá usándolos para los mismos fines descritos en esta política. Te avisaremos cuando ocurra y podrás darte de baja o pedir que borremos tus datos."],
+            'en' => ['Business transfers.', "If {$site} — or the specific outlet, festival, event or website you used — is transferred to another organization, whether through the sale, merger or reorganization of the company that runs it or on its own (for example, if only this website, outlet or festival changes hands), the personal data related to it will pass to the new owner, who will continue to use them for the same purposes described in this policy. We will let you know when it happens, and you will be able to unsubscribe or ask us to delete your data."],
+            'ca' => ['Traspàs d\'activitat.', "Si {$site} —o el mitjà, festival, esdeveniment o web concret que has utilitzat— passa a una altra organització, sigui per la venda, fusió o reorganització de l'empresa titular o per separat (per exemple, si només canvia de mans aquesta web, aquest mitjà o aquest festival), les dades personals relacionades amb ell passaran al nou titular, que les continuarà emprant per a les mateixes finalitats descrites en aquesta política. T'avisarem quan passi i et podràs donar de baixa o demanar que esborrem les teves dades."],
+            'de' => ['Übertragung der Tätigkeit.', "Wenn {$site} – oder das konkrete Medium, Festival, Event oder die Website, die du genutzt hast – auf eine andere Organisation übergeht, sei es durch Verkauf, Fusion oder Umstrukturierung des betreibenden Unternehmens oder einzeln (zum Beispiel, wenn nur diese Website, dieses Medium oder dieses Festival den Besitzer wechselt), gehen die damit verbundenen personenbezogenen Daten auf den neuen Inhaber über, der sie weiterhin für dieselben in dieser Erklärung beschriebenen Zwecke verwendet. Wir informieren dich, wenn es so weit ist, und du kannst dich abmelden oder die Löschung deiner Daten verlangen."],
+            'fr' => ['Transfert d’activité.', "Si {$site} — ou le média, le festival, l’événement ou le site web précis que vous avez utilisé — est transféré à une autre organisation, que ce soit à la suite de la vente, de la fusion ou de la réorganisation de la société qui l’exploite ou séparément (par exemple, si seul ce site, ce média ou ce festival change de mains), les données personnelles qui s’y rapportent seront transmises au nouveau titulaire, qui continuera à les utiliser pour les mêmes finalités que celles décrites dans la présente politique. Nous vous en informerons le moment venu et vous pourrez vous désabonner ou demander la suppression de vos données."],
+            'it' => ['Trasferimento dell’attività.', "Se {$site} — o il media, il festival, l’evento o il sito specifico che hai utilizzato — passa a un’altra organizzazione, per vendita, fusione o riorganizzazione della società titolare oppure separatamente (ad esempio, se cambia proprietario solo questo sito, questo media o questo festival), i dati personali collegati passeranno al nuovo titolare, che continuerà a usarli per le stesse finalità descritte in questa informativa. Ti avviseremo quando accadrà e potrai cancellare l’iscrizione o chiedere la cancellazione dei tuoi dati."],
+        ];
+        $T = [
+            'es' => ['Cesión.', "Podemos ceder estos términos, y los derechos y obligaciones que se derivan de ellos, a la organización que se haga cargo de {$site} o de la actividad a la que pertenece, en todo o en parte (también si solo se traspasa esta web, este medio o este festival). Te avisaremos cuando ocurra."],
+            'en' => ['Assignment.', "We may assign these terms, and the rights and obligations arising from them, to any organization that takes over {$site} or the activity it belongs to, in whole or in part (including if only this website, outlet or festival is transferred). We will let you know when it happens."],
+            'ca' => ['Cessió.', "Podem cedir aquests termes, i els drets i les obligacions que se'n deriven, a l'organització que es faci càrrec de {$site} o de l'activitat a què pertany, totalment o parcialment (també si només es traspassa aquesta web, aquest mitjà o aquest festival). T'avisarem quan passi."],
+            'de' => ['Übertragung.', "Wir können diese Bedingungen sowie die daraus folgenden Rechte und Pflichten ganz oder teilweise auf jede Organisation übertragen, die {$site} oder die zugehörige Tätigkeit übernimmt (auch wenn nur diese Website, dieses Medium oder dieses Festival übertragen wird). Wir informieren dich, wenn es so weit ist."],
+            'fr' => ['Cession.', "Nous pouvons céder les présentes conditions, ainsi que les droits et obligations qui en découlent, à toute organisation qui reprend {$site} ou l’activité à laquelle il appartient, en tout ou en partie (y compris si seul ce site, ce média ou ce festival est transféré). Nous vous en informerons le moment venu."],
+            'it' => ['Cessione.', "Possiamo cedere questi termini, e i diritti e gli obblighi che ne derivano, all’organizzazione che subentra in {$site} o nell’attività a cui appartiene, in tutto o in parte (anche se viene trasferito solo questo sito, questo media o questo festival). Ti avviseremo quando accadrà."],
+        ];
+        $set = $kind === 'terms' ? $T : $P;
+        [$lead, $text] = $set[$l] ?? $set['en'];
+
+        return '<p class="legal-business-transfer"><strong>' . $lead . '</strong> ' . $text . '</p>' . "\n";
     }
 
     /**
@@ -291,6 +409,7 @@ class DefaultLegalPagesService
 <h3>{$network} newsletter</h3>
 <p>{$site} shares its newsletter with the sites of {$network} (all run by {$legal}). It is a single list: if you subscribe, your email is stored once and you only receive the outlets you choose. You can change them at any time from the “my outlets” link in every email. We never add you to an outlet you have not chosen.</p>
 <ul>
+<li><strong>Content:</strong> news, calls for entries, offers and invitations from partner festivals, events, platforms and services. Partner invitations are always sent by us: we never share your email with partners.</li>
 <li><strong>Data:</strong> your email, the outlets you choose and, as proof of your consent, the date, page, IP address and browser from which you subscribed and confirmed.</li>
 <li><strong>Legal basis:</strong> your consent (art. 6.1.a GDPR), confirmed by email (double opt-in).</li>
 <li><strong>Retention:</strong> until you unsubscribe. Afterwards we only keep the record of your consent and unsubscription for as long as it may be needed to prove it.</li>
@@ -301,10 +420,76 @@ class DefaultLegalPagesService
 
 HTML;
         }
+        $lang2 = strtolower(substr($locale, 0, 2));
+        if ($lang2 === 'ca') {
+            return <<<HTML
+<h3>Newsletter de {$network}</h3>
+<p>{$site} comparteix la seva newsletter amb els llocs de {$network} (tots de {$legal}). És una llista única: si et subscrius, el teu email es guarda una sola vegada i només reps els mitjans que tries. Els pots canviar quan vulguis des de l'enllaç «els meus mitjans» de cada correu. Mai no t'apuntam a un mitjà que no hagis triat.</p>
+<ul>
+<li><strong>Contingut:</strong> notícies, convocatòries, ofertes i invitacions de festivals, esdeveniments, plataformes i serveis col·laboradors. Les invitacions de col·laboradors les enviam sempre nosaltres: mai no cedim el teu email als col·laboradors.</li>
+<li><strong>Dades:</strong> el teu email, els mitjans que tries i, com a prova del teu consentiment, la data, la pàgina, l'adreça IP i el navegador des dels quals et vas subscriure i ho vas confirmar.</li>
+<li><strong>Base legal:</strong> el teu consentiment (art. 6.1.a RGPD), confirmat per correu (doble opt-in).</li>
+<li><strong>Conservació:</strong> fins que et donis de baixa. Després només guardam la constància del teu consentiment i de la baixa mentre pugui ser necessari acreditar-los.</li>
+<li><strong>Enviament:</strong> mitjançant un proveïdor d'enviament de correu que actua com a encarregat del tractament, amb servidors a la Unió Europea.</li>
+<li><strong>Baixa:</strong> amb l'enllaç que hi ha al final de cada correu o escrivint a {$mailLink}.</li>
+<li><strong>Llocs que comparteixen la llista:</strong> {$list}.</li>
+</ul>
+
+HTML;
+        }
+        if ($lang2 === 'de') {
+            return <<<HTML
+<h3>Newsletter von {$network}</h3>
+<p>{$site} teilt seinen Newsletter mit den Websites von {$network} (alle betrieben von {$legal}). Es ist eine einzige Liste: Wenn du dich anmeldest, wird deine E-Mail-Adresse nur einmal gespeichert und du erhältst nur die Medien, die du auswählst. Du kannst sie jederzeit über den Link „meine Medien“ in jeder E-Mail ändern. Wir melden dich nie für ein Medium an, das du nicht ausgewählt hast.</p>
+<ul>
+<li><strong>Inhalt:</strong> Neuigkeiten, Ausschreibungen, Angebote und Einladungen von Partnerfestivals, -veranstaltungen, -plattformen und -diensten. Einladungen von Partnern versenden immer wir selbst: Wir geben deine E-Mail-Adresse niemals an Partner weiter.</li>
+<li><strong>Daten:</strong> deine E-Mail-Adresse, die von dir gewählten Medien und, als Nachweis deiner Einwilligung, Datum, Seite, IP-Adresse und Browser, mit denen du dich angemeldet und die Anmeldung bestätigt hast.</li>
+<li><strong>Rechtsgrundlage:</strong> deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), per E-Mail bestätigt (Double-Opt-in).</li>
+<li><strong>Speicherdauer:</strong> bis zu deiner Abmeldung. Danach bewahren wir nur den Nachweis deiner Einwilligung und Abmeldung auf, solange er erforderlich sein kann.</li>
+<li><strong>Versand:</strong> über einen E-Mail-Dienstleister, der als Auftragsverarbeiter tätig ist, mit Servern in der Europäischen Union.</li>
+<li><strong>Abmeldung:</strong> über den Link am Ende jeder E-Mail oder per E-Mail an {$mailLink}.</li>
+<li><strong>Websites, die die Liste teilen:</strong> {$list}.</li>
+</ul>
+
+HTML;
+        }
+        if ($lang2 === 'fr') {
+            return <<<HTML
+<h3>Newsletter de {$network}</h3>
+<p>{$site} partage sa newsletter avec les sites de {$network} (tous gérés par {$legal}). Il s’agit d’une liste unique : si vous vous abonnez, votre adresse e-mail n’est enregistrée qu’une seule fois et vous ne recevez que les médias que vous choisissez. Vous pouvez les modifier à tout moment grâce au lien « mes médias » présent dans chaque e-mail. Nous ne vous inscrivons jamais à un média que vous n’avez pas choisi.</p>
+<ul>
+<li><strong>Contenu :</strong> actualités, appels à candidatures, offres et invitations de festivals, d’événements, de plateformes et de services partenaires. Les invitations des partenaires sont toujours envoyées par nous : nous ne communiquons jamais votre adresse e-mail aux partenaires.</li>
+<li><strong>Données :</strong> votre adresse e-mail, les médias que vous choisissez et, comme preuve de votre consentement, la date, la page, l’adresse IP et le navigateur depuis lesquels vous vous êtes abonné et avez confirmé.</li>
+<li><strong>Base légale :</strong> votre consentement (art. 6.1.a RGPD), confirmé par e-mail (double opt-in).</li>
+<li><strong>Conservation :</strong> jusqu’à votre désinscription. Ensuite, nous ne conservons la preuve de votre consentement et de votre désinscription que le temps nécessaire pour pouvoir les justifier.</li>
+<li><strong>Envoi :</strong> par l’intermédiaire d’un prestataire d’envoi d’e-mails agissant en tant que sous-traitant, avec des serveurs dans l’Union européenne.</li>
+<li><strong>Désinscription :</strong> grâce au lien figurant à la fin de chaque e-mail ou en écrivant à {$mailLink}.</li>
+<li><strong>Sites qui partagent la liste :</strong> {$list}.</li>
+</ul>
+
+HTML;
+        }
+        if ($lang2 === 'it') {
+            return <<<HTML
+<h3>Newsletter di {$network}</h3>
+<p>{$site} condivide la sua newsletter con i siti di {$network} (tutti gestiti da {$legal}). È un’unica lista: se ti iscrivi, la tua email viene salvata una sola volta e ricevi solo i media che scegli. Puoi cambiarli quando vuoi dal link «i miei media» presente in ogni email. Non ti iscriviamo mai a un media che non hai scelto.</p>
+<ul>
+<li><strong>Contenuti:</strong> notizie, bandi, offerte e inviti di festival, eventi, piattaforme e servizi partner. Gli inviti dei partner li inviamo sempre noi: non cediamo mai la tua email ai partner.</li>
+<li><strong>Dati:</strong> la tua email, i media che scegli e, come prova del tuo consenso, la data, la pagina, l’indirizzo IP e il browser da cui ti sei iscritto e hai confermato.</li>
+<li><strong>Base giuridica:</strong> il tuo consenso (art. 6.1.a GDPR), confermato via email (doppio opt-in).</li>
+<li><strong>Conservazione:</strong> fino alla cancellazione dell’iscrizione. Dopo conserviamo solo la prova del tuo consenso e della cancellazione per il tempo necessario a dimostrarli.</li>
+<li><strong>Invio:</strong> tramite un fornitore di servizi di invio email che agisce come responsabile del trattamento, con server nell’Unione europea.</li>
+<li><strong>Cancellazione:</strong> con il link alla fine di ogni email o scrivendo a {$mailLink}.</li>
+<li><strong>Siti che condividono la lista:</strong> {$list}.</li>
+</ul>
+
+HTML;
+        }
         return <<<HTML
 <h3>Newsletter de {$network}</h3>
 <p>{$site} comparte su newsletter con los sitios de {$network} (todos de {$legal}). Es una lista única: si te suscribes, tu email se guarda una sola vez y solo recibes los medios que tú eliges. Puedes cambiarlos cuando quieras desde el enlace «mis medios» de cada correo. Nunca te apuntamos a un medio que no hayas elegido.</p>
 <ul>
+<li><strong>Contenido:</strong> noticias, convocatorias, ofertas e invitaciones de festivales, eventos, plataformas y servicios colaboradores. Las invitaciones de colaboradores las enviamos siempre nosotros: nunca cedemos tu email a los colaboradores.</li>
 <li><strong>Datos:</strong> tu email, los medios que eliges y, como prueba de tu consentimiento, la fecha, la página, la dirección IP y el navegador desde los que te suscribiste y confirmaste.</li>
 <li><strong>Base legal:</strong> tu consentimiento (art. 6.1.a RGPD), confirmado por correo (doble opt-in).</li>
 <li><strong>Conservación:</strong> hasta que te des de baja. Después solo guardamos la constancia de tu consentimiento y de la baja mientras pueda ser necesario acreditarlos.</li>
@@ -323,6 +508,19 @@ HTML;
     {
         if ($locale === 'en') {
             return self::getEnglishTemplates();
+        }
+
+        // Otros idiomas (catalán, alemán, francés, italiano; 2026-12-13): traducciones de la plantilla española en
+        // core/Services/LegalTemplates/<idioma>.php, con la misma estructura, marcas y {{placeholders}}.
+        $lang2 = strtolower(substr($locale, 0, 2));
+        if (in_array($lang2, ['ca', 'de', 'fr', 'it'], true)) {
+            $file = __DIR__ . '/LegalTemplates/' . $lang2 . '.php';
+            if (is_file($file)) {
+                $t = require $file;
+                if (is_array($t) && isset($t['privacy'], $t['cookie-policy'])) {
+                    return $t;
+                }
+            }
         }
 
         // Default to Spanish
@@ -595,7 +793,7 @@ HTML
 </thead>
 <tbody>
 <tr><td>Responder a consultas y solicitudes de contacto</td><td>Consentimiento del interesado (art. 6.1.a)</td></tr>
-<tr><td>Gestión de suscripciones y envío de comunicaciones</td><td>Consentimiento del interesado (art. 6.1.a)</td></tr>
+<tr><td>Gestión de la newsletter, si te suscribes: noticias, convocatorias, ofertas e invitaciones de festivales, eventos, plataformas y servicios colaboradores (las enviamos nosotros; nunca cedemos tu email a los colaboradores)</td><td>Consentimiento del interesado (art. 6.1.a)</td></tr>
 <tr><td>Gestión y moderación de comentarios en el blog</td><td>Consentimiento del interesado (art. 6.1.a) e interés legítimo para prevenir spam y abuso (art. 6.1.f)</td></tr>
 <tr><td>Análisis de uso del sitio web y mejora del servicio</td><td>Interés legítimo del responsable (art. 6.1.f)</td></tr>
 <tr><td>Cumplimiento de obligaciones fiscales y legales</td><td>Obligación legal (art. 6.1.c)</td></tr>
@@ -798,6 +996,7 @@ HTML
 <li>Provide and maintain our services</li>
 <li>Improve and personalize your experience</li>
 <li>Communicate with you about updates or changes</li>
+<li>Send you our newsletter, if you subscribe: news, calls for entries, offers and invitations from partner festivals, events, platforms and services (we send them ourselves and never share your email with partners)</li>
 <li>Manage and moderate blog comments, including anti-spam and abuse prevention</li>
 <li>Comply with legal obligations</li>
 </ul>
@@ -953,6 +1152,7 @@ HTML
 <ul>
 <li>Publicar el medio y mantener su seguridad.</li>
 <li>Responder a tus mensajes y propuestas.</li>
+<li>Enviarte la newsletter, si te suscribes: noticias, convocatorias, ofertas e invitaciones de festivales, eventos, plataformas y servicios colaboradores (las enviamos nosotros; nunca cedemos tu email a los colaboradores).</li>
 <li>Moderar los comentarios.</li>
 <li>Conocer de forma agregada cómo se usa el sitio, para mejorarlo.</li>
 <li>Cumplir obligaciones legales.</li>
@@ -1086,6 +1286,7 @@ HTML
 <ul>
 <li>To publish the website and keep it secure.</li>
 <li>To answer your messages and pitches.</li>
+<li>To send you our newsletter, if you subscribe: news, calls for entries, offers and invitations from partner festivals, events, platforms and services (we send them ourselves and never share your email with partners).</li>
 <li>To moderate comments.</li>
 <li>To understand, in aggregate, how the website is used so we can improve it.</li>
 <li>To comply with legal obligations.</li>

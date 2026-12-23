@@ -568,7 +568,7 @@ public function update()
         'legal_email', 'legal_address', 'legal_registry_data',
         'legal_supervisory_authority', 'site_has_economic_activity',
         'legal_targets_eu', 'site_uses_analytics_cookies',
-        'site_has_user_registration', 'site_has_paid_services'
+        'site_has_user_registration', 'site_has_paid_services', 'site_contacts_public_profiles'
     ]);
 
 
@@ -877,7 +877,7 @@ public function deleteFavicon()
             $value = $_POST[$key] ?? '';
             
             // Checkbox se envía como "on" o no se envía
-            if (in_array($key, ['show_logo', 'show_title', 'show_subtitle', 'show_language_switcher', 'cookies_enabled', 'cookies_show_icon', 'site_has_economic_activity', 'legal_targets_eu', 'site_uses_analytics_cookies', 'site_has_user_registration', 'site_has_paid_services', 'analytics_require_consent'])) {
+            if (in_array($key, ['show_logo', 'show_title', 'show_subtitle', 'show_language_switcher', 'cookies_enabled', 'cookies_show_icon', 'site_has_economic_activity', 'legal_targets_eu', 'site_uses_analytics_cookies', 'site_has_user_registration', 'site_has_paid_services', 'site_contacts_public_profiles', 'analytics_require_consent'])) {
                 $value = isset($_POST[$key]) ? '1' : '0';
             }
             

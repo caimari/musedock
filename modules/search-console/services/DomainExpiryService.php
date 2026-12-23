@@ -7,14 +7,16 @@ use PDO;
 /**
  * Caducidad de los dominios propios (tenants propios y sus alias). Consulta RDAP (público, sin clave) y, solo
  * desde la línea de comandos, whois como alternativa para los TLD sin RDAP. Avisa a los superadmin a los 60,
- * 30, 15 y 7 días y cuando el dominio ya está caducado o en periodo de redención.
+ * 30 y 15 días y cuando el dominio ya está caducado o en periodo de redención. Los que entran en un aviso en los
+ * GROUP_DAYS siguientes van en el mismo correo, para no mandar uno cada día.
  *
  * Privacidad: solo se vigilan dominios de tenants PROPIOS; los de clientes no se consultan ni se muestran.
  */
 class DomainExpiryService
 {
     /** Escalones de aviso en días; el nivel 1 es «ya caducado / en redención». */
-    public const LEVELS = [60, 30, 15, 7, 1];
+    public const LEVELS = [60, 30, 15, 1];
+    public const GROUP_DAYS = 7;
     /** Segundo nivel de dominio con tres etiquetas (co.uk, com.au…). */
     private const SLD = ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'];
 
@@ -180,7 +182,8 @@ class DomainExpiryService
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row) {
             // Si ya no está en riesgo (renovado), los avisos vuelven a empezar
-            $reset = self::levelFor($r['expires_at'], $r['status']) === 0 ? ', last_alert_level = 0' : '';
+            // Solo con fecha conocida: una consulta fallida (sin fecha) no debe repetir los avisos ya enviados.
+            $reset = $r['expires_at'] !== null && self::levelFor($r['expires_at'], $r['status']) === 0 ? ', last_alert_level = 0' : '';
             $this->pdo->prepare("UPDATE gsc_domain_expiry SET expires_at = ?, status = ?, registrar = ?, note = ?, checked_at = ?{$reset} WHERE id = ?")
                 ->execute([$r['expires_at'], $r['status'], $r['registrar'], $r['note'], $now, $row['id']]);
         } else {
@@ -189,7 +192,7 @@ class DomainExpiryService
         }
     }
 
-    /** Nivel de aviso (60, 30, 15, 7, 1) o 0 si no hay riesgo. */
+    /** Nivel de aviso (60, 30, 15, 1) o 0 si no hay riesgo. */
     public static function levelFor(?string $expires, string $status): int
     {
         if (in_array($status, ['redemption', 'pending_delete', 'expired', 'not_registered'], true)) {
@@ -199,7 +202,7 @@ class DomainExpiryService
             return 0;
         }
         $days = (int) floor((strtotime($expires) - strtotime(date('Y-m-d'))) / 86400);
-        foreach ([7, 15, 30, 60] as $l) {
+        foreach ([15, 30, 60] as $l) {
             if ($days <= $l) {
                 return $l;
             }
@@ -238,14 +241,24 @@ class DomainExpiryService
     public function dueAlerts(): array
     {
         $due = [];
+        $soon = [];
+        $worse = static fn (int $level, int $last): bool => $level > 0 && ($last === 0 || $level < $last);
         foreach ($this->listing() as $r) {
             $last = (int) ($r['last_alert_level'] ?? 0);
-            if ($r['level'] > 0 && ($last === 0 || $r['level'] < $last)) {
+            if ($worse($r['level'], $last)) {
                 $due[] = $r;
+                continue;
+            }
+            // Le toca dentro de poco: irá en el mismo correo si hoy sale alguno.
+            if ($r['status'] === 'ok' && $r['expires_at'] !== null) {
+                $level = self::levelFor(date('Y-m-d', strtotime($r['expires_at'] . ' -' . self::GROUP_DAYS . ' days')), 'ok');
+                if ($worse($level, $last)) {
+                    $soon[] = ['level' => $level] + $r;
+                }
             }
         }
 
-        return $due;
+        return $due ? array_merge($due, $soon) : [];
     }
 
     public function markAlerted(string $domain, int $level): void

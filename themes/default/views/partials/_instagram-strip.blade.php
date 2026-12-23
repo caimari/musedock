@@ -126,7 +126,8 @@
             var be = s, baseBg = '';
             while (be && be !== document.documentElement) { baseBg = getComputedStyle(be).backgroundColor; if (baseBg && !/rgba\([^)]*,\s*0\)$|transparent/.test(baseBg)) break; baseBg = ''; be = be.parentElement; }
             if (!baseBg) baseBg = getComputedStyle(document.body).backgroundColor;
-            var cb = contentBottom(prev, baseBg); if (!cb) return;
+            /* Bloque de newsletter encima: cuenta entero, con su propio margen */
+            var cb = prev.classList.contains('mdnlb') ? prev.getBoundingClientRect().bottom : contentBottom(prev, baseBg); if (!cb) return;
             var c = card.getBoundingClientRect();
             var below = next.getBoundingClientRect().top - c.bottom, above = c.top - cb;
             var cs = getComputedStyle(s);
@@ -135,13 +136,17 @@
             var off = parseFloat(cs.getPropertyValue('--ig-gap-offset')) || 0;
             if (Math.abs(above - (below - off)) <= 1) return;
             var want = cur + below - off - above;
+            /* Tope de seguridad (2026-12-22): el ajuste normal es de unas decenas de px. En algunos móviles la medida salía
+               miles de px y la franja y el pie se montaban encima del artículo; ante una medida rara se deja el CSS tal cual */
+            if (want < -160 || want > 240) { s.style.removeProperty('margin-top'); s.style.removeProperty('padding-top'); return; }
             /* Bajar con padding (el hueco lleva el fondo de la franja; con margen asomaba el fondo de la página, p. ej. Música Propia); */
             /* subir con margen negativo */
             s.style.setProperty('margin-top', (want < 0 ? want : 0) + 'px', 'important');
             s.style.setProperty('padding-top', (want > 0 ? want : 0) + 'px', 'important');
         });
     }
-    var t; function later() { clearTimeout(t); t = setTimeout(fit, 120); }
+    /* En el móvil la barra del navegador cambia el alto al hacer scroll y dispara resize: solo se recoloca si cambia el ancho */
+    var t, lastW = window.innerWidth; function later() { if (window.innerWidth === lastW) return; lastW = window.innerWidth; clearTimeout(t); t = setTimeout(fit, 120); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fit); else fit();
     window.addEventListener('load', fit);
     window.addEventListener('resize', later);

@@ -14,6 +14,7 @@
 @section('og_description', $seoDesc)
 
 @section('content')
+@include('partials.article-table-spacing')
 @php
     $pdo = \Screenart\Musedock\Database::connect();
     $tenantId = tenant_id();
@@ -253,7 +254,8 @@
             {{-- Main Content --}}
             <div class="col-lg-7 docs-content-col">
                 {{-- Breadcrumbs --}}
-                <nav class="docs-breadcrumb" aria-label="Breadcrumb">                    <a href="{{  }}">Docs</a>
+                <nav class="docs-breadcrumb" aria-label="Breadcrumb">
+                    <a href="{{ $docsIndexUrl }}">Docs</a>
                     @if($currentProduct && isset($docsNav[$currentProduct]))
                     <span class="docs-breadcrumb-sep">/</span>
                     <a href="{{ $productCrumbUrl }}" class="docs-breadcrumb-product" style="font-weight:700;">{{ $docsNav[$currentProduct]['name'] }}</a>

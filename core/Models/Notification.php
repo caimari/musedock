@@ -39,7 +39,7 @@ class Notification
             $notificationData['title'],
             $notificationData['message'],
             $dataJson,
-            $notificationData['is_read'] ?? false
+            (int) (bool) ($notificationData['is_read'] ?? false) // entero: en PostgreSQL false llegaba como '' y fallaba
         ]);
 
         if ($result) {

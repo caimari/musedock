@@ -445,6 +445,10 @@ textarea::placeholder {
                 <input type="checkbox" class="form-check-input" name="site_has_paid_services" value="1" id="has_paid_services" {{ ($settings['site_has_paid_services'] ?? '0') == '1' ? 'checked' : '' }}>
                 <label class="form-check-label" for="has_paid_services">Servicios de pago</label>
               </div>
+              <div class="form-check mb-2">
+                <input type="checkbox" class="form-check-input" name="site_contacts_public_profiles" value="1" id="contacts_public_profiles" {{ ($settings['site_contacts_public_profiles'] ?? '0') == '1' ? 'checked' : '' }}>
+                <label class="form-check-label" for="contacts_public_profiles">Escribe a artistas o profesionales usando sus datos públicos (entrevistas)</label>
+              </div>
             </div>
           </div>
         </div>

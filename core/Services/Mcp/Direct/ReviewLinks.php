@@ -26,6 +26,10 @@ final class ReviewLinks
         'revoke_review_link' => Policy::REVIEW,
     ];
 
+    /** days=0 (o never=true): enlace sin caducidad, mediante BlogPreview::extend hasta NEVER_UNTIL. */
+    public const NEVER = 0;
+    public const NEVER_UNTIL = 4102444800; // 2100-01-01 UTC
+
     public function __construct(private Content $content) {}
 
     /** El enlace necesita su tabla y la clave de la aplicación; sin ellas la función no se ofrece. */
@@ -42,7 +46,8 @@ final class ReviewLinks
     {
         $schema = ['post_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'ID del artículo en borrador o pendiente.']];
         if ($tool === 'create_review_link') {
-            $schema['days'] = ['type' => 'integer', 'enum' => BlogPreview::DAYS, 'description' => 'Días de validez: 7, 15 o 30 (por defecto ' . BlogPreview::DEFAULT_DAYS . ').'];
+            $schema['days'] = ['type' => 'integer', 'enum' => array_merge([self::NEVER], BlogPreview::DAYS), 'description' => 'Días de validez: 7, 15 o 30 (por defecto ' . BlogPreview::DEFAULT_DAYS . '). 0 = sin caducidad (lo mismo que never=true).'];
+            $schema['never'] = ['type' => 'boolean', 'default' => false, 'description' => 'true = el enlace no caduca nunca (sigue pudiéndose revocar). Al publicar el artículo, el enlace redirige a la página publicada.'];
         }
         return $schema;
     }
@@ -56,7 +61,7 @@ final class ReviewLinks
     {
         return match ($tool) {
             'get_review_link' => 'Devuelve el enlace de vista previa de un artículo (una URL por idioma), su estado (none, active, expired o revoked), cuándo caduca y cuántas veces se ha abierto. La URL enseña el artículo tal como se verá en la web sin publicarlo, con noindex; se puede enviar al autor. No crea nada.',
-            'create_review_link' => 'Crea (o renueva: el enlace anterior deja de funcionar) el enlace de vista previa de un artículo en borrador o pendiente, para enseñárselo a su autor antes de publicar. El artículo NO se publica ni cambia de estado. Actualizar el borrador después conserva el mismo enlace. apply=false prepara el plan; apply=true crea una solicitud (la aprueba una persona en (MCP) Conexiones IA, o sale sola si el acceso tiene la aprobación automática de enlaces). Después consulta la URL con get_review_link: la solicitud no la repite.',
+            'create_review_link' => 'Crea (o renueva: el enlace anterior deja de funcionar) el enlace de vista previa de un artículo en borrador o pendiente, para enseñárselo a su autor antes de publicar. Validez: days 7, 15 o 30, o sin caducidad con never=true (o days=0); al publicarse el artículo, el enlace lleva a la página publicada. El artículo NO se publica ni cambia de estado. Actualizar el borrador después conserva el mismo enlace. apply=false prepara el plan; apply=true crea una solicitud (la aprueba una persona en (MCP) Conexiones IA, o sale sola si el acceso tiene la aprobación automática de enlaces). Después consulta la URL con get_review_link: la solicitud no la repite.',
             default => 'Desactiva ya el enlace de vista previa de un artículo (deja de abrirse). El artículo no cambia. apply=false prepara el plan; apply=true crea la solicitud de aprobación.',
         };
     }
@@ -69,10 +74,10 @@ final class ReviewLinks
         $row = BlogPreview::find((int)$post['id']);
         $out = ['site_id' => $site, 'post_id' => (int)$post['id'], 'title' => $post['title'], 'article_status' => $post['status']];
         if (!$row) return $out + ['status' => 'none', 'note' => 'Este artículo no tiene enlace de vista previa. Crea uno con create_review_link.'];
-        $status = !empty($row['revoked_at']) ? 'revoked' : ((int)$row['expires_at'] > time() ? 'active' : 'expired');
+        $status = !empty($row['revoked_at']) ? 'revoked' : (BlogPreview::validUntil($row) > time() ? 'active' : 'expired');
         $out += [
             'status' => $status,
-            'expires_at' => gmdate('c', (int)$row['expires_at']),
+            'expires_at' => gmdate('c', BlogPreview::validUntil($row)),
             'created_at' => $row['created_at'] ?? null,
             'last_opened_at' => $row['last_seen_at'] ?? null,
             'times_opened' => (int)($row['views'] ?? 0),
@@ -99,9 +104,9 @@ final class ReviewLinks
         $active = BlogPreview::isActive($existing);
         if ($tool === 'create_review_link') {
             if (!in_array($post['status'], BlogPreview::STATUSES, true)) throw new RuntimeException('Solo un artículo en borrador o pendiente puede tener enlace de vista previa (este está «' . $post['status'] . '»).');
-            $days = (int)($args['days'] ?? BlogPreview::DEFAULT_DAYS);
-            if (!in_array($days, BlogPreview::DAYS, true)) throw new RuntimeException('Los días de validez son 7, 15 o 30.');
-            return ['tool' => $tool, 'site_id' => $site, 'post_id' => (int)$post['id'], 'title' => $post['title'], 'article_status' => $post['status'], 'days' => $days,
+            $days = !empty($args['never']) ? self::NEVER : (int)($args['days'] ?? BlogPreview::DEFAULT_DAYS);
+            if ($days !== self::NEVER && !in_array($days, BlogPreview::DAYS, true)) throw new RuntimeException('Los días de validez son 7, 15 o 30, o 0 (sin caducidad).');
+            return ['tool' => $tool, 'site_id' => $site, 'post_id' => (int)$post['id'], 'title' => $post['title'], 'article_status' => $post['status'], 'days' => $days, 'never_expires' => $days === self::NEVER,
                 'replaces_active_link' => $active, 'note' => 'No publica el artículo. ' . ($active ? 'El enlace activo anterior dejará de funcionar.' : 'Es el primer enlace de este artículo.'),
                 'taxonomy' => [], 'result_status' => 'review_link_created'];
         }
@@ -121,8 +126,13 @@ final class ReviewLinks
             return ['status' => 'review_link_revoked', 'site_id' => $site, 'post_id' => (int)$post['id'], 'note' => 'El enlace ya no abre.'];
         }
         if (!in_array($post['status'], BlogPreview::STATUSES, true)) throw new RuntimeException('El artículo ya no es un borrador; no se crea el enlace.');
-        $row = BlogPreview::issue((int)$post['id'], (int)$plan['days'], abs($actor) ?: null, 'mcp');
-        return ['status' => 'review_link_created', 'site_id' => $site, 'post_id' => (int)$post['id'], 'expires_at' => gmdate('c', (int)$row['expires_at']),
+        $never = (int)$plan['days'] === self::NEVER;
+        $row = BlogPreview::issue((int)$post['id'], $never ? 30 : (int)$plan['days'], abs($actor) ?: null, 'mcp');
+        if ($never) {
+            if (!BlogPreview::extend((int)$post['id'], self::NEVER_UNTIL)) throw new RuntimeException('No se pudo dejar el enlace sin caducidad.');
+            $row = BlogPreview::find((int)$post['id']) ?? $row;
+        }
+        return ['status' => 'review_link_created', 'site_id' => $site, 'post_id' => (int)$post['id'], 'expires_at' => gmdate('c', BlogPreview::validUntil($row)),
             'note' => 'Enlace creado. Consulta la URL con get_review_link (esta respuesta no la incluye).'];
     }
 

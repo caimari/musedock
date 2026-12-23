@@ -39,8 +39,8 @@ class NotificationCenter
         ],
         'domain_expiry' => [
             'es' => 'Caducidad de dominios', 'en' => 'Domain expiry', 'group' => 'Dominios',
-            'desc_es' => 'Dominios de tus sitios a punto de caducar (60, 30, 15 y 7 días) o ya caducados.',
-            'desc_en' => 'Domains of your sites about to expire (60, 30, 15 and 7 days) or already expired.',
+            'desc_es' => 'Dominios de tus sitios a punto de caducar (60, 30 y 15 días) o ya caducados.',
+            'desc_en' => 'Domains of your sites about to expire (60, 30 and 15 days) or already expired.',
         ],
         'seo_drops' => [
             'es' => 'Caídas de SEO', 'en' => 'SEO drops', 'group' => 'Search Console',

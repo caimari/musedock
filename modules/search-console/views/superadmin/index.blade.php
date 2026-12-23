@@ -396,7 +396,7 @@
         <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h6 class="mb-0" style="font-weight:700;"><i class="bi bi-calendar-x"></i> Caducidad de dominios ({{ count($expiry) }})@if($gscRisk) <span class="badge bg-danger ms-1">{{ count($gscRisk) }} en riesgo</span>@endif</h6>
-                <div class="text-muted" style="font-size:.82rem;">Se comprueba cada día y te avisamos por correo a los 60, 30, 15 y 7 días, y si ya ha caducado. Un dominio que caduca del todo no se puede redirigir: su SEO se pierde.</div>
+                <div class="text-muted" style="font-size:.82rem;">Se comprueba cada día y te avisamos por correo a los 60, 30 y 15 días, y si ya ha caducado. Un dominio que caduca del todo no se puede redirigir: su SEO se pierde.</div>
             </div>
             <button type="button" class="btn btn-outline-primary btn-sm" id="gsc-expiry-check"><i class="bi bi-arrow-repeat"></i> Comprobar ahora</button>
         </div>

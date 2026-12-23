@@ -29,6 +29,8 @@ class EdgeGuard
 {
     public const MODES = ['off', 'simulate', 'auto'];
     private const PROBE_STALE = 300;      // s sin informes para dar una sonda por muda
+    private const REMIND_FIRST = 3600;    // s de silencio total antes del primer recordatorio por correo
+    private const REMIND_EVERY = 21600;   // s entre recordatorios después (6 h: como mucho 4 al día)
     private const FAIL_WINDOW = 600;      // s: ventana para buscar fallos seguidos
     private const FAILS_TO_BLOCK = 5;     // informes seguidos fallando para dar una IP por bloqueada (con 2, una línea inestable quitaba y ponía proxys sin parar)
     private const ORIGIN_FRESH = 420;     // s: antigüedad máxima de la prueba directa al origen
@@ -983,16 +985,42 @@ class EdgeGuard
 
         $live = $this->livePaths();
         if (!$live) {
-            if (($this->activeChanges() || $mode !== 'off') && $this->setting('stale_noted') !== '1') {
+            $watching = $this->activeChanges() || $mode !== 'off';
+            if ($watching && $this->setting('stale_noted') !== '1') {
                 $this->setSetting('stale_noted', '1');
                 $msg = 'Ninguna sonda ha informado en los últimos ' . (self::PROBE_STALE / 60) . ' minutos: no se cambia nada hasta que vuelvan.';
                 $this->event('warn', $msg);
                 $report['notes'][] = $msg;
+                $this->setSetting('stale_last_alert', (string) time());
+            } elseif ($watching) {
+                // Recordatorio sin saturar: a la hora del primer aviso y después cada 6 horas (como mucho 4 al día)
+                $since = $this->silenceStart();
+                $silent = time() - $since;
+                $last = (int) $this->setting('stale_last_alert', '0');
+                $every = $silent < 2 * self::REMIND_FIRST ? self::REMIND_FIRST : self::REMIND_EVERY;
+                if ($silent >= self::REMIND_FIRST && time() - $last >= $every) {
+                    $this->setSetting('stale_last_alert', (string) time());
+                    $msg = 'Sigue sin informar ninguna sonda desde hace ' . self::spanText($silent) . ': las webs no se protegen solas ante bloqueos de Cloudflare.';
+                    $this->event('warn', $msg);
+                    $report['notes'][] = $msg;
+                }
             }
 
             return $report;
         }
         $this->setSetting('stale_noted', null);
+        $since = (int) $this->setting('stale_since', '0');
+        if ($since > 0) {
+            // Las sondas han vuelto. Solo se avisa si el corte fue largo (un parpadeo de minutos no merece otro correo)
+            $silent = time() - $since;
+            if ($silent >= 1800) {
+                $msg = 'Las sondas vuelven a informar tras ' . self::spanText($silent) . ' sin señal.';
+                $this->event('info', $msg);
+                $report['notes'][] = $msg;
+            }
+            $this->setSetting('stale_since', null);
+            $this->setSetting('stale_last_alert', null);
+        }
 
         $states = $this->edgeStates();
         $this->trackEpisodes($states, $report);
@@ -1115,6 +1143,35 @@ class EdgeGuard
         return $report;
     }
 
+    /** Desde cuándo no informa ninguna sonda (UNIX). Se fija una vez por corte, con el último informe bueno conocido. */
+    private function silenceStart(): int
+    {
+        $since = (int) $this->setting('stale_since', '0');
+        if ($since > 0) {
+            return $since;
+        }
+        $last = $this->pdo->query("SELECT MAX(created_at) FROM edge_guard_observations WHERE target = 'control' AND ok = 1")->fetchColumn();
+        $ts = $last ? (int) strtotime($last . ' UTC') : 0;
+        $since = $ts > 0 ? $ts : time() - self::PROBE_STALE;
+        $this->setSetting('stale_since', (string) $since);
+
+        return $since;
+    }
+
+    /** 75 → "1 min", 3900 → "1 h 5 min", 90000 → "1 d 1 h". */
+    private static function spanText(int $secs): string
+    {
+        $m = intdiv(max(0, $secs), 60);
+        if ($m < 60) {
+            return $m . ' min';
+        }
+        if ($m < 1440) {
+            return intdiv($m, 60) . ' h ' . ($m % 60) . ' min';
+        }
+
+        return intdiv($m, 1440) . ' d ' . intdiv($m % 1440, 60) . ' h';
+    }
+
     private function noteOnce(string $key, string $msg, array &$report): void
     {
         $k = 'note_' . md5($key);
@@ -1202,6 +1259,8 @@ class EdgeGuard
             '/^IP (\S+) vuelve a responder a las (.+)\. Bloqueada desde las (.+) \((.+)\)\.$/u' => 'IP $1 responds again at $2. Blocked since $3 ($4).',
             '/^Ninguna sonda ha informado en los últimos (\d+) minutos: no se cambia nada hasta que vuelvan\.$/u' => 'No probe has reported in the last $1 minutes: nothing will be changed until they are back.',
             '/^(.+): Cloudflare bloqueado, pero el servidor de origen no responde directo con un certificado válido; se deja como está\.$/u' => '$1: Cloudflare blocked, but the origin server does not answer directly with a valid certificate; left as it is.',
+            '/^Sigue sin informar ninguna sonda desde hace (.+): las webs no se protegen solas ante bloqueos de Cloudflare\.$/u' => 'Still no probe is reporting, for $1: websites are not protected automatically against Cloudflare blocks.',
+            '/^Las sondas vuelven a informar tras (.+) sin señal\.$/u' => 'Probes are reporting again after $1 without a signal.',
             '/^(.+): cambió en Cloudflare desde la última lectura; no se toca\.$/u' => '$1: changed in Cloudflare since the last read; not touched.',
             '/^(.+): no se pudo quitar el proxy \((.*)\)\.$/u' => '$1: could not turn the proxy off ($2).',
             '/^(.+): se habría quitado el proxy junto con (.+) \(mismo sitio; IPs (.+)\)\.$/u' => '$1: the proxy would have been turned off together with $2 (same site; IPs $3).',

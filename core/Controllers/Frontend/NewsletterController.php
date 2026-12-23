@@ -39,7 +39,11 @@ class NewsletterController
         // Antispam sin captcha (mismas señales que el formulario de contacto). Un bot que apunta correos
         // ajenos hace que enviemos confirmaciones a desconocidos y daña la reputación de envío: si parece
         // bot no se guarda ni se envía nada, y se responde lo mismo que a una persona.
-        $okMessage = $this->nlText('sub_ok');
+        // El mensaje dice quién firma el correo: en una red lo envía el dueño de la lista, no el medio del formulario
+        $siteName = function_exists('site_setting') ? site_setting('site_name', 'MuseDock') : 'MuseDock';
+        $listSender = \Screenart\Musedock\Services\NewsletterNetwork::confirmationSender($tenantId !== null ? (int) $tenantId : null);
+        $senderName = $listSender !== null ? (string) $listSender['name'] : (string) $siteName;
+        $okMessage = $this->nlText('sub_ok', $senderName);
         if ($why = $this->looksLikeBot($email, $name, $ip)) {
             error_log('newsletter: alta descartada (' . ($tenantId ?? 'principal') . '): ' . implode(', ', $why));
             $this->finish('success', $okMessage);
@@ -49,7 +53,6 @@ class NewsletterController
         $unsubscribeToken = bin2hex(random_bytes(24));
         $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 500);
         $sourceUrl = self::str($_POST['_page_url'] ?? ($_SERVER['HTTP_REFERER'] ?? '/'));
-        $siteName = function_exists('site_setting') ? site_setting('site_name', 'MuseDock') : 'MuseDock';
 
         // Red de medios (lista única): si este sitio escribe en la lista de otro (p. ej. Screen AI →
         // Screen Editorial), el suscriptor se guarda UNA vez con el tenant del dueño y se apunta el
@@ -63,32 +66,22 @@ class NewsletterController
         $wantsMore = $isNetwork && !empty($_POST['newsletter_more']) ? 1 : 0;
 
         // Bombardeo de suscripciones (2026-12-12: 64 altas de bufetes de EE. UU. desde IPs distintas, ninguna
-        // confirmada). 1) Los pendientes de más de 7 días se borran: nunca confirmaron. 2) Si la lista ya tiene
-        // 5 altas sin confirmar en 24 h, no se guarda ni se envía nada más (respuesta igual que a una persona).
+        // confirmada). 1) Los pendientes de más de 7 días se borran: nunca confirmaron. 2) El freno de 5 altas sin
+        // confirmar en 24 h por web va más abajo, justo antes de guardar.
+        $whereList = $listTenantId === null ? 'tenant_id IS NULL' : 'tenant_id = ?';
+        $argsList = $listTenantId === null ? [] : [(int) $listTenantId];
         try {
             $pdoNl = Database::connect();
-            $whereList = $listTenantId === null ? 'tenant_id IS NULL' : 'tenant_id = ?';
-            $argsList = $listTenantId === null ? [] : [(int) $listTenantId];
             $pdoNl->prepare("DELETE FROM newsletter_subscribers WHERE {$whereList} AND status = 'pending' AND confirmed_at IS NULL AND updated_at < NOW() - INTERVAL '7 days'")
                 ->execute($argsList);
-            $st = $pdoNl->prepare("SELECT COUNT(*) FROM newsletter_subscribers WHERE {$whereList} AND status = 'pending' AND confirmed_at IS NULL AND updated_at > NOW() - INTERVAL '24 hours'");
-            $st->execute($argsList);
-            if ((int) $st->fetchColumn() >= 5) {
-                error_log('newsletter: alta descartada (' . ($tenantId ?? 'principal') . '): freno de lista, 5 altas sin confirmar en 24 h');
-                $this->finish('success', $okMessage);
-            }
         } catch (\Throwable $e) {
-            error_log('newsletter freno de lista: ' . $e->getMessage());
+            error_log('newsletter limpieza de pendientes: ' . $e->getMessage());
         }
-        if ($isNetwork) {
-            // Texto que se guarda como prueba del consentimiento: el mismo que ve la persona en el formulario
-            $consentText = 'Quiero recibir la newsletter de ' . $siteName . '. Cómo tratamos tus datos: política de privacidad.'
-                . ($wantsMore ? ' Quiero conocer también los otros medios de la red (los elegiré después).' : '');
-            $consentVersion = 'v3-red';
-        } else {
-            $consentText = 'Acepto recibir comunicaciones por email y la política de privacidad.';
-            $consentVersion = 'v1';
-        }
+        // Texto que se guarda como prueba del consentimiento: el mismo que ve la persona en el formulario y en su
+        // idioma (newsletter_consent_parts, v4 desde 2026-12-13: noticias, convocatorias, ofertas e invitaciones
+        // de festivales, eventos, plataformas y servicios colaboradores). Antes: v3-red (red) y v1 (sitio suelto), siempre en castellano.
+        $consentText = newsletter_consent_text($this->nlLang(), (string) $siteName, $wantsMore === 1);
+        $consentVersion = $isNetwork ? 'v5-red' : 'v5';
         $addThisSite = function (int $subscriberId) use ($isNetwork, $tenantId, $sourceUrl): void {
             if ($isNetwork) {
                 \Screenart\Musedock\Services\NewsletterNetwork::addSite($subscriberId, (int) $tenantId, $sourceUrl);
@@ -115,7 +108,7 @@ class NewsletterController
         }
 
         if ($existing && ($existing['status'] ?? '') === 'active') {
-            if ($isNetwork) {
+            if ($isNetwork && !in_array((int) $tenantId, \Screenart\Musedock\Services\NewsletterNetwork::siteIdsOf((int) $existing['id']), true)) {
                 // Ya confirmado en la red: añadir este medio basta (su correo ya está verificado)
                 $addThisSite((int) $existing['id']);
                 $this->finish('success', $this->nlText('sub_added', $siteName));
@@ -128,6 +121,29 @@ class NewsletterController
         if ($existing && ($existing['status'] ?? '') === 'pending' && !empty($existing['updated_at'])
             && strtotime((string) $existing['updated_at']) > time() - 86400) {
             $addThisSite((int) $existing['id']);
+            $this->finish('success', $this->nlText('sub_pending', $senderName));
+        }
+
+        // Freno: 5 altas sin confirmar en 24 h en ESTA web (2026-12-16: antes contaba toda la lista, y en una red de
+        // 16 medios 5 personas en webs distintas cerraban el paso a las demás). Va después de los casos que no envían
+        // correo (ya suscrito, ya pendiente). Al pasarse no se guarda ni se envía nada; respuesta igual que a una persona.
+        try {
+            if ($isNetwork) {
+                $st = $pdo->prepare("SELECT COUNT(DISTINCT n.id) FROM newsletter_subscribers n
+                    JOIN newsletter_subscriber_sites s ON s.subscriber_id = n.id
+                    WHERE n.tenant_id = ? AND s.tenant_id = ? AND n.status = 'pending' AND n.confirmed_at IS NULL AND n.updated_at > ?");
+                $st->execute([(int) $listTenantId, (int) $tenantId, date('Y-m-d H:i:s', time() - 86400)]);
+            } else {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM newsletter_subscribers WHERE {$whereList} AND status = 'pending' AND confirmed_at IS NULL AND updated_at > ?");
+                $st->execute(array_merge($argsList, [date('Y-m-d H:i:s', time() - 86400)]));
+            }
+            $siteBrake = (int) $st->fetchColumn() >= 5;
+        } catch (\Throwable $e) {
+            $siteBrake = false;
+            error_log('newsletter freno por web: ' . $e->getMessage());
+        }
+        if ($siteBrake) {
+            error_log('newsletter: alta descartada (' . ($tenantId ?? 'principal') . '): freno de la web, 5 altas sin confirmar en 24 h');
             $this->finish('success', $okMessage);
         }
 
@@ -160,8 +176,11 @@ class NewsletterController
             }
         }
 
-        $confirmUrl = $this->absoluteUrl('/newsletter/confirm/' . urlencode($confirmToken));
-        $unsubscribeUrl = $this->absoluteUrl('/newsletter/unsubscribe/' . urlencode($unsubscribeToken));
+        // En una red de medios confirma el dueño de la lista: su remitente y su dominio, aunque el alta sea en otro medio
+        $listUrl = fn (string $path): string => $listSender !== null ? 'https://' . $listSender['domain'] . $path : $this->absoluteUrl($path);
+        $listName = $listSender !== null ? $listSender['name'] . ' · ' . $siteName : (string) $siteName;
+        $confirmUrl = $listUrl('/newsletter/confirm/' . urlencode($confirmToken));
+        $unsubscribeUrl = $listUrl('/newsletter/unsubscribe/' . urlencode($unsubscribeToken));
 
         // Lista de espera del alta (/register): el correo habla del aviso de apertura, no de la newsletter
         $isWaitlist = \Screenart\Musedock\Services\NewsletterCampaignService::isWaitlist($sourceUrl);
@@ -182,16 +201,27 @@ class NewsletterController
         } else {
             $subject = $this->nlText('mail_subject');
             $html = "<h2>" . $this->nlText('mail_subject') . "</h2>" . $hello
-                  . "<p>" . $this->nlText('mail_body', htmlspecialchars($siteName)) . "</p>"
+                  . "<p>" . $this->nlText('mail_body', htmlspecialchars($listName)) . "</p>"
                   . $button($this->nlText('mail_btn')) . $optOut;
             $text = $this->nlText('mail_text') . $confirmUrl . "\n" . $this->nlText('mail_text_optout');
         }
 
         $this->notifyMaster('alta', $email, $tenantId !== null ? (int) $tenantId : null, $listTenantId !== null ? (int) $listTenantId : null, $ip, $sourceUrl);
-        $sent = Mailer::send($email, $subject, $html, $text, null, null, $tenantId !== null ? (int)$tenantId : null);
+        $ownTenant = $tenantId !== null ? (int) $tenantId : null;
+        $sent = Mailer::send($email, $subject, $html, $text, null, null, $listSender !== null ? $listSender['id'] : $ownTenant);
+        if (!$sent && $listSender !== null) {
+            // El correo del dueño ha fallado: que el alta no se pierda, lo intenta el propio medio
+            $sent = Mailer::send($email, $subject, $html, $text, null, null, $ownTenant);
+        }
 
         if ($sent) {
             $this->finish('success', $isWaitlist ? 'Revisa tu email y confírmalo: te avisaremos en cuanto abra el alta.' : $okMessage);
+        }
+        // No salió ningún correo: se quita la espera de 24 h para que el siguiente intento vuelva a enviarlo
+        try {
+            $pdo->prepare('UPDATE newsletter_subscribers SET updated_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 2 * 86400), $subscriberId]);
+        } catch (\Throwable $e) {
+            error_log('newsletter reintento: ' . $e->getMessage());
         }
         $this->finish('error', $this->nlText('err_send'));
     }
@@ -273,7 +303,8 @@ class NewsletterController
                 'un_already' => 'Este email ya no estaba suscrito. No recibirás más correos de nuestra newsletter.',
                 'un_wl' => 'Has salido de la lista de espera. No te escribiremos cuando abra el alta.',
                 'un_done' => 'Hemos procesado tu baja. No volverás a recibir correos de nuestra newsletter. Sentimos verte marchar.',
-                'sub_ok' => '¡Ya casi está! Te hemos enviado un email para confirmar tu suscripción: ábrelo y pulsa el botón. Si no te llega en unos minutos, revisa la carpeta de spam, la de promociones u otras bandejas.',
+                'sub_ok' => '¡Ya casi está! Te hemos enviado un email de «%s» para confirmar tu suscripción: ábrelo y pulsa el botón. Si no te llega en unos minutos, revisa la carpeta de spam, la de promociones u otras bandejas.',
+                'sub_pending' => 'Este email ya está apuntado, pero falta confirmarlo. Ya te enviamos el enlace: busca el correo de «%s», también en spam y en promociones, y pulsa el botón. Si no aparece, pasadas 24 horas podrás pedir otro aquí mismo.',
                 'sub_added' => 'Listo: %s se ha añadido a tus newsletters.',
                 'sub_already' => 'Este email ya está suscrito y confirmado.',
                 'err_csrf' => 'La página ha caducado. Recárgala e inténtalo de nuevo.',
@@ -311,7 +342,8 @@ class NewsletterController
                 'un_already' => 'This email was not subscribed. You will not receive any more emails from our newsletter.',
                 'un_wl' => 'You have left the waiting list. We will not write to you when sign-ups open.',
                 'un_done' => 'Your unsubscription has been processed. You will not receive any more emails from our newsletter. We are sorry to see you go.',
-                'sub_ok' => 'Almost done! We have sent you an email to confirm your subscription: open it and press the button. If it does not arrive within a few minutes, check your spam, promotions or other folders.',
+                'sub_ok' => 'Almost done! We have sent you an email from “%s” to confirm your subscription: open it and press the button. If it does not arrive within a few minutes, check your spam, promotions or other folders.',
+                'sub_pending' => 'This email is already signed up but not confirmed yet. We have already sent you the link: look for the email from “%s”, also in spam and promotions, and press the button. If you cannot find it, you can request another one here after 24 hours.',
                 'sub_added' => 'Done: %s has been added to your newsletters.',
                 'sub_already' => 'This email is already subscribed and confirmed.',
                 'err_csrf' => 'The page has expired. Reload it and try again.',
@@ -345,7 +377,8 @@ class NewsletterController
                 'un_already_t' => 'Sie waren bereits abgemeldet', 'un_done_t' => 'Sie haben sich abgemeldet',
                 'un_already' => 'Diese E-Mail war nicht angemeldet. Sie erhalten keine weiteren E-Mails von unserem Newsletter.',
                 'un_done' => 'Ihre Abmeldung wurde bearbeitet. Sie erhalten keine E-Mails mehr von unserem Newsletter. Schade, dass Sie gehen.',
-                'sub_ok' => 'Fast geschafft! Wir haben Ihnen eine E-Mail zur Bestätigung geschickt: Öffnen Sie sie und drücken Sie die Schaltfläche. Wenn sie in ein paar Minuten nicht ankommt, sehen Sie im Spam-, Werbung- oder einem anderen Ordner nach.',
+                'sub_ok' => 'Fast geschafft! Wir haben Ihnen eine E-Mail von „%s“ zur Bestätigung geschickt: Öffnen Sie sie und drücken Sie die Schaltfläche. Wenn sie in ein paar Minuten nicht ankommt, sehen Sie im Spam-, Werbung- oder einem anderen Ordner nach.',
+                'sub_pending' => 'Diese E-Mail ist bereits eingetragen, aber noch nicht bestätigt. Den Link haben wir Ihnen schon geschickt: Suchen Sie die E-Mail von „%s“, auch im Spam- und Werbeordner, und drücken Sie die Schaltfläche. Wenn Sie sie nicht finden, können Sie nach 24 Stunden hier eine neue anfordern.',
                 'sub_added' => 'Erledigt: %s wurde zu Ihren Newslettern hinzugefügt.',
                 'sub_already' => 'Diese E-Mail ist bereits angemeldet und bestätigt.',
                 'err_csrf' => 'Die Seite ist abgelaufen. Laden Sie sie neu und versuchen Sie es noch einmal.',
@@ -379,7 +412,8 @@ class NewsletterController
                 'un_already_t' => 'Ja estaves donat de baixa', 'un_done_t' => 'T\'has donat de baixa',
                 'un_already' => 'Aquest email ja no estava subscrit. No rebràs més correus de la nostra newsletter.',
                 'un_done' => 'Hem processat la teva baixa. No tornaràs a rebre correus de la nostra newsletter. Sentim que te\'n vagis.',
-                'sub_ok' => 'Ja gairebé està! T\'hem enviat un email per confirmar la subscripció: obre\'l i pitja el botó. Si no t\'arriba en uns minuts, mira la carpeta de correu brossa (spam), la de promocions o altres safates.',
+                'sub_ok' => 'Ja gairebé està! T\'hem enviat un email de «%s» per confirmar la subscripció: obre\'l i pitja el botó. Si no t\'arriba en uns minuts, mira la carpeta de correu brossa (spam), la de promocions o altres safates.',
+                'sub_pending' => 'Aquest email ja està apuntat, però falta confirmar-lo. Ja t\'hem enviat l\'enllaç: cerca el correu de «%s», també a la carpeta de spam i a promocions, i pitja el botó. Si no el trobes, passades 24 hores en podràs demanar un altre aquí mateix.',
                 'sub_added' => 'Fet: %s s\'ha afegit a les teves newsletters.',
                 'sub_already' => 'Aquest email ja està subscrit i confirmat.',
                 'err_csrf' => 'La pàgina ha caducat. Torna-la a carregar i prova-ho de nou.',
@@ -735,6 +769,12 @@ class NewsletterController
 
         if (trim((string) ($_POST[$G::TRAP_FIELD] ?? '')) !== '') {
             $why[] = 'campo trampa relleno';
+        }
+        // Navegador mal formado (2026-12-21: 29 altas falsas en 3 días, casi todas por Tor, con el User-Agent
+        // entre comillas). Ningún navegador real lo envía vacío ni empezando por comillas.
+        $agent = trim(self::str($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        if ($agent === '' || $agent[0] === '"' || $agent[0] === "'") {
+            $why[] = 'navegador mal formado';
         }
         // Prueba de JavaScript, obligatoria en todas las altas (2026-12-12): los layouts default y musedock añaden a
         // cualquier formulario de newsletter _js = sello de tiempo al revés al escribir o enviar; un bot que

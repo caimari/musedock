@@ -43,6 +43,7 @@ final class SharedUsLegalPagesService
 <ul>
 <li><strong>Legal name:</strong> {{legal_name}}</li>
 <li><strong>Company jurisdiction:</strong> {{us_state}}, United States</li>
+<li><strong>State registration:</strong> {{legal_registry_data}}</li>
 <li><strong>Address:</strong> {{legal_address}}</li>
 <li><strong>Contact:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a></li>
 </ul>
@@ -183,6 +184,7 @@ HTML],
 <ul>
 <li><strong>Razón social:</strong> {{legal_name}}</li>
 <li><strong>Jurisdicción de la sociedad:</strong> {{us_state}}, Estados Unidos</li>
+<li><strong>Registro estatal:</strong> {{legal_registry_data}}</li>
 <li><strong>Dirección:</strong> {{legal_address}}</li>
 <li><strong>Contacto:</strong> <a href="mailto:{{legal_email}}">{{legal_email}}</a></li>
 </ul>
