@@ -353,7 +353,10 @@ class LanguageUrl
             return $path;
         }
 
-        return '/' . $code . ($path === '/' ? '/' : $path);
+        // Portada en otro idioma: «/es», sin barra final. Es la URL que sirve el sitio
+        // (CanonicalHost::redirectTrailingSlash lleva «/es/» a «/es»); con barra, canonical,
+        // hreflang y redirecciones apuntaban a una dirección que a su vez redirige.
+        return '/' . $code . ($path === '/' ? '' : $path);
     }
 
     /** ?lang=xx (selector de idioma del tema): recuerda la elección y redirige a la URL de ese idioma. */

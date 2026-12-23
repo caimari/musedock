@@ -1483,6 +1483,46 @@ if (!function_exists('seo_language_alternates')) {
     }
 }
 
+if (!function_exists('language_switch_url')) {
+    /**
+     * Enlace del selector de idioma hacia $code.
+     * - Si la página tiene versión en ese idioma y no es el idioma por defecto: su URL directa
+     *   (/es/...), sin ?lang= ni redirección. Así Google no descubre cientos de URL que redirigen.
+     * - Idioma por defecto o página sin versión: «?lang=xx», que guarda la elección del visitante
+     *   (sin ella, la cookie de otro idioma lo devolvería a ese idioma). Ver language_switch_rel().
+     */
+    function language_switch_url(string $code): string
+    {
+        $alts = seo_language_alternates();
+        if (isset($alts[$code]) && $code !== site_default_language()) {
+            return $alts[$code];
+        }
+
+        return '?lang=' . rawurlencode($code);
+    }
+}
+
+if (!function_exists('language_switch_rel')) {
+    /**
+     * Atributos extra del enlace del selector:
+     * - «?lang=xx» (solo redirige): rel="nofollow", para que Google no lo rastree.
+     * - Enlace directo: guarda la elección en la cookie «lang» al pulsarlo, como hacía ?lang=
+     *   (así los enlaces sin prefijo del sitio siguen en ese idioma).
+     */
+    function language_switch_rel(string $code): string
+    {
+        if (str_starts_with(language_switch_url($code), '?')) {
+            return ' rel="nofollow"';
+        }
+        if (!preg_match('/^[a-z]{2}$/', $code)) {
+            return '';
+        }
+        $secure = !empty($_SERVER['HTTPS']) ? ';Secure' : '';
+
+        return ' onclick="document.cookie=\'lang=' . $code . ';path=/;max-age=31536000;SameSite=Lax' . $secure . '\'"';
+    }
+}
+
 if (!function_exists('seo_language_tags')) {
     /** HTML de hreflang + x-default para el <head> (vacío si no hay traducciones). */
     function seo_language_tags(): string
@@ -1963,6 +2003,10 @@ if (!function_exists('process_shortcodes')) {
         }
 
         // Apartado de privacidad de la newsletter compartida, para políticas de privacidad escritas a mano
+        // [business-transfer lang="xx" kind="privacy|terms"]: cláusula de traspaso de actividad en políticas propias
+        if ($content !== null && str_contains($content, '[business-transfer')) {
+            $content = preg_replace_callback('/(?:<p>\s*)?\[business-transfer(?:\s+lang="([a-z]{2})")?(?:\s+kind="(privacy|terms)")?\s*\](?:\s*<\/p>)?/', fn ($m) => \Screenart\Musedock\Services\DefaultLegalPagesService::businessTransferSection(($m[1] ?? '') !== '' ? $m[1] : (function_exists('detectLanguage') ? detectLanguage() : 'es'), ($m[2] ?? '') !== '' ? $m[2] : 'privacy'), $content);
+        }
         if ($content !== null && str_contains($content, '[newsletter-privacy')) {
             $content = preg_replace_callback('/(?:<p>\s*)?\[newsletter-privacy(?:\s+lang="([a-z]{2})")?\s*\](?:\s*<\/p>)?/', fn ($m) => \Screenart\Musedock\Services\DefaultLegalPagesService::newsletterNetworkSection(($m[1] ?? '') !== '' ? $m[1] : (function_exists('detectLanguage') ? detectLanguage() : 'es')), $content);
         }
@@ -1992,6 +2036,37 @@ if (!function_exists('process_shortcodes')) {
         }
 
         return (string) $content;
+    }
+}
+
+if (!function_exists('newsletter_consent_parts')) {
+    /**
+     * Texto ÚNICO de la casilla de consentimiento de la newsletter (todas las webs, todos los formularios y la
+     * prueba guardada en newsletter_subscribers.consent_text). Cubre noticias, convocatorias, ofertas e
+     * invitaciones de festivales, eventos, plataformas y servicios colaboradores (decisión del usuario 2026-12-13; versión v4).
+     * 'lead' lleva %s = nombre del sitio. 'privacy_lead' + enlace 'privacy'. 'more' = «conocer los otros medios».
+     */
+    function newsletter_consent_parts(string $lang): array
+    {
+        $T = [
+            'es' => ['lead' => 'Quiero recibir la newsletter de %s: noticias, convocatorias, ofertas e invitaciones de festivales, eventos, plataformas y servicios colaboradores.', 'privacy_lead' => 'Cómo tratamos tus datos:', 'privacy' => 'política de privacidad', 'more' => 'Quiero conocer también los otros medios de la red (los elegiré después).'],
+            'en' => ['lead' => 'I want to receive the %s newsletter: news, calls for entries, offers and invitations from partner festivals, events, platforms and services.', 'privacy_lead' => 'How we handle your data:', 'privacy' => 'privacy policy', 'more' => 'I also want to discover the other outlets of the network (I will choose them later).'],
+            'de' => ['lead' => 'Ich möchte den Newsletter von %s erhalten: Neuigkeiten, Ausschreibungen, Angebote und Einladungen von Partnerfestivals, -veranstaltungen, -plattformen und -diensten.', 'privacy_lead' => 'Wie wir deine Daten verarbeiten:', 'privacy' => 'Datenschutzerklärung', 'more' => 'Ich möchte auch die anderen Medien des Netzwerks kennenlernen (Auswahl später).'],
+            'ca' => ['lead' => 'Vull rebre la newsletter de %s: notícies, convocatòries, ofertes i invitacions de festivals, esdeveniments, plataformes i serveis col·laboradors.', 'privacy_lead' => 'Com tractam les teves dades:', 'privacy' => 'política de privacitat', 'more' => 'Vull conèixer també els altres mitjans de la xarxa (els triaré després).'],
+        ];
+        $lang = strtolower(substr($lang, 0, 2));
+
+        return $T[$lang] ?? $T['en'];
+    }
+}
+
+if (!function_exists('newsletter_consent_text')) {
+    /** Texto completo, sin HTML, tal como lo lee la persona: se guarda como prueba del consentimiento. */
+    function newsletter_consent_text(string $lang, string $site, bool $wantsMore = false): string
+    {
+        $p = newsletter_consent_parts($lang);
+
+        return sprintf($p['lead'], $site) . ' ' . $p['privacy_lead'] . ' ' . $p['privacy'] . '.' . ($wantsMore ? ' ' . $p['more'] : '');
     }
 }
 
@@ -2047,6 +2122,9 @@ if (!function_exists('render_newsletter_box')) {
                 'ph' => 'El teu email', 'btn' => 'Subscriure\'m', 'consent' => 'Vull rebre la newsletter de %s. Confirmaràs el teu email abans de quedar subscrit. Com tractam les teves dades: <a href="%s" target="_blank" rel="noopener">política de privacitat</a>.',
                 'more' => 'Vull conèixer també els altres mitjans de la xarxa <a href="%s" target="_blank" rel="noopener">%s</a> (els triaré després).'],
         ][$lang];
+        // Texto de consentimiento único (v4): noticias, convocatorias, ofertas e invitaciones de colaboradores
+        $nc = newsletter_consent_parts($lang);
+        $t['consent'] = $nc['lead'] . ' ' . $nc['privacy_lead'] . ' <a href="%s" target="_blank" rel="noopener">' . $nc['privacy'] . '</a>.';
         $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         $privacy = function_exists('page_url') ? page_url('privacy') : '/privacy';
         $title = $atts['title'] ?? sprintf($t['title'], $site);

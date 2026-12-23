@@ -191,7 +191,8 @@ class BlogController
         $sitePrefix = function_exists('blog_prefix') ? trim((string) blog_prefix(), '/') : 'blog';
         if ($reqPath === '/blog' && $sitePrefix !== '' && $sitePrefix !== 'blog' && !headers_sent()) {
             $qs = (string) parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_QUERY);
-            header('Location: /' . $sitePrefix . '/' . ($qs !== '' ? '?' . $qs : ''), true, 301);
+            // Sin barra final: «/interviews/» volvía a redirigir a «/interviews» (dos saltos)
+            header('Location: /' . $sitePrefix . ($qs !== '' ? '?' . $qs : ''), true, 301);
             exit;
         }
         // Sin prefijo pero con nombre propio para el listado (blog_list_path, p. ej. /articulos): /blog redirige a él
@@ -263,10 +264,8 @@ class BlogController
         $categories = $categoriesQuery->get();
         \Screenart\Musedock\Services\CategoryTranslation::apply($categories);
 
-        // Listado sin ningún artículo: página vacía, que los buscadores no la indexen (sí siguen sus enlaces)
-        if ((int) $totalPosts === 0 && !headers_sent()) {
-            header('X-Robots-Tag: noindex, follow');
-        }
+        // El listado principal se indexa aunque aún no tenga artículos (decisión del usuario 23-12-2026:
+        // los sitios nuevos deben empezar a indexar desde el primer día; nada de noindex para «limpiar»).
 
         // Preparar datos de paginación
         $pagination = [
@@ -420,6 +419,14 @@ class BlogController
                 if (is_string($chosen) && $chosen !== $baseLocale && isset($languagePaths[$chosen])) {
                     // El visitante eligió otro idioma: llevarle a su versión (Google no lleva cookies)
                     \Screenart\Musedock\Services\LanguageUrl::redirect($languagePaths[$chosen], 302);
+                }
+                // Slug propio de una traducción pedido sin su prefijo (p. ej. tras cambiar el idioma por defecto): a ese idioma
+                $askedPath = rtrim(\Screenart\Musedock\Services\LanguageUrl::originalPath(), '/');
+                foreach ($languagePaths as $pathLocale => $localePath) {
+                    if ($pathLocale !== $baseLocale && $askedPath !== rtrim((string) ($languagePaths[$baseLocale] ?? ''), '/')
+                        && $localePath === '/' . $pathLocale . $askedPath) {
+                        \Screenart\Musedock\Services\LanguageUrl::redirect($localePath, 301);
+                    }
                 }
                 // Dirección antigua del post (slug anterior guardado como alias): 301 a la actual
                 $basePath = $languagePaths[$baseLocale] ?? null;

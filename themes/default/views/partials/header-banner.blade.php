@@ -34,7 +34,11 @@
                     @endif
                     @if($showTitle || (!$showLogo && !$logoPath))
                         <div class="header-banner-text">
-                            <h1 class="header-banner-title" style="font-family: {!! $logoFont !!}; color: {{ $logoTextColor }};">{{ $siteName }}</h1>
+                            @if((isset($post) || isset($page) || (isset($category) && in_array((int) tenant_id(), [28, 43], true))) && in_array((int) tenant_id(), [28, 29, 43], true))
+                                <div class="header-banner-title" style="font-family: {!! $logoFont !!}; color: {{ $logoTextColor }};">{{ $siteName }}</div>
+                            @else
+                                <h1 class="header-banner-title" style="font-family: {!! $logoFont !!}; color: {{ $logoTextColor }};">{{ $siteName }}</h1>
+                            @endif
                             @if($showSubtitle && !empty($siteSubtitle))
                                 <p class="header-banner-subtitle">{{ $siteSubtitle }}</p>
                             @endif
@@ -106,7 +110,7 @@
                             <button type="button" class="lang-btn">{{ strtoupper($currentLang) }}</button>
                             <div class="lang-dropdown">
                                 @foreach($languages as $lang)
-                                    <a href="?lang={{ $lang['code'] }}" class="lang-option {{ $currentLang == $lang['code'] ? 'active' : '' }}">
+                                    <a href="{{ language_switch_url($lang['code']) }}"{!! language_switch_rel($lang['code']) !!} class="lang-option {{ $currentLang == $lang['code'] ? 'active' : '' }}">
                                         {{ $lang['name'] ?? strtoupper($lang['code']) }}
                                     </a>
                                 @endforeach

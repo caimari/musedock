@@ -423,7 +423,8 @@ class MenuHelper
             if (!$multi) {
                 return $link;
             }
-            $out = '/' . $lang . ($path === '/' ? '/' : $path);
+            // Portada en otro idioma: «/es», sin barra (es la URL que sirve el sitio; «/es/» redirige)
+            $out = '/' . $lang . ($path === '/' ? '' : $path);
             if (isset($parts['query'])) $out .= '?' . $parts['query'];
             if (isset($parts['fragment'])) $out .= '#' . $parts['fragment'];
             return $out;

@@ -97,7 +97,7 @@
                                     </button>
                                     <div class="lang-dropdown">
                                         @foreach($activeLanguages as $lang)
-                                            <a href="?lang={{ $lang['code'] }}" class="lang-option {{ $currentLang == $lang['code'] ? 'active' : '' }}">{{ $lang['name'] ?? strtoupper($lang['code']) }}</a>
+                                            <a href="{{ language_switch_url($lang['code']) }}"{!! language_switch_rel($lang['code']) !!} class="lang-option {{ $currentLang == $lang['code'] ? 'active' : '' }}">{{ $lang['name'] ?? strtoupper($lang['code']) }}</a>
                                         @endforeach
                                     </div>
                                 </div>
@@ -476,22 +476,22 @@
                                 <ul class="footer-legal-nav" style="list-style:none; padding:0; margin:0; display:inline-flex; flex-wrap:wrap; gap:4px 16px; justify-content:center;">
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlAvisoLegal }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum'][$currentLang] ?? 'Aviso Legal' }}
+                                            {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali'][$currentLang] ?? 'Aviso Legal' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlPrivacidad }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung'][$currentLang] ?? 'Política de Privacidad' }}
+                                            {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy'][$currentLang] ?? 'Política de Privacidad' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlCookies }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie'][$currentLang] ?? 'Política de Cookies' }}
+                                            {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy'][$currentLang] ?? 'Política de Cookies' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlTerminos }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen'][$currentLang] ?? 'Términos y Condiciones' }}
+                                            {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni'][$currentLang] ?? 'Términos y Condiciones' }}
                                         </a>
                                     </li>
                                     @php
@@ -511,7 +511,7 @@
                                     @endphp
                                     <li class="footer-legal-item">
                                         <button type="button" id="open-cookie-settings" style="background: none; border: none; cursor: pointer; padding: 0; color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75; font-family: inherit;">
-                                            {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen'][$currentLang] ?? 'Configuración de Cookies' }}
+                                            {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie'][$currentLang] ?? 'Configuración de Cookies' }}
                                         </button>
                                     </li>
                                     @endif

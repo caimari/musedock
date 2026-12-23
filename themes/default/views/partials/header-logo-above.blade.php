@@ -146,7 +146,7 @@
                                 </span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
                                 <div class="md-nav-language-options">
                                     @foreach($languages as $lang)
-                                        <a href="?lang={{ $lang['code'] }}" hreflang="{{ $lang['code'] }}" {{ $currentLang === $lang['code'] ? 'aria-current=true' : '' }}>{{ $lang['name'] ?? strtoupper($lang['code']) }}</a>
+                                        <a href="{{ language_switch_url($lang['code']) }}"{!! language_switch_rel($lang['code']) !!} hreflang="{{ $lang['code'] }}" {{ $currentLang === $lang['code'] ? 'aria-current=true' : '' }}>{{ $lang['name'] ?? strtoupper($lang['code']) }}</a>
                                     @endforeach
                                 </div>
                             </details>
@@ -164,7 +164,7 @@
                             <button type="button" class="lang-btn">{{ strtoupper($currentLang) }}</button>
                             <div class="lang-dropdown">
                                 @foreach($languages as $lang)
-                                    <a href="?lang={{ $lang['code'] }}" class="lang-option {{ $currentLang == $lang['code'] ? 'active' : '' }}">
+                                    <a href="{{ language_switch_url($lang['code']) }}"{!! language_switch_rel($lang['code']) !!} class="lang-option {{ $currentLang == $lang['code'] ? 'active' : '' }}">
                                         {{ $lang['name'] ?? strtoupper($lang['code']) }}
                                     </a>
                                 @endforeach

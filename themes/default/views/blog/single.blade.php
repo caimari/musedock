@@ -39,6 +39,7 @@
 {{-- JSON-LD Article + BreadcrumbList generated in BlogController via View::addGlobalData --}}
 
 @section('content')
+@include('partials.article-table-spacing')
 
 @php
     $showHero = !empty($post->show_hero);
@@ -194,8 +195,9 @@
                         $imageUrl = (str_starts_with($post->featured_image, '/') || str_starts_with($post->featured_image, 'http'))
                             ? $post->featured_image
                             : asset($post->featured_image);
+                        $__priorityCover = in_array((int) $post->tenant_id, [28, 29, 43], true);
                     @endphp
-                    <img src="{{ $imageUrl }}" alt="{{ $post->title }}" class="img-fluid rounded mb-4" loading="lazy" style="width: 100%; max-height: 500px; object-fit: cover;">
+                    <img src="{{ $imageUrl }}" alt="{{ $post->title }}" class="img-fluid rounded mb-4" loading="{{ $__priorityCover ? 'eager' : 'lazy' }}" @if($__priorityCover)fetchpriority="high"@endif style="width: 100%; max-height: 500px; object-fit: cover;">
                 @endif
 
                 {{-- Este artículo existe en varios idiomas: avisarlo aquí, aparte del selector general --}}
@@ -211,7 +213,9 @@
                     <span style="opacity:.75">{{ $__lead[$__cur] ?? $__lead['en'] }}:</span>
                     @foreach($__pl as $__code => $__path)
                         @if($__code !== $__cur)
-                        <a href="{{ $__path }}?lang={{ $__code }}" hreflang="{{ $__code }}" lang="{{ $__code }}" style="display:inline-block;padding:.3rem .85rem;border:1px solid rgba(127,127,127,.35);border-radius:999px;text-decoration:none;color:inherit;font-weight:600">{{ $__names[$__code] ?? strtoupper($__code) }}</a>
+                        {{-- Versión con prefijo (/es/…): enlace directo, sin redirección. Idioma por defecto: ?lang= para guardar la elección; nofollow --}}
+                        @php $__toDefault = $__code === site_default_language(); @endphp
+                        <a href="{{ $__path }}{{ $__toDefault ? '?lang=' . $__code : '' }}" hreflang="{{ $__code }}" lang="{{ $__code }}"{!! $__toDefault ? ' rel="nofollow"' : (preg_match('/^[a-z]{2}$/', $__code) ? ' onclick="document.cookie=\'lang=' . $__code . ';path=/;max-age=31536000;SameSite=Lax' . (!empty($_SERVER['HTTPS']) ? ';Secure' : '') . '\'"' : '') !!} style="display:inline-block;padding:.3rem .85rem;border:1px solid rgba(127,127,127,.35);border-radius:999px;text-decoration:none;color:inherit;font-weight:600">{{ $__names[$__code] ?? strtoupper($__code) }}</a>
                         @endif
                     @endforeach
                 </div>
@@ -226,6 +230,9 @@
                 {{-- Categorías y etiquetas: van con el artículo, antes de los comentarios --}}
                 @include('blog.layouts._post-taxonomy')
 
+                {{-- Newsletter común al final del artículo (ajuste newsletter_band) --}}
+                @include('partials._newsletter-band', ['nbPlace' => 'article'])
+
                 {{-- Comentarios --}}
                 @if($post->allow_comments)
                 <div id="comments" class="mt-5 pt-4 border-top">
@@ -237,11 +244,13 @@
                     </style>
                     <h3 class="md-comments-heading">{{ __('blog.comments') }} <span class="md-comments-count">{{ (int)($commentsCount ?? 0) }}</span></h3>
 
-                    @if (session('success'))
-                        <div class="alert alert-success">{{ session('success') }}</div>
+                    {{-- flash() y no session(): el controlador guarda el aviso con flash() y antes no se veía nunca --}}
+                    @php $cmOk = flash('success'); $cmErr = flash('error'); @endphp
+                    @if ($cmOk)
+                        <div class="alert alert-success" role="status">{{ $cmOk }}</div>
                     @endif
-                    @if (session('error'))
-                        <div class="alert alert-danger">{{ session('error') }}</div>
+                    @if ($cmErr)
+                        <div class="alert alert-danger" role="alert">{{ $cmErr }}</div>
                     @endif
 
                     @if(!empty($comments) && count($comments) > 0)
@@ -530,8 +539,8 @@
                     wrapper.innerHTML =
                         '<div class="code-block-header">' +
                             '<span class="code-block-lang">' + lang + '</span>' +
-                            '<button class="code-block-copy" onclick="copyCode(this)" title="Copiar">' +
-                            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> Copiar</button>' +
+                            '<button class="code-block-copy" onclick="copyCode(this)" title="' + ((document.documentElement.lang || 'es').slice(0, 2) === 'es' ? 'Copiar' : 'Copy') + '">' +
+                            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> ' + ((document.documentElement.lang || 'es').slice(0, 2) === 'es' ? 'Copiar' : 'Copy') + '</button>' +
                         '</div>' +
                         '<pre><code></code></pre>';
                     wrapper.querySelector('code').textContent = text.trim();
@@ -546,7 +555,7 @@
                     if (/^(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER)\b/i.test(text.trim())) return 'SQL';
                     if (/^\s*\$\s|apt |npm |composer |php |git |curl /m.test(text)) return 'Bash';
                     if (/def |import |class .*:$|print\(/m.test(text)) return 'Python';
-                    return 'Codigo';
+                    return (document.documentElement.lang || 'es').slice(0, 2) === 'es' ? 'Código' : 'Code';
                 }
 
                 // 3. Clean leftover empty ChatGPT divs
@@ -562,7 +571,7 @@
                 var code = btn.closest('.code-block').querySelector('code');
                 navigator.clipboard.writeText(code.textContent).then(function() {
                     var orig = btn.innerHTML;
-                    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a6e3a1" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Copiado';
+                    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a6e3a1" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> ' + ((document.documentElement.lang || 'es').slice(0, 2) === 'es' ? 'Copiado' : 'Copied');
                     setTimeout(function() { btn.innerHTML = orig; }, 1500);
                 });
             }

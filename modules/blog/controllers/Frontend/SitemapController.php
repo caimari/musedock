@@ -216,7 +216,10 @@ class SitemapController
                 $default = site_default_language();
                 $out = [];
                 foreach ($locales as $locale) {
-                    $out[$locale] = $siteUrl . ($locale === $default ? '' : '/' . $locale) . ($path === '/' ? '/' : $path);
+                    // Portada en otro idioma sin barra final («/es»), la URL que sirve el sitio
+                    $out[$locale] = $locale === $default
+                        ? $siteUrl . ($path === '/' ? '/' : $path)
+                        : $siteUrl . '/' . $locale . ($path === '/' ? '' : $path);
                 }
                 return count($out) > 1 ? $out : [];
             };
@@ -268,6 +271,11 @@ class SitemapController
                     continue;
                 }
                 $pageUrl = $this->getPageUrl($pageSlugs, $page, $siteUrl);
+                // Una página con la dirección /blog nunca se ve: la ruta /blog del blog va antes (y redirige al
+                // listado si el sitio usa otro nombre). En el sitemap sería una URL que redirige.
+                if ($pageUrl && rtrim((string) parse_url($pageUrl, PHP_URL_PATH), '/') === '/blog') {
+                    continue;
+                }
                 if ($pageUrl) {
                     $addLocalized([
                         'loc' => $pageUrl,
