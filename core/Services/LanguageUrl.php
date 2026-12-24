@@ -148,6 +148,11 @@ class LanguageUrl
      */
     public static function isMultilingualPath(string $path): bool
     {
+        $path = '/' . trim($path, '/');
+        // Extensions can declare translated dynamic content without writing site-wide URL settings.
+        if (function_exists('apply_filters') && apply_filters('musedock_multilingual_path', false, $path)) {
+            return true;
+        }
         static $list = false;
         if ($list === false) {
             $list = [];

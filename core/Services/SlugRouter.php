@@ -253,6 +253,11 @@ class SlugRouter
             }
 
             filter_var(\Screenart\Musedock\Env::get('APP_DEBUG', false), FILTER_VALIDATE_BOOLEAN) && file_put_contents($logPath, date('Y-m-d H:i:s') . " - 404 NOT FOUND: Renderizando página 404\n", FILE_APPEND);
+            // Optional late resolvers run only after native content and legal pages have failed.
+            if (function_exists('apply_filters')) {
+                $response = apply_filters('musedock_slug_fallback', null, $prefix, $slug, $tenantId);
+                if (is_string($response)) return $response;
+            }
             self::render404();
         }
 

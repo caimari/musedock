@@ -1,7 +1,7 @@
 {
   "name": "MuseDock Members",
   "slug": "musedock-members",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "MuseDock",
   "description": "Cuentas de socios, aprobación, perfiles privados e importación Ultimate Member.",
   "active": true,
@@ -26,6 +26,10 @@
     ],
     "1.0.0": [
       "Implementación propia para CMS, datos y acceso aislados por tenant."
+    ],
+    "1.0.1": [
+      "Enganches opcionales y genéricos para vistas, formulario de alta, validación, estado y resultado de registro; alta transaccional con ID exacto de solicitud; avisos de actualización y revisión. Sin proveedores conserva cuentas, sesiones y comportamiento.",
+      "Instalación MySQL/MariaDB: used_at de tokens declara NULL explícito para evitar marcas cero con explicit_defaults_for_timestamp desactivado."
     ]
   },
   "database": "PostgreSQL (importador WordPress); runtime preparado para PostgreSQL y MySQL, validado en PostgreSQL",

@@ -282,6 +282,11 @@ class MenuHelper
             }
             unset($item);
         }
+        // Extensions can batch lookups for this menu before individual links are localized.
+        if (function_exists('apply_filters')) {
+            $filtered = apply_filters('musedock_menu_items', $items, $menuId, $tenantId, $locale);
+            if (is_array($filtered)) $items = $filtered;
+        }
         return $items;
     }
 

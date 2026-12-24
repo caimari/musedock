@@ -4,6 +4,14 @@ use MuseDockForms\Forms;
 use PDO;
 final class Controller
 {
+    /** Optional extensions; the unfiltered base output and identity flow are unchanged. */
+    private function extend(string $view,string $html,array $context=[]): string {
+        return function_exists('apply_filters')?(string)apply_filters('musedock_members_view_'.$view,$html,$context):$html;
+    }
+    private function registrationForm(): ?array {
+        $form=Forms::form((string)site_setting('musedock_members_registration_form','international-associate'));
+        return function_exists('apply_filters')?apply_filters('musedock_members_registration_form',$form):$form;
+    }
     private function nav(): string {
         if(!Members::current())return ''; // sin sesión: formularios limpios, sin menú de pastillas
         $html='<nav><a href="/">Inicio</a><a href="/members/login">Acceder</a><a href="/members/account">Mi cuenta</a><a href="/members/reset">Recuperar contraseña</a></nav>';
@@ -59,49 +67,50 @@ final class Controller
         $fields=[['key'=>'display_name','type'=>'text','label'=>'Nombre mostrado','required'=>true],['key'=>'first_name','type'=>'text','label'=>'Nombre'],['key'=>'last_name','type'=>'text','label'=>'Apellidos'],['key'=>'DNI','type'=>'text','label'=>'DNI / pasaporte privado'],['key'=>'country','type'=>'text','label'=>'País'],['key'=>'Provincia','type'=>'text','label'=>'Provincia'],['key'=>'PoblacionV','type'=>'text','label'=>'Población'],['key'=>'CP_V','type'=>'text','label'=>'Código postal'],['key'=>'Telefono','type'=>'tel','label'=>'Teléfono privado'],['key'=>'Direccion','type'=>'text','label'=>'Dirección privada'],['key'=>'PaginaWeb','type'=>'url','label'=>'Web'],['key'=>'ProfesionPasionPrincipales','type'=>'text','label'=>'Actividad artística']];
         $photo=!empty($p['profile_photo'])?'<img src="/members/photo/'.(int)$m['id'].'" alt="Foto de perfil" width="120" height="120">':'';
         $body=$this->nav().$photo.'<p>Estado: '.Forms::e($m['status']).'. Tus datos de contacto e identificación son privados.</p><form method="post" action="/members/account">'.csrf_field().Forms::fields($fields,$p).'<p>La publicación en el directorio está desactivada por defecto. Si autorizas que aparezca tu perfil, solo se muestra el nombre y tipo de asociado.</p><label><input type="checkbox" name="public_profile" value="1"'.((int)$m['public_profile']?' checked':'').'> Mostrar mi nombre en el directorio público</label><button>Guardar perfil</button></form><form method="post" action="/members/logout">'.csrf_field().'<button>Cerrar sesión</button></form>';
-        return Forms::page('Mi cuenta',$body);
+        return Forms::page('Mi cuenta',$this->extend('account',$body,$m));
     }
     public function update(): string {
         Forms::csrf();$m=Members::current();if(!$m)return Forms::page('No autorizado','',401);
         $p=json_decode($m['profile'],true)?:[];$name=trim((string)($_POST['display_name']??''));if($name===''||strlen($name)>255)return Forms::page('Nombre inválido','',422);
         foreach(['first_name','last_name','DNI','country','Provincia','PoblacionV','CP_V','Telefono','Direccion','PaginaWeb','ProfesionPasionPrincipales'] as $k){$v=$_POST[$k]??'';if(!is_string($v)||strlen($v)>1000)return Forms::page('Dato inválido','',422);$p[$k]=$v;}
         if($p['PaginaWeb']!==''&&(!filter_var($p['PaginaWeb'],FILTER_VALIDATE_URL)||!in_array(parse_url($p['PaginaWeb'],PHP_URL_SCHEME),['http','https'],true)))return Forms::page('Web inválida','',422);
-        Forms::query('UPDATE md_members SET display_name=?,profile=?,public_profile=? WHERE id=? AND tenant_id=?',[$name,json_encode($p,JSON_UNESCAPED_UNICODE),($_POST['public_profile']??'')==='1'?1:0,$m['id'],Forms::tenant()]);header('Location: /members/account',true,303);return '';
+        Forms::query('UPDATE md_members SET display_name=?,profile=?,public_profile=? WHERE id=? AND tenant_id=?',[$name,json_encode($p,JSON_UNESCAPED_UNICODE),($_POST['public_profile']??'')==='1'?1:0,$m['id'],Forms::tenant()]);if(function_exists('do_action'))do_action('musedock_members_updated',(int)$m['id']);header('Location: /members/account',true,303);return '';
     }
     public function logout(): string { Forms::csrf();unset($_SESSION['md_members'][Forms::tenant()]);if(empty($_SESSION['md_members']))unset($_SESSION['persistent']);session_regenerate_id(true);header('Location: /',true,303);return ''; }
     public function register(): string {
         if(!Members::registrationEnabled())return Forms::page('Registro no disponible','',404);
-        $f=Forms::form((string)site_setting('musedock_members_registration_form','international-associate'));if(!$f)return Forms::page('Registration unavailable','',404);
+        $f=$this->registrationForm();if(!$f)return Forms::page('Registration unavailable','',404);
         $es=($f['locale']??'')==='es';$t=$es?(string)$f['title']:'International associate registration';$intro=$es?(string)($f['description']??''):'Your application is subject to approval by the association.';
-        return Forms::page($t,$this->nav().'<p>'.Forms::e($intro).'</p><form method="post" action="/members/register">'.csrf_field().Forms::fields(json_decode($f['fields'],true)?:[]).'<label>'.($es?'Contraseña (mínimo 12 caracteres)':'Password (minimum 12 characters)').'<input type="password" name="password" minlength="12" maxlength="4096" required autocomplete="new-password"></label><label>'.($es?'Repetir contraseña':'Repeat password').'<input type="password" name="password_confirmation" required autocomplete="new-password"></label><div class="md-trap"><input name="contact_website" tabindex="-1" autocomplete="off"></div><p><a href="/privacy" target="_top">'.($es?'Información de privacidad':'Privacy information').'</a></p><label><input type="checkbox" name="privacy_ack" value="1" required> '.($es?'He leído la información de privacidad.':'I have read the privacy information.').'</label><button>'.($es?'Enviar solicitud':'Apply for membership').'</button></form>');
+        return Forms::page($t,$this->extend('register',$this->nav().'<p>'.Forms::e($intro).'</p><form method="post" action="/members/register">'.csrf_field().Forms::fields(json_decode($f['fields'],true)?:[]).'<label>'.($es?'Contraseña (mínimo 12 caracteres)':'Password (minimum 12 characters)').'<input type="password" name="password" minlength="12" maxlength="4096" required autocomplete="new-password"></label><label>'.($es?'Repetir contraseña':'Repeat password').'<input type="password" name="password_confirmation" required autocomplete="new-password"></label><div class="md-trap"><input name="contact_website" tabindex="-1" autocomplete="off"></div><p><a href="/privacy" target="_top">'.($es?'Información de privacidad':'Privacy information').'</a></p><label><input type="checkbox" name="privacy_ack" value="1" required> '.($es?'He leído la información de privacidad.':'I have read the privacy information.').'</label><button>'.($es?'Enviar solicitud':'Apply for membership').'</button></form>',$f));
     }
     public function create(): string {
         if(!Members::registrationEnabled())return Forms::page('Registro no disponible','',404);
-        Forms::csrf();Forms::throttle('member-register',4);$f=Forms::form((string)site_setting('musedock_members_registration_form','international-associate'));if(!$f)return Forms::page('Unavailable','',404);
+        Forms::csrf();Forms::throttle('member-register',4);$f=$this->registrationForm();if(!$f)return Forms::page('Unavailable','',404);
         if(!empty($_POST['contact_website']))return Forms::page('Application received','Thank you.');
         [$values,$errors]=Forms::validate(json_decode($f['fields'],true)?:[],$_POST);
         if(($_POST['privacy_ack']??'')!=='1')$errors['privacy']='Read the privacy information.';
         if(($_POST['password']??'')!==($_POST['password_confirmation']??''))$errors['password']='Passwords do not match.';
         if($errors)return Forms::page('Review your application','<p>'.Forms::e(implode(' · ',$errors)).'</p><a href="/members/register">Try again</a>',422);
         try{Members::register($f,$values,(string)($_POST['password']??''));}catch(\PDOException $e){if($e->getCode()!=='23505'&&$e->getCode()!=='23000')throw $e;return Forms::page('Check your application','<p>If you already have an account, use the login or password recovery page.</p>');}catch(\InvalidArgumentException $e){return Forms::page('Review your application',Forms::e($e->getMessage()),422);}
-        return Forms::page('Application received','<p>Your application is awaiting review by the association. You can log in once it is approved.</p>');
+        return Forms::page('Application received',$this->extend('registered','<p>Your application is awaiting review by the association. You can log in once it is approved.</p>',$f));
     }
     public function directory(): string {
-        $rows=Forms::query("SELECT display_name,member_type FROM md_members WHERE tenant_id=? AND status='approved' AND public_profile=1 ORDER BY display_name LIMIT 100",[Forms::tenant()])->fetchAll(PDO::FETCH_ASSOC);$html=$this->nav().'<ul>';foreach($rows as $m)$html.='<li>'.Forms::e($m['display_name']).' · '.Forms::e($m['member_type']).'</li>';return Forms::page('Directorio de socios',$html.'</ul>');
+        $rows=Forms::query("SELECT display_name,member_type FROM md_members WHERE tenant_id=? AND status='approved' AND public_profile=1 ORDER BY display_name LIMIT 100",[Forms::tenant()])->fetchAll(PDO::FETCH_ASSOC);$html=$this->nav().'<ul>';foreach($rows as $m)$html.='<li>'.Forms::e($m['display_name']).' · '.Forms::e($m['member_type']).'</li>';return Forms::page('Directorio de socios',$this->extend('directory',$html.'</ul>'));
     }
     public function admin(): string {
         Forms::admin();$offset=(max(1,(int)($_GET['page']??1))-1)*50;$rows=Forms::query('SELECT id,display_name,email,member_type,status,source_id FROM md_members WHERE tenant_id=? ORDER BY id LIMIT 50 OFFSET '.$offset,[Forms::tenant()])->fetchAll(PDO::FETCH_ASSOC);
         $html='<nav><a href="/'.Forms::e(admin_path()).'/dashboard">Panel</a><a href="/md-forms/manage">Formularios y solicitudes</a></nav><div class="md-scroll"><table><thead><tr><th>Socio</th><th>Email</th><th>Tipo</th><th>Estado</th><th>Revisión</th></tr></thead><tbody>';
         foreach($rows as $r)$html.='<tr><td><a href="/members/manage/'.$r['id'].'">'.Forms::e($r['display_name']).'</a></td><td>'.Forms::e($r['email']).'</td><td>'.Forms::e($r['member_type']).'</td><td>'.Forms::e($r['status']).'</td><td><form method="post" action="/members/review/'.$r['id'].'">'.csrf_field().'<select name="status"><option value="awaiting_admin_review">Pendiente</option><option value="approved">Aprobar</option><option value="rejected">Rechazar</option></select><button>Aplicar</button></form></td></tr>';
-        $page=max(1,(int)($_GET['page']??1));return Forms::page('MuseDock Members',$html.'</tbody></table></div><p><a href="?page='.max(1,$page-1).'">Anterior</a> · <a href="?page='.($page+1).'">Siguiente</a></p>');
+        $page=max(1,(int)($_GET['page']??1));return Forms::page('MuseDock Members',$this->extend('manage',$html.'</tbody></table></div><p><a href="?page='.max(1,$page-1).'">Anterior</a> · <a href="?page='.($page+1).'">Siguiente</a></p>',['rows'=>$rows]));
     }
     public function detail($id): string {
         Forms::admin();$m=Forms::query('SELECT id,display_name,email,username,status,member_type,profile,source,source_id,created_at FROM md_members WHERE id=? AND tenant_id=?',[(int)$id,Forms::tenant()])->fetch(PDO::FETCH_ASSOC);if(!$m)return Forms::page('No encontrado','',404);
-        $m['profile']=json_decode($m['profile'],true);return Forms::page('Ficha privada de socio','<a href="/members/manage">Volver</a><pre>'.Forms::e(json_encode($m,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>');
+        $m['profile']=json_decode($m['profile'],true);return Forms::page('Ficha privada de socio',$this->extend('detail','<a href="/members/manage">Volver</a><pre>'.Forms::e(json_encode($m,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>',$m));
     }
     public function review($id): string {
         Forms::admin();Forms::csrf();$status=(string)($_POST['status']??'');if(!in_array($status,['approved','awaiting_admin_review','rejected'],true))return Forms::page('Estado inválido','',422);
         $db=Forms::db();$db->beginTransaction();try{$q=Forms::query('UPDATE md_members SET status=?,session_version=session_version+1 WHERE id=? AND tenant_id=?',[$status,(int)$id,Forms::tenant()]);if($q->rowCount())Forms::query('INSERT INTO md_member_audit (tenant_id,member_id,actor_id,action) VALUES (?,?,?,?)',[Forms::tenant(),(int)$id,(int)(\Screenart\Musedock\Security\SessionSecurity::getAuthenticatedUser()['id']??0),$status]);$db->commit();}catch(\Throwable $e){$db->rollBack();throw $e;}
+        if(function_exists('do_action'))do_action('musedock_members_reviewed',(int)$id,$status);
         header('Location: /members/manage',true,303);return '';
     }
     public function photo($id): string {

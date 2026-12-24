@@ -38,11 +38,16 @@ final class Members
     public static function register(array $form,array $values,string $password): int {
         if(!self::registrationEnabled())throw new \RuntimeException('Registro no disponible.');
         if(strlen($password)<12||strlen($password)>4096)throw new \InvalidArgumentException('Contraseña: entre 12 y 4096 caracteres');
+        if(function_exists('apply_filters'))$values=apply_filters('musedock_members_registration_values',$values,$form);
+        $status=function_exists('apply_filters')?(string)apply_filters('musedock_members_initial_status','awaiting_admin_review',$form,$values):'awaiting_admin_review';
+        if(!in_array($status,['awaiting_admin_review','approved'],true))throw new \InvalidArgumentException('Estado inicial inválido');
         $email=strtolower(trim((string)($values['user_email']??'')));if(!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Email inválido');
         $name=trim(($values['first_name']??'').' '.($values['last_name']??''));
         $db=Forms::db();$db->beginTransaction();try{
-            $pg=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='pgsql';$q=Forms::query('INSERT INTO md_members (tenant_id,email,username,password_hash,display_name,status,member_type,profile,public_profile,source) VALUES (?,?,?,?,?,?,?,?,0,?)'.($pg?' RETURNING id':''),[Forms::tenant(),$email,$email,password_hash($password,PASSWORD_DEFAULT),$name,'awaiting_admin_review',$form['slug'],json_encode($values,JSON_UNESCAPED_UNICODE),'native']);$id=$pg?(int)$q->fetchColumn():(int)$db->lastInsertId();
-            Forms::query('INSERT INTO md_form_submissions (tenant_id,form_id,data,source,privacy_version) VALUES (?,?,?,?,?)',[Forms::tenant(),$form['id'],json_encode($values,JSON_UNESCAPED_UNICODE),'native','privacy-2026-10-31']);
+            $pg=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='pgsql';$q=Forms::query('INSERT INTO md_members (tenant_id,email,username,password_hash,display_name,status,member_type,profile,public_profile,source) VALUES (?,?,?,?,?,?,?,?,0,?)'.($pg?' RETURNING id':''),[Forms::tenant(),$email,$email,password_hash($password,PASSWORD_DEFAULT),$name,$status,$form['slug'],json_encode($values,JSON_UNESCAPED_UNICODE),'native']);$id=$pg?(int)$q->fetchColumn():(int)$db->lastInsertId();
+            $submission=Forms::query('INSERT INTO md_form_submissions (tenant_id,form_id,data,source,privacy_version) VALUES (?,?,?,?,?)'.($pg?' RETURNING id':''),[Forms::tenant(),$form['id'],json_encode($values,JSON_UNESCAPED_UNICODE),'native','privacy-2026-10-31']);
+            $submissionId=$pg?(int)$submission->fetchColumn():(int)$db->lastInsertId();
+            if(function_exists('do_action'))do_action('musedock_members_registered',$id,$form,$values,$submissionId);
             $db->commit();return $id;
         }catch(\Throwable $e){$db->rollBack();throw $e;}
     }

@@ -47,9 +47,19 @@ Repetible sin duplicados por tenant/origen/ID. No sobrescribe perfiles modificad
 
 ## Pruebas
 
-`php modules/musedock-members/tests/run.php`: casos sintéticos en transacción revertida, contraseñas, validación, aislamiento, aprobación, revocación y perfil público. No envía correo.
+La suite usa bases desechables por socket en `/tmp`, fixtures sintéticos en transacciones revertidas y un transporte de correo en memoria. No carga `.env` y rechaza DSN ajenos a esas instancias. La variable `MMP_TEST_DSN` es obligatoria; `MMP_TEST_USER` selecciona el usuario local de pruebas.
 
-`python3 modules/musedock-members/tests/http_check.py`: prueba HTTP específica de ACA, crea un formulario sintético y lo elimina en finally; valida CSRF, envío y protección de paneles. No contiene datos reales. Revisar mapeo de tenant antes de usar en otro dominio.
+```bash
+MMP_TEST_DSN='pgsql:host=/tmp/members-pro-test-pg/socket;port=55439;dbname=mpro_test' \
+MMP_TEST_USER="$(id -un)" php modules/musedock-members/tests/run.php
+
+MMP_TEST_DSN='mysql:unix_socket=/tmp/members-pro-test-my/socket/mysql.sock;dbname=mpro_test;charset=utf8mb4' \
+MMP_TEST_USER=root php modules/musedock-members/tests/run.php
+```
+
+La cobertura incluye registro y solicitud, aprobación, hashes existentes, login y sesiones por sitio, recuperación con token de uso único, revocación, directorio y CSRF. Las instancias deben estar creadas previamente y vacías. La suite crea su esquema solo en esas bases de pruebas.
+
+El script HTTP histórico `tests/http_check.py` opera sobre un sitio real y no forma parte de esta suite aislada; no se ha ejecutado en esta entrega.
 
 ## Alcance de esta versión
 

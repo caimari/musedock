@@ -948,6 +948,21 @@ private static function callHandler($handler, $params = [])
     \Screenart\Musedock\ErrorHandler::http(500, "Handler inválido.");
 }
 	
+/** Read-only route descriptions for extensions reserving public URLs; includes module routes. */
+public static function definitions(string $method = 'GET'): array
+{
+    $result = [];
+    $names = [];
+    $method = strtoupper($method);
+    foreach (self::$namedRoutes as $routeName => $definition) {
+        if (($definition['method'] ?? '') === $method) $names[$definition['path']] = $routeName;
+    }
+    foreach (self::$routes[$method] ?? [] as $path => $handler) {
+        $result[] = ['path' => $path, 'name' => $names[$path] ?? ''];
+    }
+    return $result;
+}
+
 public static function getPathByName(string $name, array $params = []): ?string
 {
     if (!isset(self::$namedRoutes[$name])) {
