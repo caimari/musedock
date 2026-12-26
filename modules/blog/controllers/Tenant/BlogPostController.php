@@ -562,8 +562,10 @@ class BlogPostController
 
         $data = $this->author($data, (int)$tenantId);
         // Redirección 301 desde el editor: no es columna del post, se guarda en url_redirects tras el commit
-        $redirectTarget = (!BlogAccess::ownOnly() && array_key_exists('redirect_url', $_POST)) ? (string) $_POST['redirect_url'] : null;
-        unset($data['redirect_url']);
+        // Solo se toca si la persona escribió en ese campo (redirect_url_edited=1): el autocompletado del navegador
+        // puede rellenarlo con basura y antes salía «La redirección no se ha guardado» al guardar cualquier cambio.
+        $redirectTarget = (!BlogAccess::ownOnly() && array_key_exists('redirect_url', $_POST) && ($_POST['redirect_url_edited'] ?? '') === '1') ? (string) $_POST['redirect_url'] : null;
+        unset($data['redirect_url'], $data['redirect_url_edited']);
 
         // Tipo de post (post o brief)
         $data['post_type'] = in_array($data['post_type'] ?? 'post', ['post', 'brief', 'docs']) ? ($data['post_type'] ?? 'post') : 'post';

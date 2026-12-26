@@ -189,7 +189,21 @@
             <div class="card-header d-flex align-items-center justify-content-between"><strong>Redirigir este post (301) - Opcional</strong>@if($__redir !== '')<span class="badge bg-warning text-dark">Redirección activa</span>@endif</div>
             <div class="card-body">
               <label for="redirect_url" class="form-label">Llevar a los visitantes y a Google a</label>
-              <input type="text" class="form-control" id="redirect_url" name="redirect_url" maxlength="1000" value="{{ $__redir }}" placeholder="https://otro-medio.com/articulo-original  o  /ruta-de-este-sitio" autocomplete="off">
+              <input type="text" class="form-control" id="redirect_url" name="redirect_url" maxlength="1000" value="{{ $__redir }}" placeholder="https://otro-medio.com/articulo-original  o  /ruta-de-este-sitio" autocomplete="off" readonly>
+              <input type="hidden" name="redirect_url_edited" id="redirect_url_edited" value="0">
+              <script>
+              (function () {
+                var f = document.getElementById('redirect_url'), flag = document.getElementById('redirect_url_edited');
+                if (!f || !flag) return;
+                // Solo lectura hasta que la persona entra en el campo: el navegador no lo autocompleta.
+                f.addEventListener('focus', function () { f.removeAttribute('readonly'); });
+                f.addEventListener('mousedown', function () { f.removeAttribute('readonly'); });
+                // Cuenta como «editado» solo lo que escribe, pega o corta la persona (no el autocompletado).
+                ['keydown', 'paste', 'cut', 'drop', 'compositionstart'].forEach(function (ev) {
+                  f.addEventListener(ev, function (e) { if (ev === 'keydown' && (e.key === 'Tab' || e.key === 'Shift')) return; flag.value = '1'; });
+                });
+              })();
+              </script>
               <small class="text-muted d-block mt-1">Quien entre en la dirección de este post irá a la URL indicada con una redirección permanente (301), y Google traspasa el posicionamiento a esa página. Úsalo cuando el artículo sea un duplicado, se haya sustituido por otro o se retire.</small>
               <small class="text-muted d-block mt-1">Para que deje de salir en la portada y los listados, pásalo además a <strong>Borrador</strong>: un borrador sin redirección da «página no encontrada», con redirección lleva al destino. Deja el campo vacío para quitar la redirección.</small>
             </div>

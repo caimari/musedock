@@ -160,7 +160,7 @@ if (!document.getElementById('md-media-manager-tinymce')) {
     display: none;
     align-items: center;
     justify-content: center;
-    z-index: 9999;
+    z-index: 999999; /* por encima del diálogo de TinyMCE (.tox-tinymce-aux = 100002): con 9999 quedaba detrás y no se podía elegir la imagen */
     padding: 20px;
 }
 
@@ -647,6 +647,11 @@ body .swal2-container.swal2-tinymce-top-layer {
                 updateFileDetails();
                 selectBtn.disabled = false;
             });
+            // Doble clic = elegir e insertar
+            div.addEventListener('dblclick', function() {
+                this.click();
+                if (selectBtn && !selectBtn.disabled) selectBtn.click();
+            });
 
             return div;
         }
@@ -911,10 +916,22 @@ body .swal2-container.swal2-tinymce-top-layer {
 
         if (selectBtn) {
             selectBtn.onclick = function() {
-                if (selectedMediaData && tinymceCallback) {
-                    tinymceCallback(selectedMediaData.url, { title: selectedMediaData.filename });
-                    closeModal();
+                if (!selectedMediaData) return;
+                const isImage = !tinymceMeta || !tinymceMeta.filetype || tinymceMeta.filetype === 'image';
+                // ¿Sigue abierto el diálogo de TinyMCE que pidió la imagen? Si se cerró mientras se elegía, el callback ya no tiene campo donde escribir.
+                const dialogOpen = !!document.querySelector('.tox-dialog');
+                let delivered = false;
+                if (tinymceCallback && dialogOpen) {
+                    try { tinymceCallback(selectedMediaData.url, { title: selectedMediaData.filename }); delivered = true; }
+                    catch (err) { console.error('Media Manager: no se pudo rellenar el campo del diálogo', err); }
                 }
+                // Sin diálogo (se cerró antes de elegir): se inserta la imagen directamente en el editor
+                if (!delivered && isImage && window.tinymce && tinymce.activeEditor) {
+                    const ed = tinymce.activeEditor;
+                    ed.focus();
+                    ed.insertContent('<img src="' + escapeHtml(selectedMediaData.url) + '" alt="' + escapeHtml(selectedMediaData.filename || '') + '">');
+                }
+                closeModal();
             };
         }
 

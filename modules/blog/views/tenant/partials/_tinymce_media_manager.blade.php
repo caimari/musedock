@@ -636,6 +636,11 @@ if (!document.getElementById('md-media-manager-tinymce')) {
                 updateFileDetails();
                 selectBtn.disabled = false;
             });
+            // Doble clic = elegir e insertar
+            div.addEventListener('dblclick', function() {
+                this.click();
+                if (selectBtn && !selectBtn.disabled) selectBtn.click();
+            });
 
             return div;
         }
@@ -788,10 +793,22 @@ if (!document.getElementById('md-media-manager-tinymce')) {
 
         if (selectBtn) {
             selectBtn.onclick = function() {
-                if (selectedMediaData && tinymceCallback) {
-                    tinymceCallback(selectedMediaData.url, { title: selectedMediaData.filename });
-                    closeModal();
+                if (!selectedMediaData) return;
+                const isImage = !tinymceMeta || !tinymceMeta.filetype || tinymceMeta.filetype === 'image';
+                // ¿Sigue abierto el diálogo de TinyMCE que pidió la imagen? Si se cerró mientras se elegía, el callback ya no tiene campo donde escribir.
+                const dialogOpen = !!document.querySelector('.tox-dialog');
+                let delivered = false;
+                if (tinymceCallback && dialogOpen) {
+                    try { tinymceCallback(selectedMediaData.url, { title: selectedMediaData.filename }); delivered = true; }
+                    catch (err) { console.error('Media Manager: no se pudo rellenar el campo del diálogo', err); }
                 }
+                // Sin diálogo (se cerró antes de elegir): se inserta la imagen directamente en el editor
+                if (!delivered && isImage && window.tinymce && tinymce.activeEditor) {
+                    const ed = tinymce.activeEditor;
+                    ed.focus();
+                    ed.insertContent('<img src="' + escapeHtml(selectedMediaData.url) + '" alt="' + escapeHtml(selectedMediaData.filename || '') + '">');
+                }
+                closeModal();
             };
         }
 

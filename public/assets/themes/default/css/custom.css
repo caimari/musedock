@@ -1296,3 +1296,20 @@ body.has-sticky-header {
   .hero-cap h1,
   .slider-area .hero-cap h1 { font-size: 36px !important; line-height: 1.3; }
 }
+
+/* ---- Contenido importado de WordPress/Elementor: estructura básica (sin colores ni marca) ----
+   Con :where() no tiene especificidad: cualquier CSS del tenant la sustituye. Sin esto las columnas, los huecos
+   en blanco y los bloques de Elementor se veían distintos en la web que en el editor. */
+:where(.elementor-section){position:relative}
+:where(.elementor-section .elementor-container){display:flex;flex-wrap:wrap;margin:0 auto;position:relative}
+:where(.elementor-section.elementor-section-boxed>.elementor-container){max-width:1140px}
+:where(.elementor-column){position:relative;min-height:1px;display:flex;flex-wrap:wrap;width:100%}
+:where(.elementor-widget-wrap){position:relative;width:100%;display:flex;flex-wrap:wrap;align-content:flex-start}
+:where(.elementor-widget){position:relative;width:100%}
+:where(.elementor-widget:not(:last-child)){margin-bottom:18px}
+@media (min-width:768px){
+  :where(.elementor-col-25){width:25%}:where(.elementor-col-33){width:33.333%}:where(.elementor-col-50){width:50%}
+  :where(.elementor-col-66){width:66.666%}:where(.elementor-col-75){width:75%}:where(.elementor-col-100){width:100%}
+}
+:where(.elementor img){max-width:100%;height:auto}
+:where(.elementor-spacer-inner){height:12px}
