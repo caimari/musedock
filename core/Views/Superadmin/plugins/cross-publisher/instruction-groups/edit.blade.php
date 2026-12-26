@@ -2,25 +2,31 @@
 @section('title', __('instruction_groups.edit').' — Cross Publisher')
 @section('content')
 <div class="container-fluid p-4">
-  <h1 class="h3">{{ $group['id'] ? __('instruction_groups.edit') : __('instruction_groups.new') }}</h1><p>{{ __('instruction_groups.intro') }}</p>
+    @include('plugins.cross-publisher._header', ['cpActive' => 'groups-instructions', 'cpPage' => ($group['id'] ? $group['name'] : __('instruction_groups.new'))])
+  <p class="text-muted">{{ __('instruction_groups.intro') }}</p>
   @include('partials.alerts-sweetalert2')
-  <p><a href="/musedock/cross-publisher/instruction-groups">{{ __('instruction_groups.back') }}</a></p>
+  <p><a class="btn btn-sm btn-outline-secondary" href="/musedock/cross-publisher/instruction-groups"><i class="bi bi-arrow-left me-1"></i>{{ __('instruction_groups.back') }}</a></p>
   <form method="post" action="/musedock/cross-publisher/instruction-groups/{{ $group['id'] }}/save" data-instruction-editor data-group-id="{{ $group['id'] }}" data-move-message="{{ __('instruction_groups.move_confirm') }}" data-preview-error="{{ __('instruction_groups.preview_error') }}">
     {!! csrf_field() !!}
+    <div class="card mb-4"><div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h5 class="card-title mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>{{ __('instruction_groups.title') }}</h5></div><div class="card-body">
     <label class="form-label" for="instruction-group-name">{{ __('instruction_groups.name') }}</label><input class="form-control mb-3" id="instruction-group-name" name="name" maxlength="255" required value="{{ $group['name'] }}">
     <label class="form-label" for="instruction-group-description">{{ __('instruction_groups.description') }}</label><textarea class="form-control mb-3" id="instruction-group-description" name="description" maxlength="2000" rows="2">{{ $group['description'] }}</textarea>
     <label class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="enabled" value="1" {{ (int)$group['enabled'] ? 'checked' : '' }}> {{ __('instruction_groups.enabled') }}</label>
-    <label class="form-label" for="instruction-group-body">{{ __('instruction_groups.body') }}</label><textarea class="form-control mb-3" id="instruction-group-body" name="body" maxlength="200000" rows="16">{{ $group['body'] }}</textarea>
-    <button class="btn btn-outline-secondary mb-2" type="button" data-instruction-preview>{{ __('instruction_groups.preview') }}</button>
+    </div></div>
+    <div class="card mb-4"><div class="card-header"><h5 class="card-title mb-0"><i class="bi bi-robot me-2 text-primary"></i><label for="instruction-group-body">{{ __('instruction_groups.body') }}</label></h5></div><div class="card-body">
+    <textarea class="form-control font-monospace small mb-3" id="instruction-group-body" name="body" maxlength="200000" rows="16">{{ $group['body'] }}</textarea>
+    <button class="btn btn-outline-secondary mb-2" type="button" data-instruction-preview><i class="bi bi-eye me-1"></i>{{ __('instruction_groups.preview') }}</button>
     <iframe title="{{ __('instruction_groups.preview') }}" sandbox="" hidden style="width:100%;height:400px" data-instruction-preview-frame></iframe><p role="status" data-instruction-preview-status></p>
-    <h2 class="h5 mt-3">{{ __('instruction_groups.sites') }}</h2>
+    </div></div>
+    <div class="card mb-4"><div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h5 class="card-title mb-0"><i class="bi bi-globe2 me-2 text-primary"></i>{{ __('instruction_groups.sites') }} <span class="badge rounded-pill bg-light text-dark border ms-1">{{ count($sites) }}</span></h5></div><div class="card-body">
     <label class="form-label" for="instruction-site-search">{{ __('instruction_groups.search') }}</label><input class="form-control mb-3" id="instruction-site-search" type="search" data-instruction-search>
-    <div class="table-responsive" style="max-height:480px;overflow:auto"><table class="table"><thead><tr><th>{{ __('instruction_groups.site') }}</th><th>{{ __('instruction_groups.current') }}</th></tr></thead><tbody>
+    <div class="table-responsive" style="max-height:480px;overflow:auto"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>{{ __('instruction_groups.site') }}</th><th>{{ __('instruction_groups.current') }}</th></tr></thead><tbody>
     @foreach($sites as $site)
       <tr data-instruction-site-row data-search="{{ mb_strtolower($site['name'].' '.$site['domain']) }}"><td><label class="form-check"><input class="form-check-input" type="checkbox" name="sites[]" value="{{ $site['id'] }}" data-instruction-site data-old-group="{{ (int)($site['instruction_group_id'] ?? 0) }}" data-old-name="{{ $site['instruction_group_name'] ?? '' }}" data-site-name="{{ $site['name'] }}" {{ (int)$group['id'] > 0 && (int)($site['instruction_group_id'] ?? 0) === (int)$group['id'] ? 'checked' : '' }}> {{ $site['name'] }} <small>{{ $site['domain'] }}</small></label></td><td>{{ $site['instruction_group_name'] ?? __('instruction_groups.none') }}</td></tr>
     @endforeach
     </tbody></table></div>
-    <button class="btn btn-primary mt-3">{{ __('instruction_groups.save') }}</button>
+    </div></div>
+    <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>{{ __('instruction_groups.save') }}</button>
   </form>
 </div>
 <script>

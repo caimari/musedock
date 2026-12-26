@@ -48,7 +48,7 @@
     var RE = /^\s*return\s+confirm\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*\)\s*;?\s*$/;
     function messageOf(el, attr) {
         var m = RE.exec(el.getAttribute(attr) || '');
-        return m ? m[2].replace(/\\n/g, '\n').replace(/\\(['"\\])/g, '$1') : null;
+        return m ? m[2].replace(/\\u([0-9a-fA-F]{4})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); }).replace(/\\\//g, '/').replace(/\\n/g, '\n').replace(/\\(['"\\])/g, '$1') : null;
     }
 
     document.addEventListener('submit', function (e) {

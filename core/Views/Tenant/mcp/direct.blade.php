@@ -221,6 +221,7 @@
       <label for="mcp-callback" class="form-label">Dirección de retorno OAuth (callback)</label><input id="mcp-callback" name="callback" type="url" class="form-control mb-2" readonly maxlength="500" value="https://chatgpt.com/connector_platform_oauth_redirect" placeholder="Pega la URL HTTPS exacta del asistente">
       <p class="small text-muted">Comprueba la «URL de devolución de la llamada» que muestra ChatGPT. Si no coincide con la automática, selecciona «Personalizado» y pega aquí la URL exacta antes de crear el acceso. En ChatGPT usa OAuth, cliente definido por el usuario y <code>client_secret_basic</code> en el selector de autenticación del token.</p>
       <p class="small text-muted mb-3">Es la dirección del asistente a la que volverás después de autorizar el acceso en este CMS. ChatGPT y Claude se rellenan automáticamente. Si el asistente muestra otra URL, elige Personalizado y copia esa dirección exacta; en ese modo no puede quedar vacía. Cada asistente necesita sus propias credenciales.</p>
+      <div class="border rounded p-2 mb-3"><label class="form-check mb-1"><input class="form-check-input" type="checkbox" name="service_access"> <strong>Acceso de máquina</strong> (servicio a servicio, <code>client_credentials</code>)</label><p class="small text-muted mb-0">Para integraciones como MuseRelay: el servicio pide su acceso solo con el identificador y el secreto, sin pantalla «Autorizar» y sin caducar por inactividad. Usa tus permisos actuales y los de este acceso; tú quedas como titular. Con «Personalizado» puedes dejar vacía la dirección de retorno.</p></div>
       <fieldset class="mb-3"><legend class="h6">Permisos de este acceso</legend>
       <div class="d-flex flex-wrap gap-2 mb-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-permission-preset="read">Solo lectura</button><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-permission-preset="all">Todos los disponibles</button></div><p class="small text-muted">La selección solo se aplica al crear este acceso; el servicio mantiene sus límites y sitios autorizados.</p>
       @foreach($scopes as $scope)
@@ -286,6 +287,18 @@
         @else
           <button class="btn btn-sm btn-outline-primary" name="action" value="rotate_secret">Renovar secreto sin revocar la conexión</button>
           <p class="small text-muted mt-2 mb-0">Mantiene el mismo cliente. Tendrás 24 horas para actualizar el secreto en ChatGPT. Los tokens OAuth se renuevan automáticamente.</p>
+        @endif
+      </form>
+      @endif
+      @if($client['enabled'])
+      <form method="post" action="{{ $back }}" class="mb-3">
+        {!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="client" value="{{ $client['id'] }}"><input type="hidden" name="action" value="service_access">
+        @if(!empty($client['service']['actor']))
+          <p class="small mb-1"><span class="badge bg-success">Acceso de máquina activo</span> desde el {{ date('d/m/Y H:i', (int)($client['service']['since'] ?? 0)) }}. El servicio pide su acceso con <code>grant_type=client_credentials</code> (1 hora, se renueva solo) usando los permisos de este acceso y los de su titular.</p>
+          <button class="btn btn-sm btn-outline-danger" name="service" value="off">Desactivar acceso de máquina (corta ya sus accesos)</button>
+        @else
+          <button class="btn btn-sm btn-outline-secondary" name="service" value="on">Activar acceso de máquina (client_credentials)</button>
+          <p class="small text-muted mt-2 mb-0">Para integraciones servicio a servicio como MuseRelay. Tú quedas como titular.</p>
         @endif
       </form>
       @endif

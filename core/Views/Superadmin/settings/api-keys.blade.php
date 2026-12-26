@@ -28,7 +28,7 @@
   $groups = [];
   if ($crossPublisherActive) {
       $pdo = \Screenart\Musedock\Database::connect();
-      $groups = $pdo->query("SELECT dg.id, dg.name, COUNT(t.id) as tenant_count FROM domain_groups dg LEFT JOIN tenants t ON t.group_id = dg.id AND t.status = 'active' GROUP BY dg.id, dg.name ORDER BY dg.name")->fetchAll(\PDO::FETCH_ASSOC);
+      $groups = $pdo->query("SELECT dg.id, dg.name, COUNT(t.id) as tenant_count FROM domain_groups dg LEFT JOIN tenants t ON t.group_id = dg.id AND t.status = 'active' AND t.is_client_domain = 0 GROUP BY dg.id, dg.name ORDER BY dg.name")->fetchAll(\PDO::FETCH_ASSOC);
   }
 @endphp
 

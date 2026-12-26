@@ -30,6 +30,34 @@ class LanguageUrl
         return self::$originalPath ?? (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     }
 
+    /**
+     * Prefijo antiguo del blog (ajuste «blog_legacy_prefix», p. ej. «stories»):
+     * cuando un sitio deja de usar prefijo, /stories/x y /es/stories/x pasan con UN solo 301 a /x y /es/x
+     * (entradas, categorías, etiquetas y autores). El listado /stories sigue existiendo (blog_list_path).
+     */
+    private static function redirectLegacyBlogPrefix(string $path, string $query): void
+    {
+        if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true) || !function_exists('site_setting')) {
+            return;
+        }
+        $legacy = trim((string) site_setting('blog_legacy_prefix', ''), '/');
+        if ($legacy === '' || !preg_match('/^[a-z0-9-]+$/', $legacy)) {
+            return;
+        }
+        if (function_exists('blog_prefix') && trim((string) blog_prefix(), '/') === $legacy) {
+            return; // el prefijo sigue activo: no hay nada que redirigir
+        }
+        if (!preg_match('#^(?:/([a-z]{2}))?/' . preg_quote($legacy, '#') . '/(.+)$#', $path, $m)) {
+            return;
+        }
+        $lang = $m[1] ?? '';
+        if ($lang !== '' && !in_array($lang, self::activeLanguages(), true)) {
+            return;
+        }
+        $target = ($lang !== '' ? '/' . $lang : '') . '/' . rtrim($m[2], '/');
+        self::redirect($target . ($query !== '' ? '?' . $query : ''), 301);
+    }
+
     /** Códigos de idioma activos del sitio actual (tenant o principal). */
     public static function activeLanguages(): array
     {
@@ -78,6 +106,7 @@ class LanguageUrl
         if (BlogPreview::isPreviewPath($path)) {
             return; // la vista previa privada fija su idioma en la propia ruta
         }
+        self::redirectLegacyBlogPrefix($path, $query);
         // A forced-language public site has no distinct ?lang= versions.
         // Keep pagination/search parameters, and leave administrative/API requests alone.
         $forced = function_exists('site_setting') ? (string) site_setting('force_lang', '') : '';

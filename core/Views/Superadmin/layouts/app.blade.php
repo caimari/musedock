@@ -11,6 +11,8 @@
 	
   <!-- AdminKit CSS (incluye Bootstrap 5) -->
 	  <link href="/assets/superadmin/css/app.css" rel="stylesheet">
+	  <link href="/assets/superadmin/css/bootstrap-modal.css?v=2" rel="stylesheet">
+	  <link href="/assets/superadmin/css/bootstrap-utilities.css?v=1" rel="stylesheet">
 	  <link href="/assets/superadmin/css/pagination.css" rel="stylesheet">
 	  <link href="/assets/superadmin/css/alerts.css?v=2" rel="stylesheet">
 	  <link rel="preload" href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6" as="font" type="font/woff2" crossorigin>
@@ -316,10 +318,28 @@ $adminMenus = \Screenart\Musedock\Services\SettingsNavigation::synchronize($admi
     // silenciar
   }
 
+  // Subpáginas sin entrada propia (p. ej. /musedock/cross-publisher/queue o /groups/5/edit): si ningún
+  // enlace del menú coincide exacto, se marca el de prefijo más largo (por segmentos completos).
+  $menuPrefixUrl = null;
+  $menuCurrentPath = rtrim((string) strtok($currentUrl, '?'), '/');
+  $menuAllUrls = [];
+  foreach ($adminMenus as $_m) {
+      $menuAllUrls[] = (string) ($_m['url'] ?? '');
+      foreach ($_m['children'] ?? [] as $_c) $menuAllUrls[] = (string) ($_c['url'] ?? '');
+  }
+  $menuAllUrls = array_values(array_filter(array_map(fn($u) => rtrim((string) strtok($u, '?'), '/'), $menuAllUrls), fn($u) => $u !== '' && $u !== '#' && substr_count($u, '/') >= 2));
+  if (!in_array($menuCurrentPath, $menuAllUrls, true)) {
+      foreach ($menuAllUrls as $_u) {
+          if (str_starts_with($menuCurrentPath, $_u . '/') && strlen($_u) > strlen((string) $menuPrefixUrl)) $menuPrefixUrl = $_u;
+      }
+  }
+  unset($_m, $_c, $_u);
+
   // Función auxiliar para verificar si una URL está activa
-  // Comparación exacta o con query string, pero NO por prefijo para evitar falsos positivos
-  $isUrlActive = function($url, $currentUrl) {
+  // Comparación exacta o con query string; por prefijo solo el enlace más cercano ($menuPrefixUrl)
+  $isUrlActive = function($url, $currentUrl) use ($menuPrefixUrl) {
     if (empty($url) || $url === '#') return false;
+    if ($menuPrefixUrl !== null && rtrim((string) strtok($url, '?'), '/') === $menuPrefixUrl) return true;
 
     // Remover query string para comparación
     $currentPath = strtok($currentUrl, '?');
@@ -784,7 +804,7 @@ $adminMenus = \Screenart\Musedock\Services\SettingsNavigation::synchronize($admi
 <script src="/assets/vendor/feather-icons/feather.min.js"></script>
 <!-- SweetAlert2 JS (LOCAL) -->
 <script src="/assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
-<script src="/assets/js/md-dialogs.js?v=1"></script>
+<script src="/assets/js/md-dialogs.js?v=2"></script>
 <!-- Sistema de Notificaciones -->
 @if($__multiTenantEnabled)
 <script src="/assets/superadmin/js/notifications.js"></script>

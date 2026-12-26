@@ -1,103 +1,77 @@
 @extends('layouts.app')
 
-@section('title', 'Cross-Publisher - Dashboard')
+@section('title', __('cross_publisher.dashboard.page_title'))
 
 @section('content')
-<p class="m-3"><a class="btn btn-outline-primary" href="/musedock/cross-publisher/instruction-groups">{{ __('instruction_groups.title') }}</a></p>
-<p class="m-3"><a class="btn btn-outline-warning" href="/musedock/cross-publisher/pending-checks">{{ __('post_sources.network_title') }}</a></p>
-<div class="px-4 pt-3"><a class="btn btn-outline-primary" href="/musedock/settings/mcp?resource=plugin%3Across-publisher"><i class="bi bi-robot me-1"></i>Conexiones MCP</a></div>
 <div class="container-fluid p-4">
+    @include('plugins.cross-publisher._header', ['cpActive' => 'dashboard'])
     @include('partials.alerts-sweetalert2')
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="h3 mb-1"><i class="bi bi-share me-2"></i>Cross-Publisher</h1>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item active">Dashboard</li>
-                </ol>
-            </nav>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="/musedock/cross-publisher/posts" class="btn btn-primary">
-                <i class="bi bi-search me-1"></i>Explorar Posts
-            </a>
-            <a href="/musedock/cross-publisher/groups" class="btn btn-outline-primary">
-                <i class="bi bi-collection me-1"></i>{{ __('instruction_groups.publishing') }}
-            </a>
-            <a href="/musedock/cross-publisher/settings" class="btn btn-outline-secondary">
-                <i class="bi bi-gear me-1"></i>Configuración
-            </a>
-            <a href="/musedock/cross-publisher/guide" class="btn btn-outline-secondary">
-                <i class="bi bi-book me-1"></i>Guía
-            </a>
-        </div>
-    </div>
 
     {{-- Stats Cards --}}
     <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card">
+        <div class="col-6 col-xl-3 mb-3 mb-xl-0">
+            <div class="card h-100 mb-0">
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-warning rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
-                                <i class="bi bi-clock-history text-white" style="font-size: 1.75rem;"></i>
+                            <div class="bg-warning-subtle rounded-3 d-flex align-items-center justify-content-center" style="width:52px;height:52px;">
+                                <i class="bi bi-clock-history text-warning" style="font-size: 1.5rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
                             <h2 class="mb-0">{{ $pendingCount }}</h2>
-                            <p class="text-muted mb-0 small">En cola</p>
+                            <p class="text-muted mb-0 small">{{ __('cross_publisher.dashboard.stat_queued') }}</p>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card">
+        <div class="col-6 col-xl-3 mb-3 mb-xl-0">
+            <div class="card h-100 mb-0">
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-success rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
-                                <i class="bi bi-check-circle text-white" style="font-size: 1.75rem;"></i>
+                            <div class="bg-success-subtle rounded-3 d-flex align-items-center justify-content-center" style="width:52px;height:52px;">
+                                <i class="bi bi-check-circle text-success" style="font-size: 1.5rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
                             <h2 class="mb-0">{{ $publishedToday }}</h2>
-                            <p class="text-muted mb-0 small">Publicados hoy</p>
+                            <p class="text-muted mb-0 small">{{ __('cross_publisher.dashboard.stat_published_today') }}</p>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card">
+        <div class="col-6 col-xl-3 mb-3 mb-xl-0">
+            <div class="card h-100 mb-0">
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-info rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
-                                <i class="bi bi-link-45deg text-white" style="font-size: 1.75rem;"></i>
+                            <div class="bg-info-subtle rounded-3 d-flex align-items-center justify-content-center" style="width:52px;height:52px;">
+                                <i class="bi bi-link-45deg text-info" style="font-size: 1.5rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
                             <h2 class="mb-0">{{ $totalRelations }}</h2>
-                            <p class="text-muted mb-0 small">Relaciones activas</p>
+                            <p class="text-muted mb-0 small">{{ __('cross_publisher.dashboard.stat_relations') }}</p>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card">
+        <div class="col-6 col-xl-3 mb-3 mb-xl-0">
+            <div class="card h-100 mb-0">
                 <div class="card-body">
                     <div class="d-flex align-items-center">
                         <div class="flex-shrink-0">
-                            <div class="bg-primary rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
-                                <i class="bi bi-cpu text-white" style="font-size: 1.75rem;"></i>
+                            <div class="bg-primary-subtle rounded-3 d-flex align-items-center justify-content-center" style="width:52px;height:52px;">
+                                <i class="bi bi-cpu text-primary" style="font-size: 1.5rem;"></i>
                             </div>
                         </div>
                         <div class="flex-grow-1 ms-3">
                             <h2 class="mb-0">{{ number_format($tokensToday) }}</h2>
-                            <p class="text-muted mb-0 small">Tokens IA hoy</p>
+                            <p class="text-muted mb-0 small">{{ __('cross_publisher.dashboard.stat_tokens_today') }}</p>
                         </div>
                     </div>
                 </div>
@@ -106,53 +80,34 @@
     </div>
 
     <div class="row">
-        {{-- Quick Actions --}}
-        <div class="col-lg-4 mb-4">
+        {{-- Recent Activity --}}
+        <div class="col-12 mb-4">
             <div class="card h-100">
-                <div class="card-header"><h5 class="card-title mb-0">Acceso Rápido</h5></div>
-                <div class="card-body">
-                    <div class="d-grid gap-2">
-                        <a href="/musedock/cross-publisher/posts" class="btn btn-outline-primary text-start">
-                            <i class="bi bi-newspaper me-2"></i>Explorar y publicar posts
-                        </a>
-                        <a href="/musedock/cross-publisher/queue" class="btn btn-outline-warning text-start">
-                            <i class="bi bi-list-task me-2"></i>Cola de publicación
-                            @if($pendingCount > 0)
-                            <span class="badge bg-warning text-dark float-end">{{ $pendingCount }}</span>
-                            @endif
-                        </a>
-                        <a href="/musedock/cross-publisher/relations" class="btn btn-outline-info text-start">
-                            <i class="bi bi-diagram-3 me-2"></i>Relaciones y Sync
-                        </a>
-                        <a href="/musedock/cross-publisher/groups" class="btn btn-outline-secondary text-start">
-                            <i class="bi bi-collection me-2"></i>{{ __('instruction_groups.publishing') }}
-                            <span class="badge bg-secondary float-end">{{ count($groups) }}</span>
-                        </a>
+                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h5 class="card-title mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>{{ __('cross_publisher.dashboard.recent_activity') }}</h5>
+                    <div class="d-flex gap-2">
+                        @if(!empty($activityHidden))
+                        <form method="POST" action="/musedock/cross-publisher/activity">{!! csrf_field() !!}<input type="hidden" name="mode" value="show"><button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>{{ __('cross_publisher.dashboard.activity_show') }}</button></form>
+                        @endif
+                        @if(!empty($recentLogs))
+                        <form method="POST" action="/musedock/cross-publisher/activity" onsubmit="return confirm({{ json_encode(__('cross_publisher.dashboard.activity_clear_confirm'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }})">{!! csrf_field() !!}<input type="hidden" name="mode" value="hide"><button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eraser me-1"></i>{{ __('cross_publisher.dashboard.activity_clear') }}</button></form>
+                        @endif
                     </div>
                 </div>
-            </div>
-        </div>
-
-        {{-- Recent Activity --}}
-        <div class="col-lg-8 mb-4">
-            <div class="card h-100">
-                <div class="card-header"><h5 class="card-title mb-0">Actividad Reciente</h5></div>
                 <div class="card-body p-0">
                     @if(empty($recentLogs))
                         <div class="text-center py-5">
-                            <p class="text-muted">Sin actividad reciente.</p>
+                            <i class="bi bi-clock-history text-muted" style="font-size:2.5rem"></i><p class="text-muted mt-2 mb-0">{{ __(!empty($activityHidden) ? 'cross_publisher.dashboard.activity_empty_cleared' : 'cross_publisher.dashboard.no_activity') }}</p>
                         </div>
                     @else
                         <div class="table-responsive">
-                            <table class="table table-sm mb-0">
-                                <thead>
+                            <table class="table table-striped table-hover align-middle mb-0">
+                                <thead class="table-light">
                                     <tr>
-                                        <th>Acción</th>
-                                        <th>Post</th>
-                                        <th>Origen</th>
-                                        <th>Destino</th>
-                                        <th>Estado</th>
-                                        <th>Fecha</th>
+                                        <th>{{ __('cross_publisher.dashboard.col_action') }}</th>
+                                        <th>{{ __('cross_publisher.dashboard.col_original') }}</th>
+                                        <th>{{ __('cross_publisher.dashboard.col_created') }}</th>
+                                        <th>{{ __('cross_publisher.common_a.status') }}</th>
+                                        <th>{{ __('cross_publisher.common_a.date') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -161,21 +116,32 @@
                                         <td>
                                             @switch($log->action)
                                                 @case('publish')
-                                                    <span class="badge bg-primary">Publicar</span>
+                                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">{{ __('cross_publisher.dashboard.action_publish') }}</span>
                                                     @break
                                                 @case('sync')
-                                                    <span class="badge bg-info">Sync</span>
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ __('cross_publisher.dashboard.action_sync') }}</span>
                                                     @break
                                                 @case('translate')
-                                                    <span class="badge bg-secondary">Traducir</span>
+                                                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">{{ __('cross_publisher.dashboard.action_translate') }}</span>
+                                                    @break
+                                                @case('readapt')
+                                                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">{{ __('cross_publisher.relations.action_readapt') }}</span>
+                                                    @break
+                                                @case('editorial_summary')
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">{{ __('cross_publisher.dashboard.action_summary') }}</span>
                                                     @break
                                                 @default
                                                     <span class="badge bg-light text-dark">{{ $log->action }}</span>
                                             @endswitch
                                         </td>
-                                        <td class="text-truncate" style="max-width: 200px;">{{ $log->post_title ?? '-' }}</td>
-                                        <td><small>{{ $log->source_domain ?? '-' }}</small></td>
-                                        <td><small>{{ $log->target_domain ?? '-' }}</small></td>
+                                        <td style="min-width:240px">
+                                            @if(!empty($log->source_url))<a class="fw-semibold" href="{{ $log->source_url }}" target="_blank" rel="noopener">{{ $log->post_title }}</a>@else<span class="{{ $log->post_title ? '' : 'text-muted' }}">{{ $log->post_title ?? '-' }}</span>@endif
+                                            <div class="small text-muted"><i class="bi bi-globe2 me-1"></i>{{ $log->source_domain ?? '-' }}</div>
+                                        </td>
+                                        <td style="min-width:240px">
+                                            @if(!empty($log->target_url))<a class="fw-semibold" href="{{ $log->target_url }}" target="_blank" rel="noopener">{{ $log->target_title }}</a>@else<span class="{{ $log->target_title ? '' : 'text-muted' }}">{{ $log->target_title ?? __($log->status === 'success' ? 'cross_publisher.dashboard.created_gone' : 'cross_publisher.dashboard.created_none') }}</span>@endif
+                                            <div class="small text-muted"><i class="bi bi-globe2 me-1"></i>{{ $log->target_domain ?? '-' }} @if($log->target_title !== null && $log->target_status !== 'published')<span class="badge bg-light text-secondary border ms-1">{{ __('cross_publisher.common_b.draft') }}</span>@endif</div>
+                                        </td>
                                         <td>
                                             @if($log->status === 'success')
                                                 <i class="bi bi-check-circle text-success"></i>
@@ -183,7 +149,7 @@
                                                 <i class="bi bi-x-circle text-danger" title="{{ $log->error_message }}"></i>
                                             @endif
                                         </td>
-                                        <td><small class="text-muted">{{ date('d/m H:i', strtotime($log->created_at)) }}</small></td>
+                                        <td class="text-nowrap"><small class="text-muted">{{ \CrossPublisherAdmin\Services\AdminNav::date($log->created_at) }}</small></td>
                                     </tr>
                                     @endforeach
                                 </tbody>

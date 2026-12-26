@@ -129,7 +129,7 @@ class ApiKey extends Model
         // Superadmin key restricted to a domain group
         if (!empty($this->domain_group_id)) {
             $pdo = \Screenart\Musedock\Database::connect();
-            $stmt = $pdo->prepare("SELECT id FROM tenants WHERE group_id = ? AND status = 'active'");
+            $stmt = $pdo->prepare("SELECT id FROM tenants WHERE group_id = ? AND status = 'active' AND is_client_domain = 0");
             $stmt->execute([$this->domain_group_id]);
             return array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
         }

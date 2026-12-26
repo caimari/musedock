@@ -3,24 +3,14 @@
 @section('title', __('instruction_groups.new_publishing').' — Cross Publisher')
 
 @section('content')
-<div class="container-fluid px-4 pt-3"><p>{{ __('instruction_groups.publishing_intro') }}</p><a href="/musedock/cross-publisher/instruction-groups">{{ __('instruction_groups.title') }}</a></div>
 <div class="container-fluid p-4">
-    <div class="mb-4">
-        <h1 class="h3 mb-1"><i class="bi bi-plus-circle me-2"></i>{{ __('instruction_groups.new_publishing') }}</h1>
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="/musedock/cross-publisher">Cross-Publisher</a></li>
-                <li class="breadcrumb-item"><a href="/musedock/cross-publisher/groups">{{ __('instruction_groups.publishing') }}</a></li>
-                <li class="breadcrumb-item active">{{ __('instruction_groups.new_publishing') }}</li>
-            </ol>
-        </nav>
-    </div>
-
+    @include('plugins.cross-publisher._header', ['cpActive' => 'groups-publishing', 'cpPage' => __('instruction_groups.new_publishing')])
     @include('partials.alerts-sweetalert2')
 
     <div class="row">
         <div class="col-lg-8">
             <div class="card">
+                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h5 class="card-title mb-0"><i class="bi bi-collection me-2 text-primary"></i>{{ __('instruction_groups.publishing_data') }}</h5></div>
                 <div class="card-body">
                     <form method="POST" action="/musedock/cross-publisher/groups">
                         {!! csrf_field() !!}

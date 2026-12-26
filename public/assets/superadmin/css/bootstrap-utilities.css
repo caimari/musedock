@@ -1,0 +1,46 @@
+/*!
+ * MuseDock · utilidades de Bootstrap 5.3 que faltan en app.css (AdminKit, Bootstrap 5.1).
+ * Extraído de Bootstrap v5.3.0 (MIT): colores suaves *-subtle, *-emphasis, fw-semibold, etc.
+ * Solo añade clases que app.css no define; no cambia ninguna existente.
+ */
+:root{--bs-danger-bg-subtle:#f8d7da;--bs-danger-border-subtle:#f1aeb5;--bs-danger-text-emphasis:#58151c;--bs-dark-bg-subtle:#ced4da;--bs-dark-border-subtle:#adb5bd;--bs-dark-text-emphasis:#495057;--bs-emphasis-color:#000;--bs-info-bg-subtle:#cff4fc;--bs-info-border-subtle:#9eeaf9;--bs-info-text-emphasis:#055160;--bs-light-bg-subtle:#fcfcfd;--bs-light-border-subtle:#e9ecef;--bs-light-text-emphasis:#495057;--bs-primary-bg-subtle:#cfe2ff;--bs-primary-border-subtle:#9ec5fe;--bs-primary-text-emphasis:#052c65;--bs-secondary-bg-rgb:233,236,239;--bs-secondary-bg-subtle:#e2e3e5;--bs-secondary-border-subtle:#c4c8cb;--bs-secondary-color:rgba(33, 37, 41, 0.75);--bs-secondary-text-emphasis:#2b2f32;--bs-success-bg-subtle:#d1e7dd;--bs-success-border-subtle:#a3cfbb;--bs-success-text-emphasis:#0a3622;--bs-tertiary-bg-rgb:248,249,250;--bs-tertiary-color:rgba(33, 37, 41, 0.5);--bs-warning-bg-subtle:#fff3cd;--bs-warning-border-subtle:#ffe69c;--bs-warning-text-emphasis:#664d03;}
+.object-fit-contain{-o-object-fit:contain!important;object-fit:contain!important}
+.object-fit-cover{-o-object-fit:cover!important;object-fit:cover!important}
+.object-fit-fill{-o-object-fit:fill!important;object-fit:fill!important}
+.object-fit-scale{-o-object-fit:scale-down!important;object-fit:scale-down!important}
+.object-fit-none{-o-object-fit:none!important;object-fit:none!important}
+.border-primary-subtle{border-color:var(--bs-primary-border-subtle)!important}
+.border-secondary-subtle{border-color:var(--bs-secondary-border-subtle)!important}
+.border-success-subtle{border-color:var(--bs-success-border-subtle)!important}
+.border-info-subtle{border-color:var(--bs-info-border-subtle)!important}
+.border-warning-subtle{border-color:var(--bs-warning-border-subtle)!important}
+.border-danger-subtle{border-color:var(--bs-danger-border-subtle)!important}
+.border-light-subtle{border-color:var(--bs-light-border-subtle)!important}
+.border-dark-subtle{border-color:var(--bs-dark-border-subtle)!important}
+.fw-medium{font-weight:500!important}
+.fw-semibold{font-weight:600!important}
+.text-body-secondary{--bs-text-opacity:1;color:var(--bs-secondary-color)!important}
+.text-body-tertiary{--bs-text-opacity:1;color:var(--bs-tertiary-color)!important}
+.text-body-emphasis{--bs-text-opacity:1;color:var(--bs-emphasis-color)!important}
+.text-primary-emphasis{color:var(--bs-primary-text-emphasis)!important}
+.text-secondary-emphasis{color:var(--bs-secondary-text-emphasis)!important}
+.text-success-emphasis{color:var(--bs-success-text-emphasis)!important}
+.text-info-emphasis{color:var(--bs-info-text-emphasis)!important}
+.text-warning-emphasis{color:var(--bs-warning-text-emphasis)!important}
+.text-danger-emphasis{color:var(--bs-danger-text-emphasis)!important}
+.text-light-emphasis{color:var(--bs-light-text-emphasis)!important}
+.text-dark-emphasis{color:var(--bs-dark-text-emphasis)!important}
+.bg-body-secondary{--bs-bg-opacity:1;background-color:rgba(var(--bs-secondary-bg-rgb),var(--bs-bg-opacity))!important}
+.bg-body-tertiary{--bs-bg-opacity:1;background-color:rgba(var(--bs-tertiary-bg-rgb),var(--bs-bg-opacity))!important}
+.bg-primary-subtle{background-color:var(--bs-primary-bg-subtle)!important}
+.bg-secondary-subtle{background-color:var(--bs-secondary-bg-subtle)!important}
+.bg-success-subtle{background-color:var(--bs-success-bg-subtle)!important}
+.bg-info-subtle{background-color:var(--bs-info-bg-subtle)!important}
+.bg-warning-subtle{background-color:var(--bs-warning-bg-subtle)!important}
+.bg-danger-subtle{background-color:var(--bs-danger-bg-subtle)!important}
+.bg-light-subtle{background-color:var(--bs-light-bg-subtle)!important}
+.bg-dark-subtle{background-color:var(--bs-dark-bg-subtle)!important}
+.z-0{z-index:0!important}
+.z-1{z-index:1!important}
+.z-2{z-index:2!important}
+.z-3{z-index:3!important}

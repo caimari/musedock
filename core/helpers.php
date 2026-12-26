@@ -1692,6 +1692,90 @@ if (!function_exists('user_datetime')) {
     }
 }
 
+if (!function_exists('date_format_presets')) {
+    /**
+     * Formatos de fecha que cada usuario puede elegir en su perfil (admins.date_format / super_admins.date_format).
+     * [formato de fecha, formato de hora] para DateTime::format; 'long' usa el idioma del panel (IntlDateFormatter).
+     */
+    function date_format_presets(): array
+    {
+        return [
+            'es' => ['d/m/Y', 'H:i'],
+            'us' => ['m/d/Y', 'g:i A'],
+            'iso' => ['Y-m-d', 'H:i'],
+            'de' => ['d.m.Y', 'H:i'],
+            'long' => null,
+        ];
+    }
+}
+
+if (!function_exists('display_date_format')) {
+    /**
+     * Clave del formato de fecha del perfil del usuario conectado al panel, o '' si usa el del sitio.
+     */
+    function display_date_format(): string
+    {
+        static $cache = [];
+        $who = isset($_SESSION['super_admin']['id']) ? 'super_admins:' . (int) $_SESSION['super_admin']['id']
+            : (isset($_SESSION['admin']['id']) ? 'admins:' . (int) $_SESSION['admin']['id'] : '');
+        if ($who === '') {
+            return '';
+        }
+        if (array_key_exists($who, $cache)) {
+            return $cache[$who];
+        }
+        $key = '';
+        try {
+            [$table, $id] = explode(':', $who);
+            $st = \Screenart\Musedock\Database::connect()->prepare("SELECT date_format FROM {$table} WHERE id = ?");
+            $st->execute([(int) $id]);
+            $key = (string) ($st->fetchColumn() ?: '');
+        } catch (\Throwable $e) {
+            $key = ''; // columna aún no creada o sin base de datos
+        }
+        if (!array_key_exists($key, date_format_presets())) {
+            $key = '';
+        }
+        return $cache[$who] = $key;
+    }
+}
+
+if (!function_exists('panel_format_datetime')) {
+    /**
+     * Fecha (texto o DateTimeInterface; texto sin zona = zona de PHP) en la zona y el formato del usuario.
+     * $part: 'date', 'time' o 'datetime'. $preset fuerza un formato (para mostrar ejemplos en el perfil).
+     */
+    function panel_format_datetime($value, string $part = 'datetime', ?string $preset = null): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+        try {
+            $dt = $value instanceof \DateTimeInterface ? \DateTimeImmutable::createFromInterface($value) : new \DateTimeImmutable((string) $value);
+            $dt = $dt->setTimezone(new \DateTimeZone(display_timezone()));
+            $key = $preset ?? display_date_format();
+            $presets = date_format_presets();
+            if ($key === 'long' && class_exists(\IntlDateFormatter::class)) {
+                $locale = function_exists('app_locale') ? (string) app_locale() : 'es';
+                $pattern = ['date' => 'd MMM y', 'time' => 'HH:mm', 'datetime' => 'd MMM y, HH:mm'][$part] ?? 'd MMM y, HH:mm';
+                $fmt = new \IntlDateFormatter($locale ?: 'es', \IntlDateFormatter::NONE, \IntlDateFormatter::NONE, $dt->getTimezone()->getName(), null, $pattern);
+                $out = $fmt->format($dt);
+                if ($out !== false) {
+                    return $out;
+                }
+                $key = 'es';
+            }
+            [$dateFormat, $timeFormat] = isset($presets[$key]) && is_array($presets[$key])
+                ? $presets[$key]
+                : [setting('date_format', 'd/m/Y'), setting('time_format', 'H:i')];
+            $format = ['date' => $dateFormat, 'time' => $timeFormat][$part] ?? "{$dateFormat} {$timeFormat}";
+            return $dt->format($format);
+        } catch (\Throwable $e) {
+            return is_scalar($value) ? (string) $value : '';
+        }
+    }
+}
+
 if (!function_exists('format_date')) {
     /**
      * Formatea una fecha según las preferencias del sistema (date_format y timezone)
@@ -1702,13 +1786,8 @@ if (!function_exists('format_date')) {
     function format_date($dateTime)
     {
         try {
-            $format = setting('date_format', 'd/m/Y');
-            $timezone = display_timezone(); // la del perfil del usuario; si no, la del sitio
-
-            $dt = $dateTime instanceof DateTime ? $dateTime : new DateTime($dateTime);
-            $dt->setTimezone(new DateTimeZone($timezone));
-
-            return $dt->format($format);
+            // Zona y formato del perfil del usuario; si no tiene, los del sitio
+            return panel_format_datetime($dateTime, 'date');
         } catch (Exception $e) {
             return $dateTime;
         }
@@ -1725,13 +1804,8 @@ if (!function_exists('format_time')) {
     function format_time($dateTime)
     {
         try {
-            $format = setting('time_format', 'H:i');
-            $timezone = display_timezone(); // la del perfil del usuario; si no, la del sitio
-
-            $dt = $dateTime instanceof DateTime ? $dateTime : new DateTime($dateTime);
-            $dt->setTimezone(new DateTimeZone($timezone));
-
-            return $dt->format($format);
+            // Zona y formato del perfil del usuario; si no tiene, los del sitio
+            return panel_format_datetime($dateTime, 'time');
         } catch (Exception $e) {
             return $dateTime;
         }
@@ -1748,14 +1822,8 @@ if (!function_exists('format_datetime')) {
     function format_datetime($dateTime)
     {
         try {
-            $dateFormat = setting('date_format', 'd/m/Y');
-            $timeFormat = setting('time_format', 'H:i');
-            $timezone = display_timezone(); // la del perfil del usuario; si no, la del sitio
-
-            $dt = $dateTime instanceof DateTime ? $dateTime : new DateTime($dateTime);
-            $dt->setTimezone(new DateTimeZone($timezone));
-
-            return $dt->format("{$dateFormat} {$timeFormat}");
+            // Zona y formato del perfil del usuario; si no tiene, los del sitio
+            return panel_format_datetime($dateTime, 'datetime');
         } catch (Exception $e) {
             return $dateTime;
         }
@@ -3352,5 +3420,73 @@ if (!function_exists('form_time_token')) {
         }
 
         return \CustomForms\Models\SpamGuard::timeToken();
+    }
+}
+
+if (!function_exists('turnstile_newsletter_script')) {
+    /**
+     * Cloudflare Turnstile en los formularios de alta de la newsletter (2026-12-23). Devuelve '' si el dominio no
+     * está en storage/turnstile.json. El script de Cloudflare solo se carga cuando alguien empieza a rellenar un
+     * formulario de alta; el widget es invisible salvo que Cloudflare dude, y entonces pide una casilla.
+     */
+    function turnstile_newsletter_script(): string
+    {
+        $key = \Screenart\Musedock\Services\Turnstile::siteKey();
+        if ($key === '') {
+            return '';
+        }
+        $k = json_encode($key);
+        return <<<HTML
+<script>
+(function () {
+  var KEY = {$k}, loading = false, ready = false, queue = [];
+  var SEL = 'form[action$="/newsletter/subscribe"]';
+  function load(cb) {
+    if (ready) { cb(); return; }
+    queue.push(cb);
+    if (loading) return;
+    loading = true;
+    window.__mdTsReady = function () { ready = true; queue.splice(0).forEach(function (f) { f(); }); };
+    var s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__mdTsReady';
+    s.async = true; s.defer = true;
+    document.head.appendChild(s);
+  }
+  function mount(f) {
+    if (!f || f.__mdTs) return;
+    f.__mdTs = { token: '', waiting: false };
+    load(function () {
+      var box = document.createElement('div');
+      box.className = 'md-turnstile';
+      box.style.margin = '.5rem 0 0';
+      f.appendChild(box);
+      window.turnstile.render(box, {
+        sitekey: KEY,
+        appearance: 'interaction-only',
+        callback: function (t) {
+          f.__mdTs.token = t;
+          if (f.__mdTs.waiting) { f.__mdTs.waiting = false; if (f.requestSubmit) f.requestSubmit(); else f.submit(); }
+        },
+        'expired-callback': function () { f.__mdTs.token = ''; },
+        'error-callback': function () { f.__mdTs.token = ''; }
+      });
+    });
+  }
+  function formOf(el) { return el && el.closest ? el.closest(SEL) : null; }
+  document.addEventListener('focusin', function (ev) { mount(formOf(ev.target)); }, true);
+  document.addEventListener('input', function (ev) { mount(formOf(ev.target)); }, true);
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target;
+    if (!f || !f.matches || !f.matches(SEL)) return;
+    mount(f);
+    if (f.__mdTs && !f.__mdTs.token) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      f.__mdTs.waiting = true;
+    }
+  }, true);
+})();
+</script>
+HTML;
     }
 }

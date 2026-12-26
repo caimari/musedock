@@ -24,7 +24,7 @@ class ProfileController
 
         // Obtener datos actuales del admin desde la BD
         $pdo = Database::connect();
-        $stmt = $pdo->prepare("SELECT id, name, email, avatar, bio, social_twitter, social_linkedin, social_github, social_website, author_page_enabled, author_slug, timezone FROM admins WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, name, email, avatar, bio, social_twitter, social_linkedin, social_github, social_website, author_page_enabled, author_slug, timezone, date_format FROM admins WHERE id = ?");
         $stmt->execute([$user['id']]);
         $admin = $stmt->fetch(\PDO::FETCH_OBJ);
 
@@ -61,11 +61,17 @@ class ProfileController
             header('Location: ' . admin_url('/profile'));
             exit;
         }
+        $df = trim((string) ($_POST['date_format'] ?? ''));
+        if ($df !== '' && !array_key_exists($df, date_format_presets())) {
+            flash('error', 'Formato de fecha no válido.');
+            header('Location: ' . admin_url('/profile'));
+            exit;
+        }
         try {
-            Database::connect()->prepare('UPDATE admins SET timezone = ? WHERE id = ?')->execute([$tz !== '' ? $tz : null, (int) $user['id']]);
-            flash('success', 'Zona horaria guardada.');
+            Database::connect()->prepare('UPDATE admins SET timezone = ?, date_format = ? WHERE id = ?')->execute([$tz !== '' ? $tz : null, $df !== '' ? $df : null, (int) $user['id']]);
+            flash('success', 'Fecha y hora guardadas.');
         } catch (\Exception $e) {
-            flash('error', 'No se pudo guardar la zona horaria.');
+            flash('error', 'No se pudo guardar la fecha y hora.');
         }
         header('Location: ' . admin_url('/profile'));
         exit;

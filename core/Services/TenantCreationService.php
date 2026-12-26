@@ -804,7 +804,8 @@ class TenantCreationService
 
         $defaults = [
             'page_url_prefix' => '',    // Sin prefijo /p/ — URLs limpias
-            'blog_url_prefix' => 'blog',
+            // Entradas en la raíz (/slug) como el resto de la red desde 2026-12-24; el listado sigue en /blog
+            'blog_url_prefix' => '',
             'posts_per_page'  => '9',   // 9 posts = grid simétrico (3x3)
             'posts_per_rss'   => '10',
             // Listados del blog por idioma (/blog, /en/blog… con hreflang): cada idioma lista lo suyo

@@ -85,8 +85,8 @@ final class Admin
                     if (Policy::site($id)===null) {
                         $ids=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['owned_sites']??[])),fn($n)=>$n>0)));
                         foreach ($ids as $site) {
-                            $s=Database::connect()->prepare("SELECT t.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.id=? AND t.status='active'"); $s->execute([$site]);
-                            if (!$s->fetchColumn()) throw new \RuntimeException('El sitio debe estar activo y pertenecer a un grupo editorial del plugin.');
+                            $s=Database::connect()->prepare("SELECT t.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.id=? AND t.status='active' AND t.is_client_domain=0"); $s->execute([$site]);
+                            if (!$s->fetchColumn()) throw new \RuntimeException('El sitio debe estar activo y pertenecer a un grupo editorial del plugin, y no ser un dominio de cliente.');
                         }
                         $r['owned_sites']=$ids;
                     }
@@ -110,11 +110,15 @@ final class Admin
                         $groups=array_values(array_unique(array_map('intval',(array)($_POST['groups']??[]))));
                         if (!$sites || !$groups || array_diff($sites,$r['owned_sites'])) throw new \RuntimeException('Selecciona grupos y sitios propios autorizados.');
                         foreach ($sites as $site) {
-                            $s=Database::connect()->prepare("SELECT g.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.id=? AND t.status='active'"); $s->execute([$site]);
+                            $s=Database::connect()->prepare("SELECT g.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.id=? AND t.status='active' AND t.is_client_domain=0"); $s->execute([$site]);
                             $group=$s->fetchColumn();
                             if ($group===false || !in_array((int)$group,$groups,true)) throw new \RuntimeException('El sitio no pertenece a los grupos seleccionados.');
                         }
                     }
+                    // Acceso de máquina (client_credentials): no hay pantalla de autorización, así que sin callback propio
+                    // se usa la dirección del propio servicio (nunca se redirige a ella).
+                    $machine=isset($_POST['service_access']);
+                    if ($machine && ($_POST['provider']??'')==='custom' && trim((string)($_POST['callback']??''))==='') $_POST['callback']=$r['url'];
                     $callback=Policy::clientCallback((string)($_POST['provider']??'custom'),(string)($_POST['callback']??''));
                     $new=$ep->oauth->createClient($id,(string)($_POST['name']??''),$callback,(array)($_POST['scopes']??[]),$sites,$groups,(string)($_POST['networks']??''));
                     $_SESSION['cms_mcp_new'][$id]=['id'=>$new['client']['id'],'secret'=>$new['secret']];
@@ -129,6 +133,7 @@ final class Admin
                     $saved['auto_approve_uploads']=isset($_POST['auto_approve_uploads']);
                     $saved['auto_approve_news_marks']=isset($_POST['auto_approve_news_marks']);
                     $ep->store->putClient($saved);
+                    if ($machine) { $saved=$ep->oauth->setService($id,$saved['id'],true,$actor); }
                     if (!empty($saved['auto_approve_editorial']) || !empty($saved['auto_approve_posts']) || !empty($saved['auto_approve_images']) || !empty($saved['auto_approve_taxonomy']) || !empty($saved['auto_approve_translations']) || !empty($saved['auto_approve_review']) || !empty($saved['auto_approve_uploads']) || !empty($saved['auto_approve_news_marks'])) {
                         $current=$ep->store->resource($id)??$r;
                         $current['enabled']=true;
@@ -139,6 +144,11 @@ final class Admin
                         $r=$current;
                         $ep->store->event($id,'resource.auto_approval.requirements.enabled',$actor,['client'=>$saved['id'],'allow_publishing'=>!empty($current['allow_publishing'])]);
                     }
+                } elseif ($action==='service_access') {
+                    $client=$ep->store->client((string)($_POST['client']??''));
+                    if (!$client || $client['resource']!==$id) throw new \RuntimeException('Cliente no encontrado.');
+                    if (!$content->actorCanConnect($id,$actor)) throw new \RuntimeException('No puedes ser titular de este acceso.');
+                    $ep->oauth->setService($id,$client['id'],($_POST['service']??'')==='on',$actor);
                 } elseif ($action==='rotate_secret' || $action==='finish_secret_rotation') {
                     $clientId=(string)($_POST['client']??'');
                     if ($action==='rotate_secret') {
@@ -154,7 +164,7 @@ final class Admin
                         if (!$selected || array_diff($selected,$r['owned_sites']??[])) throw new \RuntimeException('Selecciona sitios autorizados en Servicio y sitios.');
                         $selectedGroups=[];
                         foreach ($selected as $site) {
-                            $statement=Database::connect()->prepare("SELECT group_id FROM tenants WHERE id=? AND status='active'");
+                            $statement=Database::connect()->prepare("SELECT group_id FROM tenants WHERE id=? AND status='active' AND is_client_domain=0");
                             $statement->execute([$site]); $group=$statement->fetchColumn();
                             if (!$group) throw new \RuntimeException('El sitio debe pertenecer a un grupo editorial activo.');
                             $selectedGroups[]=(int)$group;
@@ -218,7 +228,7 @@ final class Admin
         $new=$_SESSION['cms_mcp_new'][$id]??null; unset($_SESSION['cms_mcp_new'][$id]);
         $sites=[]; $groups=[];
         if (Policy::site($id)===null) {
-            $sites=Database::connect()->query("SELECT t.id,t.name,t.domain,t.group_id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status='active' ORDER BY g.name,t.name")->fetchAll(\PDO::FETCH_ASSOC);
+            $sites=Database::connect()->query("SELECT t.id,t.name,t.domain,t.group_id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status='active' AND t.is_client_domain=0 ORDER BY g.name,t.name")->fetchAll(\PDO::FETCH_ASSOC);
             $groups=Database::connect()->query('SELECT id,name FROM domain_groups ORDER BY name')->fetchAll(\PDO::FETCH_ASSOC);
         }
         $fixedSite=Policy::site($id);

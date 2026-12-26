@@ -96,12 +96,11 @@
           </div>
         </div>
 
-        @if(($userType ?? '') === 'super_admin' && !empty($noticeLocale))
         @if(in_array($userType ?? '', ['super_admin', 'admin'], true))
         {{-- Zona horaria del perfil: las fechas del panel se muestran en ella --}}
         <div class="card mb-3">
           <div class="card-header">
-            <h5 class="card-title mb-0"><i class="bi bi-clock"></i> Zona horaria</h5>
+            <h5 class="card-title mb-0"><i class="bi bi-clock"></i> Fecha y hora</h5>
           </div>
           <div class="card-body">
             @php
@@ -112,7 +111,7 @@
             <form method="POST" action="{{ route('profile.update-timezone') }}">
               @csrf
               <div class="mb-2">
-                <label for="timezone" class="form-label">Las fechas y horas del panel se muestran en esta zona</label>
+                <label for="timezone" class="form-label">Zona horaria</label>
                 <select class="form-select" id="timezone" name="timezone">
                   <option value="" {{ $tzCurrent === '' ? 'selected' : '' }}>La del sitio ({{ $tzSite }})</option>
                   <optgroup label="Habituales">
@@ -128,10 +127,25 @@
                     @endforeach
                   </optgroup>
                 </select>
-                <div class="form-text">Ahora: {{ user_datetime(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 'd/m/Y H:i') }} ({{ display_timezone() }})</div>
+                <div class="form-text">Ahora: {{ panel_format_datetime(new \DateTimeImmutable('now', new \DateTimeZone('UTC'))) }} ({{ display_timezone() }})</div>
+              </div>
+              <div class="mb-2">
+                @php
+                  $dfCurrent = (string) ($user->date_format ?? '');
+                  $dfNow = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+                  $dfLabels = ['es' => 'Día/mes/año', 'us' => 'Mes/día/año, 12 horas (EE. UU.)', 'iso' => 'Año-mes-día (ISO)', 'de' => 'Día.mes.año', 'long' => 'Con el mes en letra'];
+                @endphp
+                <label for="date_format" class="form-label">Formato de fecha</label>
+                <select class="form-select" id="date_format" name="date_format">
+                  <option value="" {{ $dfCurrent === '' ? 'selected' : '' }}>El del sitio — {{ panel_format_datetime($dfNow, 'datetime', 'site') }}</option>
+                  @foreach($dfLabels as $dfKey => $dfLabel)
+                    <option value="{{ $dfKey }}" {{ $dfCurrent === $dfKey ? 'selected' : '' }}>{{ $dfLabel }} — {{ panel_format_datetime($dfNow, 'datetime', $dfKey) }}</option>
+                  @endforeach
+                </select>
+                <div class="form-text">Se usa en las fechas del panel que siguen tu perfil.</div>
               </div>
               <div class="d-flex justify-content-end">
-                <button type="submit" class="btn btn-primary">Guardar zona horaria</button>
+                <button type="submit" class="btn btn-primary">Guardar fecha y hora</button>
               </div>
             </form>
           </div>
@@ -139,6 +153,7 @@
 
         @endif
 
+        @if(($userType ?? '') === 'super_admin' && !empty($noticeLocale))
         {{-- Idioma de los avisos --}}
         <div class="card mb-3">
           <div class="card-header">

@@ -42,7 +42,7 @@ trait CrossPublisherScope
         if (str_starts_with($scope, 'tenant:')) {
             $tenantId = (int) substr($scope, 7);
             $pdo = Database::connect();
-            $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL");
+            $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL AND is_client_domain = 0");
             $stmt->execute([$tenantId]);
             $tenant = $stmt->fetch(\PDO::FETCH_OBJ);
             if (!$tenant) {
@@ -77,7 +77,7 @@ trait CrossPublisherScope
             SELECT t.id, t.name, t.domain, t.group_id, dg.name as group_name
             FROM tenants t
             JOIN domain_groups dg ON t.group_id = dg.id
-            WHERE t.status = 'active' AND t.group_id IS NOT NULL
+            WHERE t.status = 'active' AND t.group_id IS NOT NULL AND t.is_client_domain = 0
             ORDER BY dg.name, t.domain
         ");
         $tenants = $stmt->fetchAll(\PDO::FETCH_OBJ);

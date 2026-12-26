@@ -61,13 +61,13 @@ class ProfileController
 
         switch ($user['type']) {
             case 'super_admin':
-                $stmt = $pdo->prepare("SELECT id, name, email, avatar, timezone FROM super_admins WHERE id = ?");
+                $stmt = $pdo->prepare("SELECT id, name, email, avatar, timezone, date_format FROM super_admins WHERE id = ?");
                 $stmt->execute([$user['id']]);
                 $userData = $stmt->fetch(\PDO::FETCH_OBJ);
                 break;
 
             case 'admin':
-                $stmt = $pdo->prepare("SELECT id, name, email, avatar, timezone FROM admins WHERE id = ?");
+                $stmt = $pdo->prepare("SELECT id, name, email, avatar, timezone, date_format FROM admins WHERE id = ?");
                 $stmt->execute([$user['id']]);
                 $userData = $stmt->fetch(\PDO::FETCH_OBJ);
                 break;
@@ -132,11 +132,17 @@ class ProfileController
             header('Location: /musedock/profile');
             exit;
         }
+        $df = trim((string) ($_POST['date_format'] ?? ''));
+        if ($df !== '' && !array_key_exists($df, date_format_presets())) {
+            flash('error', 'Formato de fecha no válido.');
+            header('Location: /musedock/profile');
+            exit;
+        }
         try {
-            Database::connect()->prepare("UPDATE {$table} SET timezone = ? WHERE id = ?")->execute([$tz !== '' ? $tz : null, (int) $user['id']]);
-            flash('success', 'Zona horaria guardada.');
+            Database::connect()->prepare("UPDATE {$table} SET timezone = ?, date_format = ? WHERE id = ?")->execute([$tz !== '' ? $tz : null, $df !== '' ? $df : null, (int) $user['id']]);
+            flash('success', 'Fecha y hora guardadas.');
         } catch (\Exception $e) {
-            flash('error', 'No se pudo guardar la zona horaria.');
+            flash('error', 'No se pudo guardar la fecha y hora.');
         }
         header('Location: /musedock/profile');
         exit;

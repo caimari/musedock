@@ -107,7 +107,7 @@
                 <form class="card-body" method="post" action="/musedock/tenants/{{ $tenant->id }}/classification">
                     {!! csrf_field() !!}<input type="hidden" name="edit_client" value="1">
                     <label class="d-flex gap-2 align-items-center mb-2"><input type="checkbox" name="is_client_domain" value="1" {{ !empty($tenant->is_client_domain) ? 'checked' : '' }}> Dominio de cliente</label>
-                    <p class="small text-muted">Marca los sitios de clientes para distinguirlos en el listado. Esta etiqueta no cambia los permisos ni los grupos editoriales.</p>
+                    <p class="small text-muted">Marca los sitios que son de otra persona o empresa. Quedan fuera de la red: Cross-Publisher y las conexiones MCP de la red no los muestran ni copian artículos desde ellos o hacia ellos, aunque tengan grupo. El cliente sigue usando su panel con normalidad y puede tener su propia conexión MCP desde él.</p>
                     <label for="label-color" class="form-label">Color del dominio</label>
                     <select id="label-color" name="label_color" class="form-select mb-3">@foreach ($labelColors as $value => $label)<option value="{{ $value }}" {{ ($tenant->label_color ?? '') === $value ? 'selected' : '' }}>{{ $label }}</option>@endforeach</select>
                     <button class="btn btn-primary">Guardar clasificación</button>

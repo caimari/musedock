@@ -52,7 +52,7 @@ final class Endpoint
         $issuer=self::issuer($r);
         $this->json(200,$server?[
             'issuer'=>$issuer,'authorization_endpoint'=>$issuer.'/authorize','token_endpoint'=>$issuer.'/token','revocation_endpoint'=>$issuer.'/revoke',
-            'response_types_supported'=>['code'],'grant_types_supported'=>['authorization_code','refresh_token'],
+            'response_types_supported'=>['code'],'grant_types_supported'=>['authorization_code','refresh_token','client_credentials'],
             'code_challenge_methods_supported'=>['S256'],'token_endpoint_auth_methods_supported'=>['client_secret_basic','client_secret_post'],
             'scopes_supported'=>Policy::scopes($r['id']),'authorization_response_iss_parameter_supported'=>true,
         ]:[ 'resource'=>$r['url'],'authorization_servers'=>[$issuer],'scopes_supported'=>Policy::scopes($r['id']),'bearer_methods_supported'=>['header'],'resource_name'=>$r['name'] ]);
@@ -70,7 +70,9 @@ final class Endpoint
                 $authHeader='Basic '.base64_encode(rawurlencode($p['client_id']).':'.rawurlencode($p['client_secret']));
             }
             unset($p['client_secret']);
-            $c=$this->oauth->authenticateClient($this->resource,$authHeader);
+            $machine=($p['grant_type']??'')==='client_credentials';
+            try { $c=$this->oauth->authenticateClient($this->resource,$authHeader); }
+            catch (\Throwable $e) { if ($machine) throw new OAuthError('invalid_client','Identificador o clave no válidos.',401); throw $e; }
             if (!Network::allows($c['networks']??[],IPHelper::getRealIP())) { $this->json(403,['error'=>'network_denied']); return; }
             if ($action==='revoke') { $this->oauth->revoke($c,(string)($p['token']??'')); $this->json(200,(object)[]); }
             else {
@@ -78,9 +80,14 @@ final class Endpoint
                 // Revalidate owner before returning usable tokens. Access checks also repeat this.
                 $auth=$this->oauth->access($this->resource,$tokens['access_token']);
                 $content=new Content(Database::connect());
-                if (!$content->actorCanConnect($this->resource,$auth['grant']['actor'])) { $this->oauth->invalidateClient($c['id']); throw new \RuntimeException('Usuario ya no autorizado.'); }
+                if (!$content->actorCanConnect($this->resource,$auth['grant']['actor'])) { $this->oauth->invalidateClient($c['id']); if ($machine) throw new OAuthError('invalid_client','La persona titular del acceso ya no tiene permiso en este CMS.',401); throw new \RuntimeException('Usuario ya no autorizado.'); }
                 $this->json(200,$tokens);
             }
+        } catch (OAuthError $e) {
+            error_log('MCP token '.$this->resource.' rechazado (client_credentials): '.$e->oauthCode.': '.$e->getMessage());
+            if ($e->status===401) header('WWW-Authenticate: Basic realm="mcp"');
+            header('Cache-Control: no-store');
+            $this->json($e->status,['error'=>$e->oauthCode,'error_description'=>$e->getMessage()]);
         } catch (\Throwable $e) {
             // Diagnóstico sin secretos: motivo del rechazo, si llegó cabecera Authorization y qué campos traía el cuerpo.
             error_log('MCP token '.$this->resource.' rechazado: '.get_class($e).': '.$e->getMessage()

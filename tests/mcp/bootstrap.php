@@ -18,8 +18,8 @@ function fixture(): PDO
         CREATE TABLE settings(key TEXT,value TEXT); INSERT INTO settings VALUES('force_lang','es');
         CREATE TABLE languages(code TEXT,active INTEGER,tenant_id INTEGER,name TEXT,order_position INTEGER DEFAULT 0); INSERT INTO languages(code,active,name) VALUES('es',1,'Español');
         CREATE TABLE domain_groups(id INTEGER PRIMARY KEY,name TEXT); INSERT INTO domain_groups VALUES(10,'Propios'),(20,'Clientes');
-        CREATE TABLE tenants(id INTEGER PRIMARY KEY,name TEXT,domain TEXT,group_id INTEGER,status TEXT);
-        INSERT INTO tenants VALUES(1,'Propio A','a.example',10,'active'),(2,'Propio B','b.example',10,'active'),(3,'Cliente','client.example',20,'active');
+        CREATE TABLE tenants(id INTEGER PRIMARY KEY,name TEXT,domain TEXT,group_id INTEGER,status TEXT,is_client_domain INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO tenants(id,name,domain,group_id,status) VALUES(1,'Propio A','a.example',10,'active'),(2,'Propio B','b.example',10,'active'),(3,'Cliente','client.example',20,'active');
         CREATE TABLE super_admins(id INTEGER PRIMARY KEY,role TEXT); INSERT INTO super_admins VALUES(7,'superadmin');
         CREATE TABLE admins(id INTEGER PRIMARY KEY,tenant_id INTEGER,role TEXT,is_root_admin INTEGER); INSERT INTO admins VALUES(11,1,'admin',1);
         CREATE TABLE users(id INTEGER PRIMARY KEY,tenant_id INTEGER);

@@ -3,7 +3,11 @@ namespace Screenart\Musedock\Services\Mcp\Direct;
 
 use RuntimeException;
 
-/** Authorization Code + S256, exact resource binding, rotating one-use refresh tokens. */
+/**
+ * Authorization Code + S256, exact resource binding, rotating one-use refresh tokens.
+ * Acceso de máquina (23-12-2026, para MuseRelay): client_credentials en clientes marcados como «servicio» por quien
+ * administra la conexión. Sin refresh_token y sin caducidad del cliente: el acceso dura 1 h y el cliente pide otro.
+ */
 final class Authorization
 {
     /** Segundos durante los que repetir un refresco ya usado se trata como un reintento, no como un robo. */
@@ -127,9 +131,60 @@ final class Authorization
         if (!$c || !$c['enabled'] || $c['resource']!==$resource || !$valid) throw new RuntimeException('Cliente no autorizado.');
         return $c;
     }
+    /**
+     * Activa o desactiva el acceso de máquina (client_credentials) de un cliente. $actor es la persona del panel que
+     * lo autoriza y queda como titular: las llamadas usan sus permisos vigentes (si deja de tenerlos, se corta).
+     * Desactivarlo anula la autorización de máquina y sus accesos al momento.
+     */
+    public function setService(string $resource, string $id, bool $on, int $actor): array
+    {
+        return $this->store->atomic(function () use ($resource, $id, $on, $actor) {
+            $c=$this->store->client($id);
+            if (!$c || $c['resource']!==$resource) throw new RuntimeException('Cliente no encontrado.');
+            if ($on && $actor===0) throw new RuntimeException('Hace falta una persona del panel como titular.');
+            if (!empty($c['service']['grant']) && ($g=$this->store->grant($c['service']['grant']))) { $g['active']=false; $this->store->putGrant($g); }
+            if ($on) $c['service']=['actor'=>$actor,'since'=>time(),'grant'=>null];
+            else unset($c['service']);
+            $this->store->putClient($c);
+            $this->store->event($resource,$on?'client.service.enabled':'client.service.disabled',$actor,['client'=>$id]);
+            return $c;
+        });
+    }
+    /** Concesión de máquina: un acceso de 1 h con los permisos del cliente, sin refresh_token. */
+    private function clientCredentials(array $c, array $r, array $p): array
+    {
+        if (empty($c['service']['actor'])) throw new OAuthError('unauthorized_client','Este cliente no tiene activado el acceso de máquina (client_credentials).');
+        if (isset($p['resource']) && $p['resource']!==$r['url']) throw new OAuthError('invalid_target','Indicador de recurso no válido: usa '.$r['url'].'.');
+        $asked=trim((string)($p['scope']??''));
+        if ($asked!=='' && array_diff(preg_split('/\s+/',$asked,-1,PREG_SPLIT_NO_EMPTY),$c['scopes'])) throw new OAuthError('invalid_scope','Ámbitos fuera de los permisos de este cliente.');
+        return $this->store->atomic(function () use ($c,$r) {
+            $c=$this->store->client($c['id']);
+            $g=!empty($c['service']['grant'])?$this->store->grant($c['service']['grant']):null;
+            if (!$c['enabled']) throw new OAuthError('invalid_client','Cliente desactivado.',401);
+            if ($g && empty($g['active']) && $g['revision']===$c['revision'] && $g['resource_revision']===$r['revision'])
+                throw new OAuthError('invalid_client','El acceso de máquina se revocó en el panel. Vuelve a activarlo allí.',401);
+            if (!$g || !Policy::active($r,$c,$g)) {
+                // Primera vez o permisos/servicio cambiados en el panel (nueva revisión): autorización nueva con los
+                // permisos actuales. Una revocación manual (misma revisión) no se rehace sola: ver arriba.
+                if ($g) { $g['active']=false; $this->store->putGrant($g); }
+                $g=['id'=>bin2hex(random_bytes(24)),'client'=>$c['id'],'resource'=>$r['id'],'actor'=>(int)$c['service']['actor'],'scopes'=>array_values($c['scopes']),
+                    'revision'=>$c['revision'],'resource_revision'=>$r['revision'],'active'=>true,'created'=>time(),'service'=>true];
+                $this->store->putGrant($g);
+                $c['service']['grant']=$g['id']; $this->store->putClient($c);
+                $this->store->event($r['id'],'client.service.grant',$g['actor'],['client'=>$c['id']]);
+            }
+            $raw='cms_access_'.bin2hex(random_bytes(32));
+            $this->store->run('INSERT INTO tokens(hash,type,family,data) VALUES(?,?,?,?)',[hash('sha256',$raw),'access',bin2hex(random_bytes(24)),Store::json(['grant'=>$g['id'],'client'=>$c['id'],'resource'=>$r['url'],'expires'=>time()+3600,'used'=>false])]);
+            return ['access_token'=>$raw,'token_type'=>'Bearer','expires_in'=>3600,'scope'=>implode(' ',$g['scopes'])];
+        });
+    }
     public function exchange(array $c, array $p): array
     {
         $r=$this->store->resource($c['resource']);
+        if (($p['grant_type']??'')==='client_credentials') {
+            if (!$r || !$r['enabled']) throw new OAuthError('invalid_client','Servicio desactivado.',401);
+            return $this->clientCredentials($c,$r,$p);
+        }
         if (!$r || !$r['enabled'] || ($p['resource']??'')!==$r['url']) throw new RuntimeException('Recurso OAuth no autorizado.');
         $failure=null; $diedGrant=null;
         $result=$this->store->atomic(function () use ($c,$p,$r,&$failure,&$diedGrant) {

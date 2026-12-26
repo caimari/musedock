@@ -48,10 +48,11 @@ final class Content
     {
         $fixed=Policy::site($r['id']);
         if ($fixed!==null) return !Policy::news($r['id']) || Endpoint::tenantPluginActive($fixed) ? [$fixed] : [];
+        // Client domains never belong to the network, whatever the allowlists say; they use their own tenant connection.
         // Resource-owned sites and client sites are separate, explicit allowlists.
         $ids=array_values(array_intersect($r['owned_sites']??[], $c['sites']??[]));
         if (!$ids) return [];
-        $rows=$this->query('SELECT t.id,t.group_id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status=? AND t.id IN ('.implode(',',array_fill(0,count($ids),'?')).')',array_merge(['active'],$ids));
+        $rows=$this->query('SELECT t.id,t.group_id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status=? AND t.is_client_domain=0 AND t.id IN ('.implode(',',array_fill(0,count($ids),'?')).')',array_merge(['active'],$ids));
         return array_values(array_map(fn($t)=>(int)$t['id'],array_filter($rows,fn($t)=>in_array((int)$t['group_id'],$c['groups']??[],true) && (!Policy::news($r['id']) || Endpoint::tenantPluginActive((int)$t['id'])))));
     }
     public function assertSite(array $r, array $c, int $site): void
@@ -298,7 +299,7 @@ final class Content
             $row=$this->query("SELECT {$cols} FROM blog_posts WHERE tenant_id=? AND slug=? AND deleted_at IS NULL",[(int)$tenant,$slug])[0]??null;
         } else throw new RuntimeException('Indica post_id o source_url del artículo original.');
         if (!$row || $row['status']!=='published' || ($row['visibility']??'public')!=='public' || empty($row['tenant_id'])) throw new RuntimeException('Artículo original no encontrado o no publicado.');
-        if (!$this->query("SELECT id FROM tenants WHERE id=? AND status='active'",[(int)$row['tenant_id']])) throw new RuntimeException('El sitio del original no está activo.');
+        if (!$this->query("SELECT id FROM tenants WHERE id=? AND status='active' AND is_client_domain=0",[(int)$row['tenant_id']])) throw new RuntimeException('El sitio del original no está activo o no forma parte de la red.');
         return $row;
     }
     /**
@@ -309,7 +310,7 @@ final class Content
     {
         $src=$this->summarySource($args); $from=(int)$src['tenant_id'];
         if ($from===$site) throw new RuntimeException('El destino debe ser otro sitio.');
-        if (!$this->query("SELECT id FROM tenants WHERE id=? AND status='active' AND group_id IS NOT NULL",[$site])) throw new RuntimeException('El destino debe ser un medio activo de un grupo editorial.');
+        if (!$this->query("SELECT id FROM tenants WHERE id=? AND status='active' AND group_id IS NOT NULL AND is_client_domain=0",[$site])) throw new RuntimeException('El destino debe ser un medio activo de un grupo editorial.');
         if ($checkQueue && $this->query("SELECT id FROM cross_publish_queue WHERE source_post_id=? AND source_tenant_id=? AND target_tenant_id=? AND status IN ('pending','processing')",[(int)$src['id'],$from,$site])) throw new RuntimeException('Ya hay un encargo en cola para ese medio.');
         if ($this->query('SELECT id FROM cross_publish_relations WHERE source_post_id=? AND source_tenant_id=? AND target_tenant_id=?',[(int)$src['id'],$from,$site])) throw new RuntimeException('Ese medio ya tiene una versión de este artículo.');
         $skip=!empty($args['skip_delay']);

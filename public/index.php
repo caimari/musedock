@@ -423,11 +423,11 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 //
 // CSP con unsafe-inline necesario para AdminLTE y otros plugins que usan inline styles/scripts
 // TODO: Migrar a nonces o hashes para mayor seguridad
-$cspScriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://code.jquery.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://adservice.google.com https://*.googletagservices.com https://*.googleadservices.com https://www.googletagmanager.com https://*.adtrafficquality.google https://*.google.com https://*.doubleclick.net";
+$cspScriptSrc = "'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://code.jquery.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://adservice.google.com https://*.googletagservices.com https://*.googleadservices.com https://www.googletagmanager.com https://*.adtrafficquality.google https://*.google.com https://*.doubleclick.net https://challenges.cloudflare.com";
 $cspStyleSrc = "'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com";
-$cspConnectSrc = "'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com";
+$cspConnectSrc = "'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com";
 // Reproductores de audio incrustados (SoundCloud, Spotify, Bandcamp, Apple Music) junto a los de vídeo
-$cspFrameSrc = "'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://open.spotify.com https://bandcamp.com https://embed.music.apple.com https://*.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.adtrafficquality.google";
+$cspFrameSrc = "'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://open.spotify.com https://bandcamp.com https://embed.music.apple.com https://*.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.adtrafficquality.google https://challenges.cloudflare.com";
 $cspImgSrc = "'self' data: https:";
 
 // CSP dinámica: buscar tenant por HTTP_HOST y añadir dominios de su JS personalizado

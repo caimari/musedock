@@ -58,7 +58,7 @@ class PageController
         if (str_starts_with($scope, 'tenant:')) {
             $tenantId = (int) substr($scope, 7);
             $pdo = Database::connect();
-            $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL");
+            $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL AND is_client_domain = 0");
             $stmt->execute([$tenantId]);
             $tenant = $stmt->fetch(\PDO::FETCH_OBJ);
             if (!$tenant) {
@@ -92,7 +92,7 @@ class PageController
             SELECT t.id, t.name, t.domain, t.group_id, dg.name as group_name
             FROM tenants t
             JOIN domain_groups dg ON t.group_id = dg.id
-            WHERE t.status = 'active' AND t.group_id IS NOT NULL
+            WHERE t.status = 'active' AND t.group_id IS NOT NULL AND t.is_client_domain = 0
             ORDER BY dg.name, t.domain
         ");
         $tenants = $stmt->fetchAll(\PDO::FETCH_OBJ);
@@ -270,7 +270,7 @@ public function create()
     if (!empty($_GET['tenant_id']) && is_cross_publisher_active()) {
         $tenantId = (int) $_GET['tenant_id'];
         $pdo = Database::connect();
-        $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL");
+        $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL AND is_client_domain = 0");
         $stmt->execute([$tenantId]);
         $targetTenant = $stmt->fetch(\PDO::FETCH_OBJ);
     }
@@ -296,7 +296,7 @@ public function store()
     unset($data['tenant_id']);
     if ($tenantIdFromForm && is_cross_publisher_active()) {
         $pdo = Database::connect();
-        $stmt = $pdo->prepare("SELECT id FROM tenants WHERE id = ? AND group_id IS NOT NULL");
+        $stmt = $pdo->prepare("SELECT id FROM tenants WHERE id = ? AND group_id IS NOT NULL AND is_client_domain = 0");
         $stmt->execute([$tenantIdFromForm]);
         if ($stmt->fetch()) {
             $data['tenant_id'] = $tenantIdFromForm;
@@ -507,7 +507,7 @@ public function edit($id)
     $editingTenant = null;
     if (!empty($page->tenant_id) && is_cross_publisher_active()) {
         $pdo2 = Database::connect();
-        $stmt2 = $pdo2->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL");
+        $stmt2 = $pdo2->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL AND is_client_domain = 0");
         $stmt2->execute([$page->tenant_id]);
         $editingTenant = $stmt2->fetch(\PDO::FETCH_OBJ) ?: null;
     }

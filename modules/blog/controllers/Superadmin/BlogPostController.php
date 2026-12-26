@@ -194,7 +194,7 @@ class BlogPostController
         if (!empty($_GET['tenant_id']) && is_cross_publisher_active()) {
             $tenantId = (int) $_GET['tenant_id'];
             $pdo = Database::connect();
-            $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL");
+            $stmt = $pdo->prepare("SELECT id, name, domain FROM tenants WHERE id = ? AND group_id IS NOT NULL AND is_client_domain = 0");
             $stmt->execute([$tenantId]);
             $targetTenant = $stmt->fetch(\PDO::FETCH_OBJ);
             if ($targetTenant) {

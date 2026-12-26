@@ -3435,5 +3435,6 @@ document.addEventListener('DOMContentLoaded', function() {
     document.addEventListener('input', function (ev) { proof(ev.target && ev.target.form); }, true);
   })();
   </script>
+  {!! function_exists('turnstile_newsletter_script') ? turnstile_newsletter_script() : '' !!}
 </body>
 </html>

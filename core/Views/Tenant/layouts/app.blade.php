@@ -10,6 +10,8 @@
   
   <!-- AdminKit CSS (incluye Bootstrap 5) -->
 	  <link href="/assets/superadmin/css/app.css" rel="stylesheet">
+	  <link href="/assets/superadmin/css/bootstrap-modal.css?v=2" rel="stylesheet">
+	  <link href="/assets/superadmin/css/bootstrap-utilities.css?v=1" rel="stylesheet">
 	  <link href="/assets/superadmin/css/pagination.css" rel="stylesheet">
 	  <link href="/assets/superadmin/css/alerts.css?v=2" rel="stylesheet">
 	  <link rel="preload" href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6" as="font" type="font/woff2" crossorigin>
@@ -891,7 +893,7 @@ function generate_id($prefix = 'menu-') {
 <script src="/assets/superadmin/js/sidebar-position.js?v=1" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="/assets/js/md-dialogs.js?v=1"></script>
+<script src="/assets/js/md-dialogs.js?v=2"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <!-- Sistema de Notificaciones -->
 @if($__multiTenantEnabled)

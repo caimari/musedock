@@ -784,6 +784,11 @@ class NewsletterController
         if ($ft === '' || !hash_equals(strrev($ft), $js)) {
             $why[] = 'sin prueba de JavaScript';
         }
+        // Cloudflare Turnstile (2026-12-23), solo en los dominios de storage/turnstile.json: frena los navegadores
+        // automáticos que sí ejecutan JavaScript (bombardeo de altas con correos ajenos, calentadores de buzones).
+        if ($why === [] && \Screenart\Musedock\Services\Turnstile::verifyRequest($ip) === false) {
+            $why[] = 'Turnstile no superado';
+        }
         $age = $G::tokenAge(is_scalar($_POST[$G::TOKEN_FIELD] ?? null) ? (string) $_POST[$G::TOKEN_FIELD] : null);
         if ($age === null) {
             $why[] = 'sin sello de tiempo';

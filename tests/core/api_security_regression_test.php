@@ -43,8 +43,8 @@ function activeKey(array $extra = []): ApiKey {
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->sqliteCreateFunction('NOW', static fn() => date('Y-m-d H:i:s'));
 $GLOBALS['__musedock_pdo'] = $db;
-$db->exec("CREATE TABLE tenants(id INTEGER PRIMARY KEY, name TEXT, domain TEXT, group_id INTEGER, status TEXT, storage_used_bytes INTEGER DEFAULT 100);
-    INSERT INTO tenants VALUES(1,'Own','one.example',10,'active',100),(2,'Own two','two.example',10,'active',100),(3,'Private','private.example',20,'active',100);
+$db->exec("CREATE TABLE tenants(id INTEGER PRIMARY KEY, name TEXT, domain TEXT, group_id INTEGER, status TEXT, storage_used_bytes INTEGER DEFAULT 100, is_client_domain INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO tenants(id,name,domain,group_id,status,storage_used_bytes) VALUES(1,'Own','one.example',10,'active',100),(2,'Own two','two.example',10,'active',100),(3,'Private','private.example',20,'active',100);
     CREATE TABLE api_keys(id INTEGER PRIMARY KEY, tenant_id INTEGER, domain_group_id INTEGER, name TEXT, is_active INTEGER, rate_limit INTEGER, request_count_minute INTEGER, last_request_at TEXT, last_used_at TEXT, permissions TEXT);
     INSERT INTO api_keys(id,tenant_id,name,is_active,rate_limit,request_count_minute) VALUES(1,1,'Own key',1,2,0),(3,3,'Secret foreign key',1,2,0);
     CREATE TABLE api_tool_logs(api_key_id INTEGER,tenant_id INTEGER,tool_name TEXT,success INTEGER,duration_ms INTEGER,created_at TEXT);
