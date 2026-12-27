@@ -48,6 +48,7 @@ $property->setValue(null,$driver==='pgsql'?new \Screenart\Musedock\Database\Driv
 require_once APP_ROOT.'/modules/musedock-forms/src/Forms.php';
 require_once dirname(__DIR__).'/src/Passwords.php';
 require_once dirname(__DIR__).'/src/Members.php';
+require_once dirname(__DIR__).'/src/UserMenu.php';
 require_once dirname(__DIR__).'/src/Controller.php';
 (require APP_ROOT.'/modules/musedock-forms/migrate.php')($db);
 (require dirname(__DIR__).'/migrate.php')($db);

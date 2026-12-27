@@ -8,4 +8,9 @@ if(function_exists('add_filter'))add_filter('the_content',static function($html)
     },$html);
 },15);
 require_once __DIR__.'/../module-menu-helper.php';
-register_module_admin_menu(['module_slug'=>'musedock-forms','menu_slug'=>'musedock-forms','title'=>'MuseDock Forms','superadmin_url'=>'/musedock/modules','tenant_url'=>'/md-forms/manage','icon'=>'bi-ui-checks','icon_type'=>'bi','order'=>62,'show_in_superadmin'=>false,'permission'=>'custom_forms.manage']);
+// Con Members activo en el sitio, los formularios son una pestaña suya; sin él, tienen su propia entrada en el menú.
+(static function (): void {
+    $tenant=(int)(function_exists('tenant_id')?(tenant_id()??0):0);$inMembers=false;
+    if($tenant>0)try{$inMembers=(bool)\MuseDockForms\Forms::query("SELECT 1 FROM tenant_modules tm JOIN modules m ON m.id=tm.module_id WHERE m.slug='musedock-members' AND m.active=1 AND tm.enabled=1 AND tm.tenant_id=?",[$tenant])->fetchColumn();}catch(\Throwable $e){$inMembers=false;}
+    register_module_admin_menu(['module_slug'=>'musedock-forms','menu_slug'=>'musedock-forms','title'=>'MuseDock Forms','superadmin_url'=>'/musedock/modules','tenant_url'=>'{admin_path}/forms','icon'=>'bi-ui-checks','icon_type'=>'bi','order'=>62,'show_in_superadmin'=>false,'show_in_tenant'=>!$inMembers,'permission'=>'custom_forms.manage']);
+})();

@@ -1,7 +1,11 @@
 @extends('layouts.app')
 @section('title', $title)
 @section('content')
-<p class="m-3"><a class="btn btn-outline-primary" href="{{ preg_replace('~/(?:settings/mcp|mcp/direct)$~', '', $base) }}/settings/mcp/instructions">{{ __('mcp_instructions.title') }}</a></p>
+<p class="m-3"><a class="btn btn-outline-primary" href="{{ preg_replace('~/(?:settings/mcp|mcp/direct)$~', '', $base) }}/settings/mcp/instructions">{{ __('mcp_instructions.title_site', ['site' => $_SERVER['HTTP_HOST'] ?? '']) }}</a>
+@foreach(\Screenart\Musedock\Services\Mcp\Direct\SiteInstructions::managers() as $manager)
+<a class="btn btn-outline-primary" href="{{ $manager['url'] }}">{{ __('mcp_instructions.other_sites', ['name' => $manager['label']]) }}</a>
+@endforeach
+</p>
 <style>
 .mcp-access-sites { display:block;min-width:0;width:100%;box-sizing:border-box;padding:18px;border:1px solid #e2e8f0;border-radius:10px;background:#fafbfd; }
 .mcp-access-sites > h4 { float:none!important;display:block;width:auto;margin:0 0 14px;text-align:left; }

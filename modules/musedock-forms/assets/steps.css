@@ -1,0 +1,14 @@
+.md-step[hidden]{display:none!important}
+.md-progress{display:flex;align-items:center;gap:14px;margin:0 0 22px;font-size:.88rem;opacity:.85}
+.md-progress>span:first-child{white-space:nowrap}
+.md-bar{flex:1;height:5px;border-radius:9px;background:rgba(0,0,0,.1);overflow:hidden}
+.md-bar i{display:block;height:100%;border-radius:9px;background:var(--md-accent,#c44600);transition:width .25s}
+.md-step{border:0!important;padding:0!important}
+.md-step h2{margin:0 0 10px;font-size:1.35rem}
+.md-step-nav{display:flex;justify-content:flex-end;gap:12px;margin-top:26px}
+.md-step-nav button{margin:0!important;border-radius:999px;padding:12px 28px}
+.md-step-nav .md-back{background:transparent!important;color:inherit!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);margin-right:auto!important}
+.md-step fieldset{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 14px;border:0!important;padding:0!important;margin:0}
+.md-step input:not([type=checkbox]),.md-step select,.md-step textarea{border-color:#cfc9c0;border-radius:8px}
+
+.md-req{font-size:.78rem;font-weight:600;color:#b3261e;margin-left:4px;white-space:nowrap}

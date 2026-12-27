@@ -110,11 +110,7 @@
                 <a href="/{{ admin_path() }}/dashboard">{{ $__en ? 'Admin panel' : 'Panel de administración' }}</a>
             @endif
             <hr>
-            @if($__ho['kind'] === 'member')
-                <form method="post" action="/members/logout">{!! csrf_field() !!}<button class="ho-out">{{ $__en ? 'Log out' : 'Cerrar sesión' }}</button></form>
-            @else
-                <a class="ho-out" href="/{{ admin_path() }}/logout">{{ $__en ? 'Log out' : 'Cerrar sesión' }}</a>
-            @endif
+            <form method="post" action="/members/logout">{!! csrf_field() !!}<button class="ho-out">{{ $__en ? 'Log out' : 'Cerrar sesión' }}</button></form>
         </div>
     </details>
     <script>document.addEventListener('click',function(e){document.querySelectorAll('details.ho-user[open]').forEach(function(d){if(!d.contains(e.target))d.removeAttribute('open')})});</script>

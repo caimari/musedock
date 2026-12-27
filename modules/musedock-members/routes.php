@@ -11,8 +11,15 @@ Route::get('/members/directory','MuseDockMembers\Controller@directory');
 Route::get('/members/reset','MuseDockMembers\Controller@reset');
 Route::post('/members/reset','MuseDockMembers\Controller@requestReset');
 Route::post('/members/reset-password','MuseDockMembers\Controller@resetPassword');
-Route::get('/members/manage','MuseDockMembers\Controller@admin')->middleware('auth');
-Route::get('/members/manage/{id}','MuseDockMembers\Controller@detail')->middleware('auth');
+// Gestión dentro del panel del sitio; las direcciones antiguas redirigen.
+if((int)(tenant_id()??0)>0){
+    Route::get('/'.trim(admin_path(),'/').'/members','MuseDockMembers\Controller@admin')->middleware('auth');
+    Route::get('/'.trim(admin_path(),'/').'/members/{id}','MuseDockMembers\Controller@detail')->middleware('auth');
+    Route::get('/members/manage','MuseDockMembers\Controller@legacy')->middleware('auth');
+    Route::get('/members/manage/{id}','MuseDockMembers\Controller@legacy')->middleware('auth');
+}else{
+    Route::get('/members/manage','MuseDockMembers\Controller@admin')->middleware('auth');
+}
 Route::post('/members/review/{id}','MuseDockMembers\Controller@review')->middleware('auth');
 
 Route::get('/members/photo/{id}','MuseDockMembers\Controller@photo');

@@ -102,6 +102,13 @@
         "list_help": "Lista artículos con datos pendientes, solo de los sitios autorizados. Incluye totales por estado y destaca los publicados o programados. No devuelve las notas privadas."
     },
     "mcp_instructions": {
+        "title_site": "Instrucciones de :site",
+        "other_sites": "Instrucciones de los demás medios (:name)",
+        "receives": "Lo que recibe la IA",
+        "receives_help": "Este es el texto exacto que recibe la IA de este sitio, según lo guardado.",
+        "receives_own": "Lo propio de este sitio",
+        "receives_group": "Guía común: :name",
+        "receives_none": "Nada por ahora. La IA trabaja sin instrucciones propias hasta que actives un texto.",
         "title": "Instrucciones del MCP",
         "enabled": "Enviar estas instrucciones a la IA",
         "body": "Instrucciones en Markdown",
@@ -111,7 +118,7 @@
         "back": "Volver a conexiones MCP",
         "intro": "Estas instrucciones pertenecen a este sitio y se aplican a sus conexiones MCP. No cambian los permisos ni autorizan a publicar.",
         "help": "Guía de uso: instrucciones del MCP",
-        "help_body": "Escribe las reglas del sitio y activa el envío a la IA. Un texto vacío o un interruptor apagado no aporta instrucciones. El asistente las consulta con get_site_instructions(site_id). Cross Publisher puede añadir las del grupo; se devuelven primero las del grupo y después las del sitio. Si chocan, manda el sitio. Reconecta ChatGPT para actualizar el catálogo y pide que lea las instrucciones antes de trabajar.",
+        "help_body": "Escribe las reglas del sitio y activa el envío a la IA. Un texto vacío o un interruptor apagado no aporta instrucciones. El asistente las consulta con get_site_instructions(site_id). Si tu red tiene una guía común, la IA la recibe antes que este texto; si chocan, manda este. Reconecta ChatGPT para actualizar el catálogo y pide que lea las instrucciones antes de trabajar.",
         "example": "Ejemplo para una protectora: escribe con cercanía, verifica los requisitos de adopción, no inventes la salud ni el carácter de un animal y guarda las fuentes en Fuentes y notas.",
         "forbidden": "No puedes consultar ni editar las instrucciones de otro sitio.",
         "too_long": "El texto admite hasta 200.000 caracteres.",

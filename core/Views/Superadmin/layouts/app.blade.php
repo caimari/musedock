@@ -234,6 +234,8 @@
 	  </style>
 @stack('styles')
 @stack('meta')
+{{-- Después de los estilos de cada pantalla: flechas de los desplegables y tarjetas --}}
+<link rel="stylesheet" href="/assets/superadmin/css/panel-base.css?v=3">
 <link rel="stylesheet" href="/assets/superadmin/css/sidebar-resize.css?v=2">
 <script src="/assets/superadmin/js/sidebar-resize.js?v=2"></script>
 </head>

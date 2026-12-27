@@ -93,8 +93,9 @@ class SpamGuard
      * @param array    $data       Campos enviados (name, email, message… y _ft/_hp_web)
      * @param int|null $tokenAge   Resultado de tokenAge()
      * @param array    $counts     ['ip_10m' => int, 'ip_24h' => int, 'email_24h' => int] envíos previos
+     * @param string|null $siteHost Dominio de la web (por defecto, el de la petición)
      */
-    public static function evaluate(array $data, ?int $tokenAge, array $counts = []): array
+    public static function evaluate(array $data, ?int $tokenAge, array $counts = [], ?string $siteHost = null): array
     {
         $hard = [];
         $soft = [];
@@ -143,6 +144,12 @@ class SpamGuard
             $domain = substr(strrchr($email, '@'), 1);
             if (in_array($domain, self::DISPOSABLE, true)) {
                 $hard[] = 'correo temporal';
+            }
+            // Los bots se inventan nombre@<dominio de la web> (brittney@musedock.com): nadie de verdad
+            // escribe al formulario de una web desde una dirección de esa misma web.
+            $site = self::siteHost($siteHost);
+            if ($site !== '' && $domain !== '' && ($domain === $site || str_ends_with($site, '.' . $domain) || str_ends_with($domain, '.' . $site))) {
+                $hard[] = 'correo con el dominio de la propia web';
             }
         }
 

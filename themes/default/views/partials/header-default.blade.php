@@ -103,6 +103,7 @@
                             </div>
                         </div>
                     @endif
+                    @include('partials._user-menu')
 
                     @if(menu_has_items('nav'))
                     <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Abrir menú">

@@ -1,0 +1,44 @@
+/*!
+ * MuseDock · base común de los paneles (superadmin y sitios).
+ * Se carga DESPUÉS de @stack('styles') a propósito: las pantallas no tienen que arreglar nada.
+ *
+ * 1. Desplegables: app.css solo dibuja la flecha en .form-select, y cualquier `background:#fff`
+ *    de un módulo la borra. Aquí la flecha es siempre la misma, con o sin clase.
+ * 2. Tarjetas, rejillas y espacios: .md-card, .md-grid, .md-checks, .md-actions, .md-stack.
+ */
+
+/* ---------- 1. Desplegables ---------- */
+:where(select:not(.form-select,.tox select,.flatpickr-monthDropdown-months)){padding:.4rem .85rem;border:1px solid #ced4da;border-radius:.3rem;background-color:#fff;color:#495057;line-height:1.5;max-width:100%}
+select:not([multiple]):not([size]):not(.tox select,.flatpickr-monthDropdown-months),
+select[size="1"]:not([multiple]){
+    -webkit-appearance:none!important;-moz-appearance:none!important;appearance:none!important;
+    background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23495057' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E")!important;
+    background-repeat:no-repeat!important;background-position:right .8rem center!important;background-size:14px 11px!important;
+    padding-right:2.4rem!important;text-overflow:ellipsis}
+select.form-select.form-select-sm:not([multiple]):not([size]){background-position:right .55rem center!important;background-size:11px 9px!important;padding-right:1.6rem!important}
+select:disabled{background-color:#e9ecef}
+
+/* ---------- 2. Tarjetas y espacios ---------- */
+.md-stack>*{margin:0 0 1.5rem}
+.md-stack>:last-child{margin-bottom:0}
+.md-card{background:#fff;border:1px solid #e3e6ea;border-radius:.65rem;box-shadow:0 1px 3px rgba(33,40,50,.06);overflow:hidden}
+.md-card>header,details.md-card>summary{padding:1rem 1.5rem;background:#f8f9fb;border-bottom:1px solid #e9ecef}
+.md-card>header h2,.md-card>header h3,details.md-card>summary{margin:0;font-size:1.05rem;font-weight:600;line-height:1.35;color:#212529}
+.md-card>header p{margin:.25rem 0 0;color:#6c757d;font-size:.88rem}
+details.md-card>summary{cursor:pointer}
+details.md-card:not([open])>summary{border-bottom:0}
+.md-card>.md-card-body{padding:1.5rem}
+.md-card-body>:first-child{margin-top:0}
+.md-card-body>:last-child{margin-bottom:0}
+.md-card h4{font-size:.95rem;font-weight:600;margin:1.75rem 0 .75rem;padding-top:1.25rem;border-top:1px solid #eef0f3}
+.md-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:1.1rem 1.5rem;align-items:end}
+.md-grid>label,.md-grid>p{margin:0}
+.md-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:.7rem 1.5rem;margin-top:1.25rem}
+.md-checks>label{display:flex;align-items:flex-start;gap:.5rem;margin:0;font-weight:400;line-height:1.45}
+.md-checks>label>input{flex:none;margin:.2rem 0 0!important}
+.md-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1.25rem}
+.md-savebar{position:sticky;bottom:0;z-index:5;display:flex;justify-content:flex-end;padding:.9rem 1.5rem;background:rgba(255,255,255,.96);border:1px solid #e3e6ea;border-radius:.65rem;box-shadow:0 -4px 14px rgba(33,40,50,.07)}
+.md-data{display:grid;grid-template-columns:minmax(140px,240px) 1fr;margin:0}
+.md-data dt,.md-data dd{margin:0;padding:.6rem 0;border-bottom:1px solid #eef0f3;overflow-wrap:anywhere}
+.md-data dt{color:#6c757d;font-weight:500;padding-right:1rem}
+@media(max-width:575.98px){.md-card>header,details.md-card>summary,.md-card>.md-card-body{padding:1rem}.md-data{grid-template-columns:1fr}.md-data dt{border:0;padding-bottom:0}}

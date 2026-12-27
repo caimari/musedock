@@ -46,8 +46,8 @@ class AuthController
         $target = $_SESSION['auth_return_to'] ?? null;
         unset($_SESSION['auth_return_to']);
 
-        if ($target === '/organizer/festivals') {
-            return $target; // el administrador entra por el login de socios y va a su panel de organizador
+        if ($target === '/organizer/festivals' || $target === '/') {
+            return $target; // el administrador entra por el login de socios: portal de organizador o portada de la web
         }
         if (is_string($target) && (str_starts_with($target, '/oauth/authorize?') || str_starts_with($target, '/mcp-auth/cms/authorize?')) && !preg_match('/[\r\n]/', $target)) {
             return $target;
@@ -405,7 +405,8 @@ class AuthController
         exit;
     }
 
- public function logout()
+ /** $to: ruta interna de vuelta cuando se sale desde la web pública; vacío = login del panel. */
+ public function logout(string $to = '')
 {
     SessionSecurity::startSession();
 
@@ -440,6 +441,10 @@ class AuthController
     // Nueva sesión para flash message (la sesión PHP sigue activa)
     if (session_status() !== PHP_SESSION_ACTIVE) {
         session_start();
+    }
+    if (preg_match('#^/(?!/)[a-z0-9/_-]*$#iD', $to)) {
+        header('Location: ' . $to, true, 303);
+        exit;
     }
     flash('logout_success', 'Has cerrado sesión correctamente.');
     header("Location: /" . admin_path() . "/login");

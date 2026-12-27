@@ -1,7 +1,7 @@
 {
   "name": "MuseDock Members",
   "slug": "musedock-members",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "MuseDock",
   "description": "Cuentas de socios, aprobación, perfiles privados e importación Ultimate Member.",
   "active": true,
@@ -20,12 +20,27 @@
     "custom_forms.manage"
   ],
   "changelog": {
+    "1.1.0": [
+      "Alta por pantallas según el formulario; si hay un error se conserva lo escrito.",
+      "Pestaña Formularios dentro de Members y enganche musedock_members_panel_tabs para añadir otras.",
+      "Si la cuenta no necesita aprobación, la persona entra al terminar el alta.",
+      "Enganches musedock_members_account_fields y musedock_members_basic_directory.",
+      "Ficha privada del socio legible, en tarjeta, en lugar de JSON.",
+      "Menú de usuario en la cabecera del sitio (círculo con foto o inicial y desplegable, también en el menú móvil). Los temas lo pintan con theme_user_menu y otros módulos añaden secciones con musedock_members_user_menu.",
+      "Corregido: el administrador que entra desde /members/login se queda en la web (portada); solo va a /organizer/festivals si el sitio tiene ese portal. Al salir desde la web, socio o administrador, se vuelve a /members/login.",
+      "El alta señala con texto qué datos son obligatorios.",
+      "El shortcode [musedock-member view=\"register\"] admite type=\"…\" para mostrar el alta de un tipo concreto.",
+      "musedock_members_reviewed recibe también el estado anterior."
+    ],
     "pendiente (auditoría 2026-11-30)": [
       "Seguridad: el acceso de administradores desde /members/login aplica antes RateLimiter::checkDual (mismo identificador que el login del panel) y suma incrementDual al fallar; comparte el bloqueo por cuenta del panel.",
       "Seguridad: límite por cuenta en el login de socios (10 fallos / 15 min desde cualquier IP), además del límite por IP."
     ],
     "1.0.0": [
       "Implementación propia para CMS, datos y acceso aislados por tenant."
+    ],
+    "1.0.2": [
+      "La gestión de socios se abre dentro del panel del sitio (/{admin}/members), como el resto de módulos; /members/manage redirige. Estado actual preseleccionado, etiquetas en el idioma del panel y aviso cuando no hay socios."
     ],
     "1.0.1": [
       "Enganches opcionales y genéricos para vistas, formulario de alta, validación, estado y resultado de registro; alta transaccional con ID exacto de solicitud; avisos de actualización y revisión. Sin proveedores conserva cuentas, sesiones y comportamiento.",

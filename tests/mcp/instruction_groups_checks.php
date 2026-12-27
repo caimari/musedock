@@ -46,5 +46,16 @@ $service->toggle($technology,7);ok(array_column($own->layers(1),'body')===['Site
 $service->delete($technology);ok(!$db->query('SELECT group_id FROM cross_publish_instruction_group_sites WHERE site_id=1')->fetchColumn(),'deleting group leaves sites without instruction group');
 $service->delete($empty);$m->up($db);ok($service->one($empty)===null,'deleted imported group is not resurrected by later migrations');
 ok($db->query('SELECT id,group_id FROM tenants ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)===$publication,'all style actions preserve publication membership');
-IntegrationRegistry::reset();ok(array_column($own->layers(1),'body')===['Site rule'],'core works without Cross Publisher');
+// Pantalla por sitio: guía común + texto propio.
+$guide=$service->save(0,['name'=>'Guide','body'=>'Guide rules','enabled'=>1],7);
+$service->assign(1,$guide,0);ok(array_column($own->layers(1),'body')===['Guide rules','Site rule'],'assigning a guide adds it before the site text');
+rejects(fn()=>$service->assign(1,0,0),'stale assignment screen cannot overwrite a newer one');rejects(fn()=>$service->assign(1,999999,$guide),'unknown guide rejected');rejects(fn()=>$service->assign(999999,$guide,0),'unknown site rejected');
+$row=fn(int $id)=>array_values(array_filter($service::overview($service->sites(),$service->all(),$own->states()),fn($s)=>(int)$s['id']===$id))[0];
+ok($row(1)['receives']==='both','overview: guide and own text');$own->save(1,['body'=>'Site rule'],7);ok($row(1)['own']==='off'&&$row(1)['receives']==='group','overview: own text written but off');
+$service->toggle($guide,7);ok($row(1)['guide']==='off'&&$row(1)['receives']==='none'&&$own->layers(1)===[],'overview matches what AI receives when everything is off');
+foreach([1,2,3] as $id){$hit=array_filter($service->sites(),fn($s)=>(int)$s['id']===$id);if(!$hit)continue;$l=array_map(fn($x)=>$x['source']==='site'?'own':'group',$own->layers($id));ok($row($id)['receives']===(count($l)===2?'both':($l[0]??'none')),'overview equals real layers for site '.$id);}
+$service->assign(1,0,$guide);ok($row(1)['guide']==='none','guide removed from site');$own->save(1,['body'=>'Site rule','enabled'=>1],7);
+$db->exec('UPDATE tenants SET is_client_domain=1 WHERE id=1');rejects(fn()=>$service->assign(1,$guide,0),'client domains cannot be managed from the network');ok(array_column($own->layers(1),'body')===['Site rule'],'client domain keeps its own instructions');$db->exec('UPDATE tenants SET is_client_domain=0 WHERE id=1');
+ok(SiteInstructions::managers()[0]['url']==='/musedock/cross-publisher/instruction-groups','extension offers its management screen');
+IntegrationRegistry::reset();ok(array_column($own->layers(1),'body')===['Site rule'],'core works without Cross Publisher');ok(SiteInstructions::managers()===[],'no extension screen without Cross Publisher');
 echo "PASS: {$n} instruction-group checks; SQLite in memory.\n";

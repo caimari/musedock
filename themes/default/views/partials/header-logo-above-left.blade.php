@@ -154,6 +154,7 @@
                             </div>
                         </div>
                     @endif
+                    @include('partials._user-menu')
 
                     @if($__hdrClockEnabled)
                     <div class="header-clock" id="headerClockWrap">

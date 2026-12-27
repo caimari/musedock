@@ -36,6 +36,9 @@ if (!function_exists('register_module_admin_menu')) {
         // Opcional: false = el módulo es solo para tenants y no sale en el menú del CMS principal (superadmin).
         $showInSuperadmin = array_key_exists('show_in_superadmin', $config) && !$config['show_in_superadmin'] ? 0 : 1;
 
+        // Opcional: false = no sale en el menú del sitio (p. ej. porque otro módulo ya lo muestra como pestaña).
+        $activeInTenant = array_key_exists('show_in_tenant', $config) && !$config['show_in_tenant'] ? 0 : 1;
+
         if (!$moduleSlug || !$menuSlug || !$title || !$superadminUrl) {
             return;
         }
@@ -146,7 +149,7 @@ if (!function_exists('register_module_admin_menu')) {
                 if ($tenantMenuId) {
                     $updateTenant = $pdo->prepare("
                         UPDATE tenant_menus
-                        SET parent_id = ?, module_id = ?, title = ?, url = ?, icon = ?, icon_type = ?, order_position = ?, permission = ?, is_active = 1, updated_at = NOW()
+                        SET parent_id = ?, module_id = ?, title = ?, url = ?, icon = ?, icon_type = ?, order_position = ?, permission = ?, is_active = ?, updated_at = NOW()
                         WHERE id = ?
                     ");
                     $updateTenant->execute([
@@ -158,13 +161,14 @@ if (!function_exists('register_module_admin_menu')) {
                         $iconType,
                         $order,
                         $permission,
+                        $activeInTenant,
                         $tenantMenuId
                     ]);
                 } else {
                     $insertTenant = $pdo->prepare("
                         INSERT INTO tenant_menus
                             (tenant_id, parent_id, module_id, title, slug, url, icon, icon_type, order_position, permission, is_active, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                     ");
                     $insertTenant->execute([
                         $tenantId,
@@ -176,7 +180,8 @@ if (!function_exists('register_module_admin_menu')) {
                         $icon,
                         $iconType,
                         $order,
-                        $permission
+                        $permission,
+                        $activeInTenant
                     ]);
                 }
             }

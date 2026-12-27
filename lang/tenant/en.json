@@ -102,6 +102,13 @@
         "list_help": "List articles with pending checks from authorized sites only. Includes totals by status and highlights published or scheduled articles. Does not return private notes."
     },
     "mcp_instructions": {
+        "title_site": "Instructions for :site",
+        "other_sites": "Instructions for the other outlets (:name)",
+        "receives": "What AI receives",
+        "receives_help": "This is the exact text AI receives for this site, as saved.",
+        "receives_own": "This site’s own text",
+        "receives_group": "Shared guide: :name",
+        "receives_none": "Nothing yet. AI works without its own instructions until you switch a text on.",
         "title": "MCP instructions",
         "enabled": "Send these instructions to AI",
         "body": "Markdown instructions",
@@ -111,7 +118,7 @@
         "back": "Back to MCP connections",
         "intro": "These instructions belong to this site and apply to its MCP connections. They do not change permissions or authorize publishing.",
         "help": "User guide: MCP instructions",
-        "help_body": "Write the site rules and enable sending them to AI. Empty text or a disabled toggle adds no instructions. The assistant reads them with get_site_instructions(site_id). Cross Publisher can add group instructions: group layers come first, followed by the site layer. The site takes precedence in a conflict. Reconnect ChatGPT to refresh its catalog and ask it to read the instructions before working.",
+        "help_body": "Write the site rules and enable sending them to AI. Empty text or a disabled toggle adds no instructions. The assistant reads them with get_site_instructions(site_id). If your network has a shared guide, AI receives it before this text; if they conflict, this one wins. Reconnect ChatGPT to refresh its catalog and ask it to read the instructions before working.",
         "example": "Animal shelter example: write warmly, verify adoption requirements, never invent an animal’s health or temperament, and save references in Sources and notes.",
         "forbidden": "You cannot read or edit another site’s instructions.",
         "too_long": "The text allows up to 200,000 characters.",

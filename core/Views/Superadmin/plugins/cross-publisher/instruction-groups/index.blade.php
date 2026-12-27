@@ -4,15 +4,22 @@
 <div class="container-fluid p-4">
     @include('plugins.cross-publisher._header', ['cpActive' => 'groups-instructions'])
   @include('partials.alerts-sweetalert2')
-  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3"><p class="text-muted mb-0">{{ __('instruction_groups.intro') }}</p><a class="btn btn-primary text-nowrap flex-shrink-0" href="/musedock/cross-publisher/instruction-groups/create"><i class="bi bi-plus-lg me-1"></i>{{ __('instruction_groups.new') }}</a></div>
+  <div class="card mb-4"><div class="card-body">
+    <p class="mb-3">{{ __('instruction_groups.intro') }}</p>
+    <div class="row g-3">
+      <div class="col-md-4"><div class="border rounded p-3 h-100"><strong><span class="badge bg-primary me-1">1</span> {{ __('instruction_groups.step_guide') }}</strong><div class="small text-muted mt-1">{{ __('instruction_groups.step_guide_help') }}</div></div></div>
+      <div class="col-md-4"><div class="border rounded p-3 h-100"><strong><span class="badge bg-primary me-1">2</span> {{ __('instruction_groups.step_own') }}</strong><div class="small text-muted mt-1">{{ __('instruction_groups.step_own_help') }}</div></div></div>
+      <div class="col-md-4"><div class="border rounded p-3 h-100"><strong><i class="bi bi-robot me-1 text-primary"></i> {{ __('instruction_groups.step_ai') }}</strong><div class="small text-muted mt-1">{{ __('instruction_groups.step_ai_help') }}</div></div></div>
+    </div>
+  </div></div>
   <div class="card mb-4">
     <div class="card-header d-flex align-items-center justify-content-between gap-2">
       <h5 class="card-title mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>{{ __('instruction_groups.title') }} <span class="badge rounded-pill bg-light text-dark border ms-1">{{ count($groups) }}</span></h5>
-      <span class="small text-muted d-none d-md-inline">{{ __('instruction_groups.duplicate_help') }}</span>
+      <a class="btn btn-sm btn-primary text-nowrap" href="/musedock/cross-publisher/instruction-groups/create"><i class="bi bi-plus-lg me-1"></i>{{ __('instruction_groups.new') }}</a>
     </div>
     <div class="card-body p-0">
       <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th class="ps-3">{{ __('instruction_groups.name') }}</th><th>{{ __('instruction_groups.description') }}</th><th>{{ __('instruction_groups.enabled') }}</th><th class="text-center">{{ __('instruction_groups.members') }}</th><th class="text-end pe-3">{{ __('instruction_groups.actions') }}</th></tr></thead>
+        <thead class="table-light"><tr><th class="ps-3">{{ __('instruction_groups.name') }}</th><th>{{ __('instruction_groups.description') }}</th><th>{{ __('instruction_groups.state') }}</th><th class="text-center">{{ __('instruction_groups.members') }}</th><th class="text-end pe-3">{{ __('instruction_groups.actions') }}</th></tr></thead>
         <tbody>
         @forelse($groups as $group)
           <tr>
@@ -37,6 +44,29 @@
     </div>
   </div>
 
+  <div class="card mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <h5 class="card-title mb-0"><i class="bi bi-globe2 me-2 text-primary"></i>{{ __('instruction_groups.sites_title') }} <span class="badge rounded-pill bg-light text-dark border ms-1">{{ count($sites) }}</span></h5>
+      <input class="form-control form-control-sm" style="max-width:260px" type="search" data-site-search aria-label="{{ __('instruction_groups.search') }}" placeholder="{{ __('instruction_groups.search') }}">
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th class="ps-3">{{ __('instruction_groups.site') }}</th><th>{{ __('instruction_groups.current') }}</th><th>{{ __('instruction_groups.own') }}</th><th>{{ __('instruction_groups.receives') }}</th><th class="text-end pe-3">{{ __('instruction_groups.actions') }}</th></tr></thead>
+        <tbody>
+        @foreach($sites as $site)
+          <tr data-site-row="{{ mb_strtolower($site['name'].' '.$site['domain'].' '.($siteDetails[$site['id']]['alias'] ?? '')) }}">
+            <td class="ps-3"><a class="fw-semibold" href="/musedock/cross-publisher/instruction-groups/site/{{ $site['id'] }}">{{ $site['name'] }}</a> @if(!empty($siteDetails[$site['id']]['langs']))<span class="badge bg-light text-dark border ms-1" title="{{ __('instruction_groups.site_languages') }}">{{ $siteDetails[$site['id']]['langs'] }}</span>@endif<div class="small text-muted">{{ ($siteDetails[$site['id']]['alias'] ?? '') ?: $site['domain'] }}</div></td>
+            <td>@if($site['guide'] === 'none')<span class="text-muted">—</span>@else<span class="badge {{ $site['guide'] === 'on' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-secondary border' }}">{{ $site['instruction_group_name'] }}{{ $site['guide'] === 'off' ? ' · '.__('instruction_groups.off') : '' }}</span>@endif</td>
+            <td>@if($site['own'] === 'empty')<span class="text-muted">—</span>@else<span class="badge {{ $site['own'] === 'on' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' }}">{{ __('instruction_groups.own_'.$site['own']) }}</span>@endif</td>
+            <td class="small {{ $site['receives'] === 'none' ? 'text-muted' : 'fw-semibold' }}">{{ __('instruction_groups.receives_'.$site['receives']) }}</td>
+            <td class="text-end pe-3 text-nowrap"><a class="btn btn-sm btn-outline-primary" href="/musedock/cross-publisher/instruction-groups/site/{{ $site['id'] }}"><i class="bi bi-pencil me-1"></i>{{ __('instruction_groups.edit_site') }}</a> <a class="btn btn-sm btn-outline-secondary" href="/musedock/cross-publisher/instruction-groups/site/{{ $site['id'] }}#recibe" title="{{ __('mcp_instructions.receives') }}"><i class="bi bi-eye"></i></a></td>
+          </tr>
+        @endforeach
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
   @if(!empty($drafts))
   <div class="card mb-4 border-warning-subtle">
     <div class="card-header bg-warning-subtle">
@@ -53,32 +83,15 @@
   </div>
   @endif
 
-  <div class="card mb-4">
-    <div class="card-header">
-      <h5 class="card-title mb-0"><i class="bi bi-globe2 me-2 text-primary"></i>{{ __('instruction_groups.sites') }} <span class="badge rounded-pill bg-light text-dark border ms-1">{{ count($sites) }}</span></h5>
-    </div>
-    <div class="card-body p-0">
-      <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th class="ps-3">{{ __('instruction_groups.site') }}</th><th>{{ __('instruction_groups.domain') }}</th><th>{{ __('instruction_groups.publishing') }}</th><th class="pe-3">{{ __('instruction_groups.current') }}</th></tr></thead>
-        <tbody>
-        @foreach($sites as $site)
-          <tr>
-            <td class="ps-3 fw-semibold">{{ $site['name'] }}</td>
-            <td class="text-muted small">{{ $site['domain'] }}</td>
-            <td>@if(!empty($site['publishing_group_name']))<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ $site['publishing_group_name'] }}</span>@else<span class="text-muted">—</span>@endif</td>
-            <td class="pe-3">@if(!empty($site['instruction_group_name']))<span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"><i class="bi bi-journal-text me-1"></i>{{ $site['instruction_group_name'] }}</span>@else<span class="badge bg-light text-secondary border">{{ __('instruction_groups.none') }}</span>@endif</td>
-          </tr>
-        @endforeach
-        </tbody>
-      </table></div>
-    </div>
-  </div>
-
   <details class="card"><summary class="card-header" style="cursor:pointer"><i class="bi bi-question-circle me-2"></i>{{ __('instruction_groups.help_title') }}</summary><div class="card-body"><p>{{ __('instruction_groups.help_body') }}</p><p class="mb-0">{{ __('instruction_groups.help_actions') }}</p></div></details>
 </div>
 <script>
 document.querySelectorAll('[data-instruction-delete]').forEach(form => form.addEventListener('submit', () => {
   form.elements.confirmed.value = '1';
 }));
+document.querySelector('[data-site-search]').addEventListener('input', event => {
+  const text = event.target.value.trim().toLowerCase();
+  document.querySelectorAll('[data-site-row]').forEach(row => { row.hidden = !row.dataset.siteRow.includes(text); });
+});
 </script>
 @endsection

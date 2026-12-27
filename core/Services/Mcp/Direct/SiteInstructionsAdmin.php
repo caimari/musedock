@@ -27,7 +27,7 @@ final class SiteInstructionsAdmin
                 flash('success',__('mcp_instructions.saved'));header('Location: '.$url);return;
             } catch (\RuntimeException $e) {$error=__($e->getMessage());}
         }
-        $data=['instructions'=>$service->own($site),'available'=>$service->available(),'canEdit'=>$canEdit,'error'=>$error,'url'=>$url,'back'=>$back,'title'=>__('mcp_instructions.title')];
+        $data=['instructions'=>$service->own($site),'available'=>$service->available(),'canEdit'=>$canEdit,'error'=>$error,'url'=>$url,'back'=>$back,'layers'=>$service->layers($site),'siteName'=>strtolower((string)($_SERVER['HTTP_HOST']??'')),'managers'=>$site?[]:SiteInstructions::managers(),'title'=>__('mcp_instructions.title')];
         echo $site?View::renderTenantAdmin('mcp.instructions',$data):View::renderSuperadmin('mcp.instructions',$data);
     }
 }

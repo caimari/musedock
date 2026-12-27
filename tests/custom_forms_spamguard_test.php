@@ -40,6 +40,11 @@ check('campaña: mismo texto ya recibido 2 veces', G::evaluate($human, 60, ['sam
 check('nombre pegado + sin JavaScript', G::evaluate(['name' => 'RobertBloms', 'message' => 'Hi, I wanted to know your price.'] + $human, null)['spam']);
 check('sello caducado (página cacheada sin JS) + 1 enlace', G::evaluate(['message' => 'Look https://telegra.ph/x'] + $human, 99999)['spam']);
 
+echo "Correo con el dominio de la propia web\n";
+check('brittney@musedock.com en musedock.com se marca', G::evaluate(['name' => 'Brittney', 'email' => 'brittney@musedock.com', 'message' => 'Hi, looking to improve your posture? Grab it today at 60% OFF.'], 40, [], 'musedock.com')['spam']);
+check('dominio padre en un subdominio (x@musedock.com en spainfilmfestival.musedock.com) se marca', G::evaluate(['email' => 'x@musedock.com'] + $human, 40, [], 'spainfilmfestival.musedock.com')['spam']);
+check('una persona con otro dominio no se marca', !G::evaluate($human, 40, [], 'musedock.com')['spam']);
+
 echo "Web de origen en el asunto\n";
 check('quita www y puerto', G::siteHost('WWW.ibestff.com:443') === 'ibestff.com');
 check('host raro = vacío', G::siteHost('evil<script>') === '');

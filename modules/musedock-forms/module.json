@@ -1,7 +1,7 @@
 {
   "name": "MuseDock Forms",
   "slug": "musedock-forms",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "MuseDock",
   "description": "Formularios multi-tenant, campos configurables, solicitudes e importación Form Maker.",
   "active": true,
@@ -20,6 +20,20 @@
     "custom_forms.manage"
   ],
   "changelog": {
+    "1.1.0": [
+      "Formularios por pantallas: el visitante ve un paso cada vez, con barra de progreso y botón Atrás. Los formularios sin pantallas siguen igual.",
+      "Editor visual: añadir, ordenar y mover preguntas entre pantallas, o dejarlas «para después» cuando el módulo que usa el formulario lo permite.",
+      "Formularios «English + Español»: cada persona ve solo su idioma.",
+      "En los sitios con MuseDock Members, los formularios son una pestaña de Members y no otro menú.",
+      "Enganches genéricos: musedock_forms_screen, musedock_forms_usage y musedock_forms_saved.",
+      "Pantallas del panel en tarjetas separadas (estilos comunes de panel-base.css).",
+      "Las preguntas obligatorias se señalan con «* obligatorio» y un grupo de casillas obligatorio exige marcar al menos una.",
+      "El módulo que usa un formulario puede añadir marcas por pregunta y grupos de preguntas preparados al editor (musedock_forms_usage: flags, packs, later_help).",
+      "Tipos de pregunta «País» e «Idiomas» con la lista mundial (250 países y territorios, 193 idiomas): se guarda el código y cada persona ve el nombre en su idioma."
+    ],
+    "1.0.1": [
+      "La gestión de formularios se abre dentro del panel del sitio (/{admin}/forms, también guardar y exportar), como el resto de módulos; /md-forms/manage redirige."
+    ],
     "1.0.0": [
       "Implementación propia para CMS, datos y acceso aislados por tenant."
     ]

@@ -110,6 +110,9 @@
         "divider"
     ],
     "changelog": {
+        "pendiente (2026-12-27)": [
+            "Antispam: un envío cuyo correo es del mismo dominio que la web (o de su dominio padre, en los subdominios) se marca como spam. Los bots se inventan nombre@dominio-de-la-web (brittney@musedock.com) y así se colaban cartas comerciales escritas a mano. Prueba: 3 comprobaciones nuevas en tests/custom_forms_spamguard_test.php."
+        ],
         "pendiente (auditoría 2026-11-30)": [
             "Seguridad: los adjuntos de formularios públicos ya no van a public/uploads/forms (se descargaban sin sesión). Se guardan en almacenamiento privado (storage/tenants/{tenant}/forms/{form}/, o storage/app/private/forms/{form}/ los globales) y el envío solo guarda la referencia «cf-file:…».",
             "Nueva descarga por el panel: /admin/custom-forms/submissions/{id}/file/{campo} (sesión, permiso custom_forms.submissions.view y envío de un formulario de este sitio) y /musedock/custom-forms/submissions/{id}/file/{campo} (superadmin). Siempre como descarga (attachment, nosniff, sin caché). Las URL antiguas de public/uploads/forms se siguen leyendo.",

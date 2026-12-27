@@ -99,7 +99,7 @@ final class Content
     {
         $site=Policy::site($r['id']);
         if ($site===null) {
-            if (!isset($args['site_id']) || !is_int($args['site_id']) || $args['site_id']<=0) throw new RuntimeException('Indica un site_id autorizado.');
+            if (!isset($args['site_id']) || !is_int($args['site_id']) || $args['site_id']<=0) throw new RuntimeException('Falta site_id: indica el ID de uno de tus sitios (entero mayor que 0). Consúltalo con list_sites.');
             $site=$args['site_id'];
         } elseif (isset($args['site_id']) && $args['site_id']!==$site) throw new RuntimeException('Esta conexión solo accede a su propio sitio.');
         $this->assertSite($r,$c,$site); return $site;
@@ -121,17 +121,13 @@ final class Content
         if (isset(Editor::MAP[$tool])) return (new Editor($this))->read($tool,$r,$c,$args);
         if ($tool==='list_sites') return $this->listSites($r,$c);
         if ($tool==='get_post') return $this->post($r,$c,(int)$args['post_id']);
+        if ($tool==='list_posts') return $this->listPosts($r,$c,$args);
         $site=$this->siteArg($r,$c,$args);
         if ($tool==='get_editorial_brief') {
             if ($r['id']!=='plugin:cross-publisher') throw new RuntimeException('Consulta exclusiva de Cross Publisher.');
             return $this->summaryBrief($site,$args);
         }
         $limit=min(50,max(1,(int)($args['limit']??20))); $offset=max(0,(int)($args['offset']??0));
-        if ($tool==='list_posts') {
-            $where='COALESCE(tenant_id,0)=? AND deleted_at IS NULL'; $p=[$site];
-            if (isset($args['status'])) { $where.=' AND status=?'; $p[]=$args['status']; }
-            return $this->query("SELECT id,title,slug,excerpt,status,updated_at FROM blog_posts WHERE {$where} ORDER BY id DESC LIMIT {$limit} OFFSET {$offset}",$p);
-        }
         if (in_array($tool,['list_categories','list_tags'],true)) {
             $table=$tool==='list_categories'?'blog_categories':'blog_tags';
             $rows=$this->query("SELECT id,name,slug,description FROM {$table} WHERE COALESCE(tenant_id,0)=? ORDER BY name LIMIT {$limit} OFFSET {$offset}",[$site]);
@@ -148,6 +144,41 @@ final class Content
             return $this->query("SELECT id,tenant_id,source_id,original_title,original_url,status,created_post_id,CASE WHEN created_post_id IS NULL THEN 0 ELSE 1 END AS has_linked_article,COALESCE(confirmations,1) AS confirmations,CASE WHEN COALESCE(confirmations,1)>=2 THEN 'confirmed' ELSE 'single_source' END AS verification FROM news_aggregator_items WHERE {$where} ORDER BY id DESC LIMIT {$limit} OFFSET {$offset}",$params);
         }
         throw new RuntimeException('Herramienta no autorizada.');
+    }
+    /**
+     * Artículos de un sitio o, sin site_id, de todos los sitios que ve el acceso. search: todas las palabras deben
+     * aparecer en el artículo (título, slug, extracto, texto o sus traducciones); primero los que las llevan en el título.
+     */
+    private function listPosts(array $r, array $c, array $args): array
+    {
+        $all=Policy::site($r['id'])===null && empty($args['site_id']);
+        $sites=$all ? $this->sites($r,$c) : [$this->siteArg($r,$c,$args)];
+        if (!$sites) return [];
+        $limit=min(50,max(1,(int)($args['limit']??20))); $offset=max(0,(int)($args['offset']??0));
+        $marks=implode(',',array_fill(0,count($sites),'?'));
+        $where="COALESCE(p.tenant_id,0) IN ({$marks}) AND p.deleted_at IS NULL"; $params=array_values($sites);
+        if (isset($args['status'])) { $where.=' AND p.status=?'; $params[]=$args['status']; }
+        $order=''; $orderParams=[];
+        $words=array_slice(preg_split('/\s+/u',trim((string)($args['search']??'')),-1,PREG_SPLIT_NO_EMPTY)?:[],0,6);
+        if ($words) {
+            $driver=$this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+            [$from,$to]=['áàäâãéèëêíìïîóòöôõúùüûñç','aaaaaeeeeiiiiooooouuuunc'];
+            // PostgreSQL distingue acentos: se quitan en los campos cortos. MySQL ya los ignora con su cotejo habitual.
+            $fold=fn(string $x)=>$driver==='pgsql'?"translate(LOWER({$x}),'{$from}','{$to}')":"LOWER({$x})";
+            $like=$driver==='pgsql'?'ILIKE':'LIKE';
+            $short=fn(string $t)=>$fold("COALESCE({$t}.title,'')")." LIKE ? ESCAPE '!' OR ".$fold("COALESCE({$t}.excerpt,'')")." LIKE ? ESCAPE '!'";
+            $title=[];
+            foreach ($words as $word) {
+                $plain='%'.strtr($word,['!'=>'!!','%'=>'!%','_'=>'!_']).'%'; $low=mb_strtolower($plain);
+                $folded=$driver==='pgsql'?strtr($low,array_combine(mb_str_split($from),str_split($to))):$low;
+                $where.=' AND ('.$short('p')." OR p.slug LIKE ? ESCAPE '!' OR p.content {$like} ? ESCAPE '!'"
+                    .' OR EXISTS (SELECT 1 FROM blog_post_translations x WHERE x.post_id=p.id AND ('.$short('x')." OR x.content {$like} ? ESCAPE '!')))";
+                array_push($params,$folded,$folded,$folded,$plain,$folded,$folded,$plain);
+                $title[]=$fold("COALESCE(p.title,'')")." LIKE ? ESCAPE '!'"; $orderParams[]=$folded;
+            }
+            $order='CASE WHEN '.implode(' AND ',$title).' THEN 0 ELSE 1 END,';
+        }
+        return $this->query("SELECT p.id,COALESCE(p.tenant_id,0) AS site_id,p.title,p.slug,p.excerpt,p.status,p.updated_at FROM blog_posts p WHERE {$where} ORDER BY {$order}p.id DESC LIMIT {$limit} OFFSET {$offset}",array_merge($params,$orderParams));
     }
     /** «Permitir comentarios» inicial de una entrada nueva según el ajuste blog_comments_mode del sitio (1 si no se puede leer). */
     private function defaultAllowComments(?int $site): int

@@ -17,6 +17,7 @@
 .md-themed label{display:block;margin:14px 0 6px;font-weight:600;font-size:.92rem}
 .md-themed label input[type=checkbox]{display:inline-block;width:auto;margin-right:6px}
 .md-themed input:not([type=checkbox]):not([type=file]),.md-themed select,.md-themed textarea{display:block;width:100%;padding:11px 13px;border:1px solid #c9ced6;border-radius:8px;font:inherit;background:#fff}
+.md-themed select:not([multiple]):not([size]){-webkit-appearance:none!important;appearance:none!important;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23495057' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 1rem center!important;background-size:14px 11px!important;padding-right:2.6rem!important;text-overflow:ellipsis}
 .md-themed textarea{min-height:110px}
 .md-themed button{margin-top:18px;cursor:pointer;background:var(--md-accent,#e6334f);color:#fff;border:0;border-radius:999px;padding:12px 26px;font-weight:700;font-size:1rem}
 .md-themed button:hover{filter:brightness(.92)}

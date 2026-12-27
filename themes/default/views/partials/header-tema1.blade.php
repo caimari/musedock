@@ -45,6 +45,8 @@
 
                         @include('partials._header-search')
 
+                        @include('partials._user-menu')
+
                         {{-- Menu toggle para movil --}}
                         @if(menu_has_items('nav'))
                         <button type="button" class="menu-toggle header-tema1-menu-toggle" id="menu-toggle" aria-label="Abrir menu">

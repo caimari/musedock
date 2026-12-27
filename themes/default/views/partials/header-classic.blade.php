@@ -58,6 +58,7 @@
                             </div>
                         </div>
                     @endif
+                    @include('partials._user-menu')
 
                     @if($__hdrSocialEnabled)
                     <div class="header-social-icons classic-topbar-social">

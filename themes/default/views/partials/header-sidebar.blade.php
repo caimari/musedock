@@ -109,6 +109,8 @@
                 </div>
             @endif
 
+            {!! function_exists('apply_filters') ? apply_filters('theme_user_menu', '', true) : '' !!}
+
             @if($sidebarCta && $ctaEnabled)
                 <a href="{{ $ctaUrl }}" class="sidebar-nav-cta">{{ $ctaText }}</a>
             @endif

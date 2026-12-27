@@ -8,7 +8,7 @@ Módulo propio de socios para MuseDock CMS. Fuente ejecutable única: `modules/m
 - Inicio de sesión de socios separado del administrador CMS. Un administrador WordPress importado NO recibe privilegios de administrador MuseDock.
 - Conservación del estado aprobado/pendiente original. Los pendientes no acceden hasta aprobación.
 - Registro de socios internacionales sujeto a aprobación; los formularios de artista y simpatizante conservan su naturaleza de solicitudes separadas, sin crear cuentas automáticamente.
-- Gestión privada en `/members/manage`: fichas, aprobación/rechazo y auditoría de cambios. Permiso CMS `custom_forms.manage` y tenant autenticado correcto.
+- Gestión privada en `/admin/members`: fichas, aprobación/rechazo y auditoría de cambios. Permiso CMS `custom_forms.manage` y tenant autenticado correcto.
 - Cuenta privada: datos personales y perfil. Directorio con autorización expresa; solo nombre y tipo. El resto de datos no se publica, aunque el original ofreciera más campos.
 - Los ajustes históricos de perfil público/privado se conservan como datos de origen. La publicación nueva se inicia desactivada por prudencia; el socio puede autorizarla.
 - Compatibilidad con hashes portables WordPress `$P$`/`$H$`, bcrypt nativo y `$wp` moderno. Al acceder correctamente se actualiza el hash, sin conocer la contraseña.
@@ -64,3 +64,7 @@ El script HTTP histórico `tests/http_check.py` opera sobre un sitio real y no f
 ## Alcance de esta versión
 
 Reconstruye las funciones que ACA utilizaba, con código propio. No implementa todos los complementos comerciales, mensajería social, cobros, subida de fotos nuevas ni correos personalizados de Ultimate Member. Las configuraciones y datos originales se archivan para futuras ampliaciones. La admisión sigue siendo decisión de la Junta. La migración no acredita por sí sola el cumplimiento de privacidad.
+
+## Header user menu
+
+Themes print `apply_filters('theme_user_menu', '', $mobile)`; the shared default theme already does, in every header and in the mobile menu. Nothing is printed without a signed-in person, so anonymous pages stay cacheable. Other modules add entries with `musedock_members_user_menu` (`key => [label, '/path']`, second argument: the member) and a picture with `musedock_members_user_avatar`. Sites with the festival organizer portal keep that portal's own menu.

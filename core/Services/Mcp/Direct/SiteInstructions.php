@@ -24,12 +24,32 @@ final class SiteInstructions
     public function saveForPanel(int $panelSite,array $post,int $actor): void
     {
         if (isset($post['site_id']) && (string)$post['site_id']!==(string)$panelSite) throw new RuntimeException('mcp_instructions.forbidden');
+        $this->save($panelSite,$post,$actor);
+    }
+    /** Guarda el texto propio de un sitio. Quien llama ya ha comprobado que puede gestionar ese sitio. */
+    public function save(int $site,array $post,int $actor): void
+    {
         $body=$post['body']??'';
         if (!is_string($body)||mb_strlen($body)>200000) throw new RuntimeException('mcp_instructions.too_long');
         $mysql=$this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
         $sql='INSERT INTO mcp_site_instructions(site_id,enabled,body,updated_at,updated_by) VALUES(?,?,?,CURRENT_TIMESTAMP,?) ';
         $sql.=$mysql?'ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),body=VALUES(body),updated_at=CURRENT_TIMESTAMP,updated_by=VALUES(updated_by)':'ON CONFLICT(site_id) DO UPDATE SET enabled=excluded.enabled,body=excluded.body,updated_at=CURRENT_TIMESTAMP,updated_by=excluded.updated_by';
-        $this->db->prepare($sql)->execute([$panelSite,(int)!empty($post['enabled']),$body,$actor]);
+        $this->db->prepare($sql)->execute([$site,(int)!empty($post['enabled']),$body,$actor]);
+    }
+    /** Estado del texto propio de todos los sitios, sin cargar los textos. @return array<int,array{enabled:bool,written:bool}> */
+    public function states(): array
+    {
+        if (!$this->available()) return [];
+        $out=[];
+        foreach($this->db->query("SELECT site_id,enabled,CASE WHEN TRIM(body)<>'' THEN 1 ELSE 0 END AS written FROM mcp_site_instructions")->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(int)$r['site_id']]=['enabled'=>!empty($r['enabled']),'written'=>!empty($r['written'])];
+        return $out;
+    }
+    /** Pantallas de extensiones que gestionan instrucciones de varios sitios. @return array<int,array{label:string,url:string}> */
+    public static function managers(): array
+    {
+        $out=[];
+        foreach(IntegrationRegistry::providers('mcp.instructions') as $p) if (is_string($p['manage_url']??null)) $out[]=['label'=>(string)$p['label'],'url'=>$p['manage_url']];
+        return $out;
     }
     public function layers(int $site): array
     {

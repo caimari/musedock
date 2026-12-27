@@ -2620,6 +2620,7 @@ body.mobile-menu-open {
     </div>
 
     <div class="mobile-menu-content">
+        {!! function_exists('apply_filters') ? apply_filters('theme_user_menu', '', true) : '' !!}
         @if($headerSearchEnabled ?? false)
         <div class="mobile-menu-search" style="padding: 0 20px 16px;">
             <form action="{{ url('/search') }}" method="GET">

@@ -114,7 +114,11 @@ final class Tools
             if (in_array($tool,['list_posts','list_categories','list_tags','list_news_items'],true)) {
                 $properties['limit']=['type'=>'integer','minimum'=>1,'maximum'=>50];
                 $properties['offset']=['type'=>'integer','minimum'=>0];
-                if ($tool==='list_posts') $properties['status']=['type'=>'string','enum'=>['draft','pending','published']];
+                if ($tool==='list_posts') {
+                    $properties['status']=['type'=>'string','enum'=>['draft','pending','published'],'description'=>'Omítelo para ver todos los estados.'];
+                    $properties['search']=['type'=>'string','minLength'=>2,'maxLength'=>200,'description'=>'Palabras que deben aparecer en el artículo: nombre de la persona, título de la obra, tema… Busca en título, extracto, texto y traducciones, sin distinguir mayúsculas. Primero salen los que las llevan en el título.'];
+                    if (Policy::site($r['id'])===null) { $required=[]; $properties['site_id']['description']='ID devuelto por list_sites. Omítelo para consultar a la vez todos tus sitios; cada resultado indica su site_id.'; }
+                }
             }
             if (in_array($tool,['create_draft','update_draft'],true)) {
                 foreach (['title','content','excerpt','seo_title','seo_description','base_locale'] as $f) $properties[$f]=['type'=>'string'];
@@ -213,6 +217,15 @@ final class Tools
             && ($tool==='get_request_status'?$this->content->actorCanConnect($r['id'],$auth['grant']['actor']):$this->content->actorActive($r['id'],$auth['grant']['actor'],$scope));
     }
     public static function readOnly(string $tool): bool { return str_starts_with($tool,'list_') || in_array($tool,array_merge(['get_site_instructions','get_post_sources','get_review_link','preview_social_post','get_post','get_editorial_brief','get_post_details','get_request_status','get_page_details','get_page_revisions','get_collection','get_collection_revisions'],NewsReader::TOOLS),true); }
+    /** Qué sobra y qué falta, con los nombres admitidos, para que el cliente corrija a la primera. */
+    private static function argumentError(string $tool,array $args,array $props,array $required): string
+    {
+        $out=[];
+        $missing=array_diff($required,array_keys($args)); $unknown=array_map(fn($k)=>mb_substr((string)$k,0,60),array_diff(array_keys($args),array_keys($props)));
+        if ($missing) $out[]='falta '.implode(', ',$missing);
+        if ($unknown) $out[]='no existe '.implode(', ',$unknown);
+        return "Argumentos no válidos en {$tool}: ".implode('; ',$out).'. Admite: '.(implode(', ',array_keys($props))?:'ninguno').'.';
+    }
     public function validate(string $tool,array $auth,array $args,bool $stored=false): void
     {
         $def=$this->catalog($auth,$tool)[0]??null;
@@ -221,13 +234,13 @@ final class Tools
         if ($stored && isset($args['password_hash']) && in_array($tool,['create_post','update_post'],true)) { if ((password_get_info($args['password_hash'])['algoName']??'unknown')==='unknown') throw new RuntimeException('Contraseña almacenada no válida.'); $props['password_hash']=['type'=>'string','maxLength'=>200]; }
         // Solo en una solicitud guardada: la imagen que el CMS descargó al crearla (identificador interno, nunca de un cliente).
         if ($stored && $tool==='upload_image' && isset($args['staged'])) $props['staged']=['type'=>'string','minLength'=>32,'maxLength'=>32];
-        if (array_diff(array_keys($args),array_keys($props)) || array_diff($def['inputSchema']['required'],array_keys($args))) throw new RuntimeException('Argumentos no válidos.');
+        if (array_diff(array_keys($args),array_keys($props)) || array_diff($def['inputSchema']['required'],array_keys($args))) throw new RuntimeException(self::argumentError($tool,$args,$props,$def['inputSchema']['required']));
         if (strlen(Store::json($args))>($tool==='upload_image'?3000000:250000)) throw new RuntimeException('Petición demasiado grande.');
         foreach ($args as $key=>$v) {
             $p=$props[$key]; $type=$p['type'];
-            if (($type==='integer' && !is_int($v)) || ($type==='string' && !is_string($v)) || ($type==='boolean' && !is_bool($v)) || ($type==='object' && (!is_array($v) || ($v!==[] && array_is_list($v)))) || ($type==='array' && (!is_array($v)||!array_is_list($v)))) throw new RuntimeException('Tipo de argumento no válido.');
-            if ($type==='string' && (mb_strlen($v)>($p['maxLength']??200000) || mb_strlen($v)<($p['minLength']??0))) throw new RuntimeException(isset($p['maxLength'])&&mb_strlen($v)>$p['maxLength']?"Longitud no válida en {$key}: {$p['maxLength']} caracteres como máximo (son ".mb_strlen($v).'). Acórtalo y reenvía.':'Longitud no válida.');
-            if (isset($p['minimum']) && $v<$p['minimum'] || isset($p['maximum']) && $v>$p['maximum'] || isset($p['enum']) && !in_array($v,$p['enum'],true)) throw new RuntimeException('Valor no válido.');
+            if (($type==='integer' && !is_int($v)) || ($type==='string' && !is_string($v)) || ($type==='boolean' && !is_bool($v)) || ($type==='object' && (!is_array($v) || ($v!==[] && array_is_list($v)))) || ($type==='array' && (!is_array($v)||!array_is_list($v)))) throw new RuntimeException("Tipo no válido en {$key}: se espera ".['integer'=>'un número entero','string'=>'un texto','boolean'=>'true o false','object'=>'un objeto','array'=>'una lista'][$type].', no '.get_debug_type($v).'.');
+            if ($type==='string' && (mb_strlen($v)>($p['maxLength']??200000) || mb_strlen($v)<($p['minLength']??0))) throw new RuntimeException(isset($p['maxLength'])&&mb_strlen($v)>$p['maxLength']?"Longitud no válida en {$key}: {$p['maxLength']} caracteres como máximo (son ".mb_strlen($v).'). Acórtalo y reenvía.':"Longitud no válida en {$key}: ".($p['minLength']??0).' caracteres como mínimo.');
+            if (isset($p['minimum']) && $v<$p['minimum'] || isset($p['maximum']) && $v>$p['maximum'] || isset($p['enum']) && !in_array($v,$p['enum'],true)) throw new RuntimeException("Valor no válido en {$key}: ".(isset($p['enum'])?'usa uno de estos: '.implode(', ',array_map(fn($x)=>is_string($x)?$x:json_encode($x),$p['enum'])):implode(' y ',array_filter([isset($p['minimum'])?"mínimo {$p['minimum']}":'',isset($p['maximum'])?"máximo {$p['maximum']}":'']))." (se recibió ".mb_substr((string)json_encode($v),0,40).')').(in_array($key,$def['inputSchema']['required'],true)?'.':'. Es opcional: puedes omitirlo.'));
             if ($type==='array') {
                 if (count($v)>($p['maxItems']??50)) throw new RuntimeException('Demasiados elementos.');
                 foreach ($v as $item) {

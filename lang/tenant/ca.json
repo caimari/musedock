@@ -102,6 +102,13 @@
         "list_help": "Llista articles amb dades pendents dels llocs autoritzats. Inclou totals per estat i destaca els publicats o programats. No retorna les notes privades."
     },
     "mcp_instructions": {
+        "title_site": "Instruccions de :site",
+        "other_sites": "Instruccions dels altres mitjans (:name)",
+        "receives": "El que rep la IA",
+        "receives_help": "Aquest és el text exacte que rep la IA d’aquest lloc, segons el que s’ha desat.",
+        "receives_own": "El text propi d’aquest lloc",
+        "receives_group": "Guia comuna: :name",
+        "receives_none": "Res de moment. La IA treballa sense instruccions pròpies fins que activis un text.",
         "title": "Instruccions de l’MCP",
         "enabled": "Enviar aquestes instruccions a la IA",
         "body": "Instruccions en Markdown",
@@ -111,7 +118,7 @@
         "back": "Tornar a les connexions MCP",
         "intro": "Aquestes instruccions pertanyen a aquest lloc i s’apliquen a les seves connexions MCP. No canvien permisos ni autoritzen a publicar.",
         "help": "Guia d’ús: instruccions de l’MCP",
-        "help_body": "Escriu les regles del lloc i activa l’enviament a la IA. Un text buit o un interruptor apagat no aporta instruccions. L’assistent les consulta amb get_site_instructions(site_id). Cross Publisher pot afegir les del grup, que es retornen abans de les del lloc. En cas de conflicte, manen les del lloc. Torna a connectar ChatGPT per actualitzar el catàleg.",
+        "help_body": "Escriu les regles del lloc i activa l’enviament a la IA. Un text buit o un interruptor apagat no aporta instruccions. L’assistent les consulta amb get_site_instructions(site_id). Si la teva xarxa té una guia comuna, la IA la rep abans que aquest text; si hi ha conflicte, mana aquest. Torna a connectar ChatGPT per actualitzar el catàleg.",
         "example": "Exemple per a una protectora: escriu amb proximitat, comprova els requisits d’adopció, no inventis la salut ni el caràcter dels animals i desa les fonts a Fonts i notes.",
         "forbidden": "No pots consultar ni editar les instruccions d’un altre lloc.",
         "too_long": "El text admet fins a 200.000 caràcters.",
