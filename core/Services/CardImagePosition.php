@@ -17,15 +17,30 @@ class CardImagePosition
     /** @var array<string, array<string,string>> mapa por tenant: clave de imagen => "X% Y%" */
     private static array $maps = [];
 
-    /** Normaliza un valor del formulario. Devuelve null si es el centro o no es válido. */
+    /** Normaliza un valor del formulario. Devuelve null si no es válido («50% 50%» = centrada a propósito). */
     public static function sanitize($value): ?string
     {
         if (!is_string($value)) return null;
         if (!preg_match('/^\s*(\d{1,3}(?:\.\d+)?)%\s+(\d{1,3}(?:\.\d+)?)%\s*$/', $value, $m)) return null;
         $x = max(0, min(100, (int) round((float) $m[1])));
         $y = max(0, min(100, (int) round((float) $m[2])));
-        if ($x === 50 && $y === 50) return null;
         return "{$x}% {$y}%";
+    }
+
+    /**
+     * Posición que se aplica a una entrada: la elegida a mano o, si no hay, la automática
+     * (Services\CardAutoFocus) siempre que sea de la portada actual. Null = centrada.
+     */
+    public static function effective($row): ?string
+    {
+        $row = (array) $row;
+        $manual = self::sanitize($row['featured_image_position'] ?? null);
+        if ($manual) return $manual;
+        $auto = $row['featured_image_autofocus'] ?? null;
+        if ($auto && $auto !== 'none' && ($row['featured_image_autofocus_src'] ?? null) === ($row['featured_image'] ?? null)) {
+            return self::sanitize($auto);
+        }
+        return null;
     }
 
     /** Clave estable de una URL de imagen: el identificador de /media/p/… o la ruta sin dominio ni query. */
@@ -44,12 +59,19 @@ class CardImagePosition
         $map = [];
         try {
             $pdo = Database::connect();
-            $sql = 'SELECT featured_image, featured_image_position FROM blog_posts WHERE featured_image_position IS NOT NULL AND featured_image IS NOT NULL AND deleted_at IS NULL AND '
-                . ($tenantId ? 'tenant_id = ?' : 'tenant_id IS NULL');
-            $st = $pdo->prepare($sql);
-            $st->execute($tenantId ? [$tenantId] : []);
+            $where = ' AND featured_image IS NOT NULL AND deleted_at IS NULL AND ' . ($tenantId ? 'tenant_id = ?' : 'tenant_id IS NULL');
+            $args = $tenantId ? [$tenantId] : [];
+            try {
+                // Con encuadre automático (migración 2026_12_27_100000).
+                $st = $pdo->prepare("SELECT featured_image, featured_image_position, featured_image_autofocus, featured_image_autofocus_src FROM blog_posts
+                    WHERE (featured_image_position IS NOT NULL OR (featured_image_autofocus IS NOT NULL AND featured_image_autofocus <> 'none'))" . $where);
+                $st->execute($args);
+            } catch (\Throwable $e) {
+                $st = $pdo->prepare('SELECT featured_image, featured_image_position FROM blog_posts WHERE featured_image_position IS NOT NULL' . $where);
+                $st->execute($args);
+            }
             foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
-                $pos = self::sanitize($r['featured_image_position']);
+                $pos = self::effective($r);
                 if ($pos && $r['featured_image'] !== '') $map[self::key($r['featured_image'])] = $pos;
             }
         } catch (\Throwable $e) {

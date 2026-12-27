@@ -16,6 +16,11 @@
         }
     },
     "changelog": {
+        "pendiente (2026-12-27)": [
+            "Encuadre automático de las tarjetas: al guardar una entrada con portada nueva o cambiada, cli/cron-card-autofocus.php (cada minuto) busca las caras con Services\\FaceFocus (clasificador Haar frontalface_alt2 de OpenCV evaluado en PHP con GD, sin extensiones ni servicios externos) y Services\\CardAutoFocus guarda el punto en blog_posts.featured_image_autofocus: la cabeza entera con un poco de aire encima en una tarjeta 3:2; con caras pequeñas, los ojos hacia el tercio superior; sin caras claras, «none» y la tarjeta sigue centrada. Después vacía la caché HTML solo de esa web.",
+            "El encuadre elegido a mano manda siempre; el automático solo se usa sin uno manual y si es de la portada actual (featured_image_autofocus_src). CardImagePosition::effective() lo resuelve para las webs y para [blog_lead]. «Centro» elegido a mano ahora se guarda como «50% 50%» en lugar de vacío.",
+            "Editor: botón «Automático», punto con borde discontinuo cuando el encuadre es automático y texto de ayuda nuevo (es, en, ca). Migración 2026_12_27_100000 (PostgreSQL y MySQL): las entradas existentes se marcan como ya analizadas, así que no cambian hasta que se les cambie la portada."
+        ],
         "pendiente (2026-12-09)": [
             "Nueva opción por entrada «Posición de la imagen en las tarjetas» (crear y editar, superadmin y tenant): vista previa con forma de tarjeta donde se hace clic o se arrastra para elegir el punto de la imagen destacada que debe quedar visible, más botones Arriba, Centro, Abajo, Izquierda y Derecha. Se guarda en blog_posts.featured_image_position (migración 2026_12_09_200000, PostgreSQL y MySQL); vacío = centrada, como antes.",
             "Las webs aplican ese punto en cualquier tema y plantilla sin tocarlas: al renderizar la página (View::renderTheme) Services\\CardImagePosition añade object-position a las <img> de la imagen destacada (también a sus tamaños reducidos ?size=) y background-position a los fondos con esa imagen."

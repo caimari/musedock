@@ -53,8 +53,8 @@ class BlogLeadShortcode
 
         try {
             $pdo = Database::connect();
-            $q = $pdo->prepare("SELECT p.id, p.tenant_id, p.slug, p.base_locale, p.title, p.excerpt, p.content, p.featured_image,
-                                       p.featured_image_position, p.hide_featured_image, p.published_at,
+            // p.* incluye el encuadre manual y el automático (CardImagePosition::effective).
+            $q = $pdo->prepare("SELECT p.*,
                                        t.title AS tr_title, t.excerpt AS tr_excerpt, t.content AS tr_content
                                   FROM blog_posts p
                                   LEFT JOIN blog_post_translations t ON t.post_id = p.id AND t.locale = ?
@@ -88,7 +88,7 @@ class BlogLeadShortcode
         $url = $own[$lang] ?? ($own[$base] ?? blog_url($p->slug));
 
         $img = (str_starts_with($p->featured_image, '/') || str_starts_with($p->featured_image, 'http')) ? $p->featured_image : asset($p->featured_image);
-        $pos = preg_match('/^\d{1,3}% \d{1,3}%$/', (string) $p->featured_image_position) ? $p->featured_image_position : '50% 50%';
+        $pos = CardImagePosition::effective($p) ?? '50% 50%';
         $label = $lang === 'es' ? ($attr['label_es'] ?? 'Lo último') : ($attr['label_en'] ?? 'Latest story');
 
         return '<div class="' . $class . '" style="position:relative">'

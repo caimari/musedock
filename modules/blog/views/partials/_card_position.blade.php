@@ -1,10 +1,15 @@
 {{--
   Posición de la imagen destacada en las tarjetas (punto focal).
-  Guarda «X% Y%» en featured_image_position; vacío = centrada.
-  Las webs lo aplican en cualquier plantilla (Services\CardImagePosition).
+  Guarda «X% Y%» en featured_image_position; vacío = automático (Services\CardAutoFocus busca
+  la cara al guardar; sin caras, centrada). Las webs lo aplican en cualquier plantilla (Services\CardImagePosition).
 --}}
 @php
   $cardPosValue = old('featured_image_position', isset($post) ? ($post->featured_image_position ?? '') : '');
+  $cardAutoValue = '';
+  if (isset($post) && !empty($post->featured_image_autofocus) && $post->featured_image_autofocus !== 'none'
+      && ($post->featured_image_autofocus_src ?? null) === ($post->featured_image ?? null)) {
+    $cardAutoValue = (string) $post->featured_image_autofocus;
+  }
 @endphp
 <div class="mt-3" id="card-position-box">
   <label class="form-label mb-1"><i class="bi bi-crosshair"></i> {{ __('blog.post.card_position') }}</label>
@@ -15,6 +20,7 @@
     <span id="card-position-empty" class="text-muted small" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">{{ __('blog.post.card_position_no_image') }}</span>
   </div>
   <div class="d-flex flex-wrap gap-1 mt-2">
+    <button type="button" class="btn btn-sm btn-outline-primary" data-card-auto>{{ __('blog.post.card_position_auto') }}</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-card-pos="50 0">{{ __('blog.post.card_position_top') }}</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-card-pos="50 50">{{ __('blog.post.card_position_center') }}</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-card-pos="50 100">{{ __('blog.post.card_position_bottom') }}</button>
@@ -35,21 +41,30 @@
   if (!input || !hidden || !frame) return;
 
   function clamp(v) { v = Math.round(v); return v < 0 ? 0 : (v > 100 ? 100 : v); }
-  function setPos(x, y) {
+  var autoPos = @json($cardAutoValue);
+  var autoLabel = @json(__('blog.post.card_position_auto'));
+  var autoPending = @json(__('blog.post.card_position_auto_pending'));
+  // explicit = elegida a mano (se guarda); si no, vacío = encuadre automático.
+  function setPos(x, y, explicit) {
     x = clamp(x); y = clamp(y);
-    hidden.value = (x === 50 && y === 50) ? '' : (x + '% ' + y + '%');
+    hidden.value = explicit ? (x + '% ' + y + '%') : '';
     frame.style.backgroundPosition = x + '% ' + y + '%';
     dot.style.left = x + '%'; dot.style.top = y + '%';
-    label.textContent = hidden.value || '{{ __('blog.post.card_position_center') }}';
+    dot.style.borderStyle = explicit ? 'solid' : 'dashed';
+    label.textContent = explicit ? hidden.value : (autoPos ? autoLabel + ': ' + autoPos : autoPending);
+  }
+  function setAuto() {
+    var a = (autoPos || '').match(/(\d+)%\s+(\d+)%/);
+    setPos(a ? +a[1] : 50, a ? +a[2] : 50, false);
   }
   var m = (hidden.value || '').match(/(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%/);
-  setPos(m ? parseFloat(m[1]) : 50, m ? parseFloat(m[2]) : 50);
+  if (m) setPos(parseFloat(m[1]), parseFloat(m[2]), true); else setAuto();
 
   var lastUrl = null;
   function syncImage() {
     var url = (input.value || '').trim();
     if (url === lastUrl) return;
-    if (lastUrl !== null) setPos(50, 50); // imagen nueva: vuelve al centro
+    if (lastUrl !== null) { autoPos = ''; setAuto(); } // imagen nueva: se encuadrará sola al guardar
     lastUrl = url;
     frame.style.backgroundImage = url ? 'url("' + url.replace(/"/g, '%22') + '")' : 'none';
     empty.style.display = url ? 'none' : 'flex';
@@ -63,14 +78,15 @@
   var dragging = false;
   function fromEvent(e) {
     var r = frame.getBoundingClientRect();
-    setPos((e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    setPos((e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100, true);
   }
   frame.addEventListener('pointerdown', function (e) { if (!input.value) return; dragging = true; frame.setPointerCapture(e.pointerId); fromEvent(e); });
   frame.addEventListener('pointermove', function (e) { if (dragging) fromEvent(e); });
   frame.addEventListener('pointerup', function () { dragging = false; });
   frame.addEventListener('pointercancel', function () { dragging = false; });
   document.querySelectorAll('[data-card-pos]').forEach(function (b) {
-    b.addEventListener('click', function () { var p = b.getAttribute('data-card-pos').split(' '); setPos(+p[0], +p[1]); });
+    b.addEventListener('click', function () { var p = b.getAttribute('data-card-pos').split(' '); setPos(+p[0], +p[1], true); });
   });
+  document.querySelectorAll('[data-card-auto]').forEach(function (b) { b.addEventListener('click', setAuto); });
 })();
 </script>
