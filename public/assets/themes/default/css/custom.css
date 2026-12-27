@@ -1312,4 +1312,6 @@ body.has-sticky-header {
   :where(.elementor-col-66){width:66.666%}:where(.elementor-col-75){width:75%}:where(.elementor-col-100){width:100%}
 }
 :where(.elementor img){max-width:100%;height:auto}
-:where(.elementor-spacer-inner){height:12px}
+/* Solo un mínimo: si alguien escribe o pone una foto dentro de un hueco (al pulsar Enter dentro de él la línea
+   nueva hereda la clase), crece con su contenido como en el editor en vez de montarse sobre lo de abajo. */
+:where(.elementor-spacer-inner){min-height:12px}

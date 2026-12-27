@@ -2910,6 +2910,8 @@ if (header && header.classList.contains('enable-sticky')) {
 document.querySelectorAll('.page-body').forEach(function(pageBody) {
     // 1. Eliminar párrafos sin contenido visible
     pageBody.querySelectorAll('p').forEach(function(p) {
+        // Una línea en blanco hecha con Enter en el editor lleva &nbsp;: es contenido y se conserva
+        if (p.textContent.indexOf('\u00A0') !== -1) return;
         var text = p.textContent.replace(/\u00A0/g, '').trim();
         if (text === '' && !p.querySelector('img, video, iframe, embed, object, svg, canvas, table')) {
             p.remove();

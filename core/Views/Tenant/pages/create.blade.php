@@ -172,6 +172,9 @@
           </select>
       </div>
 
+      <div class="d-grid mb-2">
+         {!! \Screenart\Musedock\Services\UnsavedPreview::button('page', $Page->id ?? null, 'pageForm', 'btn btn-outline-primary') !!}
+      </div>
       <div class="d-grid">
          <button type="submit" class="btn btn-primary">
             {{ isset($Page) && $Page->id ? __('common.update') : __('pages.publish') }}

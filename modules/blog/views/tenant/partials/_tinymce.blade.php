@@ -679,16 +679,10 @@ $contextmenuString = implode(' ', $tinymce_context_menu_items);
                     }
                 });
 
-                // 5. Eliminar p vacíos consecutivos (dejar máximo uno)
-                const paragraphs = doc.querySelectorAll('p');
-                let lastWasEmpty = false;
-                paragraphs.forEach(p => {
-                    const isEmpty = !p.textContent.trim() && !p.querySelector('img, video, iframe, table');
-                    if (isEmpty && lastWasEmpty) {
-                        p.remove();
-                    }
-                    lastWasEmpty = isEmpty;
-                });
+                // 5. (Quitado) Antes se borraban los párrafos vacíos seguidos, dejando
+                //    uno solo. Esta limpieza corre al guardar, al hacer clic y al borrar,
+                //    así que se comía los saltos de línea que el usuario añade con Enter.
+                //    Las líneas vacías son contenido: se conservan.
 
                 // 6. Limpiar cualquier resto de resizer/backdrop de TinyMCE
                 const mceResizers = doc.querySelectorAll('.mce-resizehandle, .mce-resize-backdrop, .mce-clonedresizable');

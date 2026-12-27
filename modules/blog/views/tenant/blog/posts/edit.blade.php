@@ -284,6 +284,9 @@
               </div>
 
               @if(!\Screenart\Musedock\Services\Panel\PostReview::canPublish())<button type="submit" class="btn btn-outline-secondary mb-2" name="status" value="draft">{{ __('panel.review.save_draft') }}</button>@endif
+              <div class="d-grid mb-2">
+                {!! \Screenart\Musedock\Services\UnsavedPreview::button('post', $post->id, 'postForm', 'btn btn-outline-primary') !!}
+              </div>
               <div class="d-grid">
                 <button type="submit" class="btn btn-primary" id="blog-submit-btn" @if(!\Screenart\Musedock\Services\Panel\PostReview::canPublish()) name="status" value="pending" @endif>
                   <span class="btn-text">{{ \Screenart\Musedock\Services\Panel\PostReview::canPublish() ? __('common.update') : __('panel.review.submit') }}</span>

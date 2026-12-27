@@ -441,6 +441,17 @@ Route::get("$adminPath/pages/{id}/preview", function($id){
     return (new \Screenart\Musedock\Controllers\Tenant\CollectionController())->pagePreview((int)$id);
 })->middleware(['auth']);
 
+// Vista previa de lo que hay en el editor sin guardar (páginas y entradas del blog)
+Route::post("$adminPath/preview-unsaved", function () {
+    return (new \Screenart\Musedock\Controllers\Tenant\UnsavedPreviewController())->store();
+})->middleware(['auth']);
+Route::get("$adminPath/preview-unsaved/{token}", function ($token) {
+    return (new \Screenart\Musedock\Controllers\Tenant\UnsavedPreviewController())->frame($token);
+})->middleware(['auth']);
+Route::get("$adminPath/preview-unsaved/{token}/render", function ($token) {
+    return (new \Screenart\Musedock\Controllers\Tenant\UnsavedPreviewController())->render($token);
+})->middleware(['auth']);
+
 Route::get("$adminPath/pages", 'tenant.PageController@index')
      ->middleware(['auth'])
      ->name('tenant.pages.index');

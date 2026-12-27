@@ -116,6 +116,72 @@ class PageController
     }
 
     /**
+     * Vista previa sin guardar: pinta la página como en la web pero con lo que hay en el editor.
+     * $page es la página guardada (o una nueva vacía); $fields, lo enviado desde el formulario.
+     * No escribe nada en la base de datos.
+     */
+    public function renderUnsaved(Page $page, array $fields)
+    {
+        $tenantId = TenantManager::currentTenantId();
+        $GLOBALS['__request_lang'] = (string) ($page->base_locale ?: site_default_language());
+        detectLanguage(true);
+
+        foreach (['title', 'content'] as $key) {
+            if (array_key_exists($key, $fields)) {
+                $page->$key = $fields[$key];
+            }
+        }
+
+        $displayData = new \stdClass();
+        $displayData->title = $page->title;
+        $displayData->content = process_shortcodes((string) $page->content);
+        foreach (['seo_title', 'seo_description', 'seo_keywords', 'seo_image', 'twitter_title', 'twitter_description', 'twitter_image'] as $key) {
+            $displayData->$key = $page->$key ?? null;
+        }
+        $displayData->canonical_url = null;
+        $displayData->robots_directive = 'noindex,nofollow';
+
+        if (!empty($page->id)) {
+            $customizations = $this->loadPageCustomizations($page->id);
+        } else {
+            $customizations = new \stdClass();
+            $customizations->slider_image = '';
+            $customizations->slider_title = '';
+            $customizations->slider_content = '';
+            $customizations->slider_button_text = null;
+            $customizations->slider_button_url = '#';
+            $customizations->container_class = 'container py-4';
+            $customizations->content_class = 'page-content-wrapper';
+        }
+        $customizations->show_slider = !empty($fields['show_slider']);
+        $customizations->hide_title = !empty($fields['hide_title']);
+        foreach (['slider_title', 'slider_content', 'slider_image'] as $key) {
+            if (array_key_exists($key, $fields)) {
+                $customizations->$key = $fields[$key];
+                $page->$key = $fields[$key];
+            }
+        }
+        if (($customizations->slider_image ?? '') === '') {
+            $customizations->slider_image = 'themes/default/img/hero/contact_hero.jpg';
+        }
+
+        $template = $fields['page_template'] ?? (!empty($page->id) ? PageMeta::getMeta($page->id, 'page_template', 'page.blade.php') : 'page.blade.php');
+        $templateName = resolve_page_template((string) ($template ?: 'page.blade.php'));
+
+        $themeWidgetAreas = $this->loadThemeWidgetAreas();
+        $widgetAreaContent = $this->renderWidgetAreas($themeWidgetAreas, $tenantId);
+
+        $this->editorialMetadata($page, $displayData);
+        return View::renderTheme($templateName, [
+            'page' => $page,
+            'translation' => $displayData,
+            'customizations' => $customizations,
+            'widgetAreas' => $themeWidgetAreas,
+            'widgetContent' => $widgetAreaContent,
+        ]);
+    }
+
+    /**
      * Mostrar una página por ID (usado por el sistema SlugRouter)
      */
     public function showById($id)

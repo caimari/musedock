@@ -532,6 +532,26 @@ class BlogController
         return $html;
     }
 
+    /**
+     * Vista previa sin guardar desde el editor: $post ya lleva lo escrito (solo en memoria).
+     * Igual que la vista previa por enlace: sin comentarios, sin anuncios, sin contar visitas.
+     */
+    public function renderUnsaved($post, ?int $tenantId): string
+    {
+        $GLOBALS['__request_lang'] = (string) ($post->base_locale ?: site_default_language());
+        detectLanguage(true);
+        $preview = \Screenart\Musedock\Services\BlogPreview::class;
+        $preview::$rendering = true;
+        try {
+            $html = (string) $this->renderPost($post, $tenantId, true);
+        } finally {
+            $preview::$rendering = false;
+        }
+        $this->previewHeaders();
+
+        return \Screenart\Musedock\Services\BlogPreviewHtml::clean($html);
+    }
+
     /** strict-origin (y no no-referrer): YouTube y Vimeo necesitan el origen, y así no reciben el token. */
     private function previewHeaders(): void
     {

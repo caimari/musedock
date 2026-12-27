@@ -11,7 +11,7 @@
         <a href="{{ route('tenant.pages.index') }}">{{ __('pages.pages') }}</a> <span class="mx-2">/</span> <span>{{ e($Page->title ?? __('pages.editing')) }}</span>
       </div>
       <div class="d-flex gap-2">
-        <a class="btn btn-sm btn-outline-secondary" href="{{ admin_url('pages/'.$Page->id.'/preview') }}">Previsualizar</a>
+        {!! \Screenart\Musedock\Services\UnsavedPreview::button('page', $Page->id, 'pageForm', 'btn btn-sm btn-outline-primary') !!}
         <a href="{{ admin_url('pages') }}/{{ $Page->id }}/revisions" class="btn btn-sm btn-outline-secondary" title="{{ __('pages.view_revisions') }}">
           <i class="bi bi-clock-history me-1"></i> {{ __('pages.revisions') }} @if(isset($Page->revision_count) && $Page->revision_count > 0)({{ $Page->revision_count }})@endif
         </a>
@@ -205,6 +205,9 @@
                 </select>
               </div>
 
+              <div class="d-grid mb-2">
+                {!! \Screenart\Musedock\Services\UnsavedPreview::button('page', $Page->id, 'pageForm', 'btn btn-outline-primary') !!}
+              </div>
               <div class="d-grid">
                 <button type="submit" class="btn btn-primary" id="page-submit-btn">
                   <span class="btn-text">{{ isset($Page) && $Page->id ? __('common.update') : __('pages.publish') }}</span>
