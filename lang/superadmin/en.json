@@ -7,7 +7,7 @@
         "new_publishing": "Create publishing group",
         "edit_publishing": "Edit publishing group",
         "publishing_data": "Publishing group details",
-        "publishing_intro": "These groups determine which sites can copy and summarize content between them. Instructions are managed separately.",
+        "publishing_intro": "Only outlets that belong to a group can receive articles from other outlets. AI instructions are managed separately.",
         "intro": "These groups define the instructions AI receives. They do not change publishing groups or copy and summary rules.",
         "name": "Name",
         "description": "Description",
@@ -48,8 +48,6 @@
         "publishing_empty": "There are no publishing groups yet.",
         "first_publishing": "Create the first publishing group",
         "publishing_delete": "Delete this publishing group? Its sites will have no publishing group.",
-        "language": "Language",
-        "auto_sync": "Automatic synchronization",
         "cancel": "Back",
         "publishing_saved": "Publishing group saved.",
         "publishing_name_required": "A publishing group name is required.",
@@ -67,7 +65,12 @@
         "members_remove_button": "Remove and save",
         "members_remove_unconfirmed": "Nothing was saved: you still need to confirm removing these outlets from the group: :names.",
         "client_members": "Marked as client domains, they do not take part even though they are still in this group: :names.",
-        "client_members_remove": "Remove them from the group when saving"
+        "client_members_remove": "Remove them from the group when saving",
+        "publishing_create_help": "Once it is created, add its outlets with the pencil button.",
+        "select_all": "Select all",
+        "select_none": "Deselect all",
+        "main_alias": "Main domain of the site",
+        "site_languages": "Languages the site publishes in"
     },
     "post_sources": {
         "title": "Sources and notes",

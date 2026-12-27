@@ -7,7 +7,7 @@
         "new_publishing": "Crear grupo de publicación",
         "edit_publishing": "Editar grupo de publicación",
         "publishing_data": "Datos del grupo de publicación",
-        "publishing_intro": "Estos grupos deciden entre qué medios se copia y se resume contenido. Las instrucciones se gestionan por separado.",
+        "publishing_intro": "Solo los medios que están en un grupo pueden recibir artículos de otros medios. Las instrucciones para la IA se gestionan aparte.",
         "intro": "Estos grupos definen las instrucciones que recibe la IA. No cambian los grupos de publicación ni las reglas de copia y resumen.",
         "name": "Nombre",
         "description": "Descripción",
@@ -48,8 +48,6 @@
         "publishing_empty": "No hay grupos de publicación creados.",
         "first_publishing": "Crear primer grupo de publicación",
         "publishing_delete": "¿Eliminar este grupo de publicación? Sus sitios quedarán sin grupo de publicación.",
-        "language": "Idioma",
-        "auto_sync": "Sincronización automática",
         "cancel": "Volver",
         "publishing_saved": "Grupo de publicación guardado.",
         "publishing_name_required": "El nombre del grupo de publicación es obligatorio.",
@@ -67,7 +65,12 @@
         "members_remove_button": "Quitar y guardar",
         "members_remove_unconfirmed": "No se ha guardado nada: falta confirmar que quieres quitar del grupo: :names.",
         "client_members": "Marcados como dominio de cliente, no participan aunque sigan en este grupo: :names.",
-        "client_members_remove": "Quitarlos del grupo al guardar"
+        "client_members_remove": "Quitarlos del grupo al guardar",
+        "publishing_create_help": "Después de crearlo, añade sus medios desde el botón del lápiz.",
+        "select_all": "Seleccionar todos",
+        "select_none": "Quitar todos",
+        "main_alias": "Dominio principal del sitio",
+        "site_languages": "Idiomas en los que publica el sitio"
     },
     "post_sources": {
         "title": "Fuentes y notas",

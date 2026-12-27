@@ -24,28 +24,8 @@
                             <textarea class="form-control" id="description" name="description" rows="3" placeholder="{{ __('instruction_groups.description') }}"></textarea>
                         </div>
 
-                        <div class="mb-3">
-                            <label for="default_language" class="form-label">{{ __('instruction_groups.language') }}</label>
-                            <select class="form-select" id="default_language" name="default_language">
-                                <option value="es">Español</option>
-                                <option value="en">English</option>
-                                <option value="ca">Català</option>
-                                <option value="fr">Français</option>
-                                <option value="de">Deutsch</option>
-                                <option value="it">Italiano</option>
-                                <option value="pt">Português</option>
-                            </select>
-                        </div>
 
-                        <div class="mb-3">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="auto_sync_enabled" name="auto_sync_enabled" value="1">
-                                <label class="form-check-label" for="auto_sync_enabled">
-                                    {{ __('instruction_groups.auto_sync') }}
-                                </label>
-                            </div>
-                            <small class="text-muted">{{ __('instruction_groups.publishing_intro') }}</small>
-                        </div>
+                        <p class="text-muted small">{{ __('instruction_groups.publishing_intro') }} {{ __('instruction_groups.publishing_create_help') }}</p>
 
                         <div class="d-flex gap-2">
                             <button type="submit" class="btn btn-primary">

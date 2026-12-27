@@ -46,16 +46,20 @@
 .mcp-zoom-dialog img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 8px; background: #f4f6f9; }
 .mcp-settings .mcp-consents-heading { margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5eaf1; }
 @media (max-width: 576px) { .mcp-settings.container-fluid { padding: 16px !important; } .mcp-settings .card-body, .mcp-settings .card-header { padding: 18px; } .mcp-settings .nav-link { padding: 10px 12px; } }
+.mcp-permission-blocks { columns:2 300px;column-gap:12px; }
+.mcp-permission-block { break-inside:avoid;margin-bottom:12px;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;background:#fff; }
+.mcp-permission-block h4 { font-size:.95rem;font-weight:600;margin:0 0 2px; }
+.mcp-permission-block h4 .bi { color:#3b7ddd;margin-right:4px; }
+.mcp-permission-block > p { margin:0 0 8px; }
+.mcp-permission-auto { margin:10px 0 0;padding-top:8px;border-top:1px dashed #d8e2f0;font-weight:500; }
+.mcp-permission-auto.is-off { opacity:.45; }
+.mcp-permission-block > .mcp-permission-note { margin:10px 0 0;padding-top:8px;border-top:1px dashed #d8e2f0;color:#64748b; }
+.mcp-info-dialog#mcp-create-access { width:min(860px,calc(100vw - 32px));max-width:none; }
 </style>
 @php
   $revokedClients = array_values(array_filter($clients, fn($client) => empty($client["enabled"])));
   $clients = array_values(array_filter($clients, fn($client) => !empty($client["enabled"])));
   $isPluginConnection = str_starts_with($resource['id'], 'plugin:');
-  $groupNames = [];
-  foreach ($groups as $editorialGroup) $groupNames[(int)$editorialGroup['id']] = $editorialGroup['name'];
-  $clientSites = array_values(array_filter($sites, function ($site) use ($resource, $groupNames) {
-      return in_array((int)$site['id'], $resource['owned_sites'], true) && isset($groupNames[(int)$site['group_id']]);
-  }));
 @endphp
 <div class="row g-4">
   <div class="col-12 col-xl-9">
@@ -70,7 +74,7 @@
         @if($key==='main')
           <p>Gestiona exclusivamente el blog del dominio principal: artículos, categorías, etiquetas, medios, comentarios y traducciones. No accede al contenido de otros tenants.</p>
         @elseif($key==='plugin:cross-publisher')
-          <p>Es la conexión recomendada para vuestro grupo editorial. Gestiona el blog de los sitios propios que marques y que estén en los grupos autorizados para cada cliente.</p>
+          <p>Es la conexión recomendada para vuestro grupo editorial. Gestiona el blog de los sitios que elijas en cada acceso.</p>
           <p>También copia artículos entre esos sitios como borradores. La copia no activa sincronización ni traducción automática; puedes preparar las traducciones desde el asistente y guardarlas con sus herramientas.</p>
         @else
           <p>{{ detectLanguage() === 'en' ? 'Captured news is a tip: research it and write an original article with the publication’s angle. Cite the source only for direct quotes or exclusive facts. Create your own draft and link the used idea to it.' : 'Las capturas son chivatos: investiga y escribe un artículo propio con el enfoque del medio. Cita la fuente solo para citas textuales o datos exclusivos. Crea tu borrador y enlaza la idea utilizada.' }}</p>
@@ -97,19 +101,19 @@
   </div>
   <p>Conecta un asistente para gestionar el blog con los permisos que autorices en <strong>{{ $resource['name'] }}</strong>.</p>
   @if($error)<div class="alert alert-danger">{{ $error }}</div>@endif
-  <p class="small text-muted">Servicio global: <strong>{{ $deploymentEnabled ? 'Activo' : 'Desactivado' }}</strong> · Esta conexión: <strong>{{ $resource['enabled'] ? 'Habilitada' : 'Desactivada' }}</strong>. Cada acceso conserva sus propios grupos, dominios y permisos.</p>
+  <p class="small text-muted">Servicio global: <strong>{{ $deploymentEnabled ? 'Activo' : 'Desactivado' }}</strong> · Esta conexión: <strong>{{ $resource['enabled'] ? 'Habilitada' : 'Desactivada' }}</strong>. Cada acceso tiene sus propios sitios y permisos.</p>
   @if(!$resource['enabled'])
     <div class="alert alert-warning" role="status"><strong>Esta conexión está desactivada: el proveedor no podrá detectar OAuth.</strong> Crear credenciales no habilita la conexión. Puedes activarla aquí sin salir ni perder el ID o el secreto.
       @if($deploymentEnabled)
       <form method="post" action="{{ $back }}" data-mcp-enable class="mt-2">{!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="action" value="enable_connection"><button type="submit" class="btn btn-primary">Habilitar esta conexión sin salir</button><span class="d-block small mt-2" role="status" data-mcp-enable-status></span></form>
       @else
-      <p class="mb-0">El administrador principal debe activar primero el servicio global en «Servicio y sitios».</p>
+      <p class="mb-0">El administrador principal debe activar primero el servicio global en «Servicio».</p>
       @endif
     </div>
   @endif
   <nav class="nav nav-pills gap-2 mb-3" aria-label="Secciones de esta conexión">
     <button type="button" class="nav-link active" data-mcp-tab="access" aria-pressed="true">Accesos ({{ count($clients) }})</button>
-    <button type="button" class="nav-link" data-mcp-tab="connection" aria-pressed="false">Servicio y sitios</button>
+    <button type="button" class="nav-link" data-mcp-tab="connection" aria-pressed="false">Servicio</button>
     <button type="button" class="nav-link" data-mcp-tab="requests" aria-pressed="false">Solicitudes ({{ count($requests) }})</button>
     <button type="button" class="nav-link" data-mcp-tab="images" aria-pressed="false">Imágenes</button>
     <button type="button" class="nav-link" data-mcp-tab="help" aria-pressed="false">Ayuda</button>
@@ -136,8 +140,8 @@
   @if(!$deploymentEnabled)<div class="mcp-activation-notice" role="status"><strong>El servicio global MCP está desactivado.</strong><span>Habilitar esta conexión guarda sus ajustes, pero no activa el servicio global. El administrador principal debe activarlo en esta página.</span></div>@endif
   @if(!$pluginInstalled)<div class="alert alert-warning">Este plugin debe estar instalado y activo para abrir su conexión MCP.</div>@endif
   <div class="card mb-3"><div class="card-body">
-    <h2 class="h5">{{ $isPluginConnection ? 'Paso 1 · Configurar la conexión y sus sitios disponibles' : 'Conexión directa HTTPS' }}</h2>
-    @if($isPluginConnection)<p class="text-muted">Primero define los sitios propios que este plugin podrá gestionar por MCP. Después podrás dar a cada asistente acceso a todos o solo a algunos de ellos.</p>@endif
+    <h2 class="h5">{{ $isPluginConnection ? 'Ajustes de la conexión' : 'Conexión directa HTTPS' }}</h2>
+    @if($isPluginConnection)<p class="text-muted">Lo que permites a toda la conexión. Los sitios se eligen en cada acceso, en la pestaña «Accesos».</p>@endif
     <p>Servicio: <span class="mcp-status {{ $deploymentEnabled && $resource['enabled'] && $pluginInstalled ? 'is-enabled' : '' }}">{{ $deploymentEnabled && $resource['enabled'] && $pluginInstalled ? 'Habilitado' : 'Desactivado' }}</span>. La autorización de cada cliente se muestra por separado.</p>
 
     <form method="post" action="{{ $back }}">
@@ -149,22 +153,13 @@
       <p class="small text-muted">Activado por defecto. Permite guardar borradores; bloquea publicar o programar hasta que tengan una imagen del gestor de medios de su sitio. No publica automáticamente al terminar la generación.</p>
       <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto h6 px-2">Sitios que pueden publicar sin imagen</legend>
         @foreach(($imageSites ?? []) as $site)
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="featured_image_optional_sites[]" value="{{ $site['id'] }}" {{ in_array((int)$site['id'], array_map('intval', $resource['featured_image_optional_sites'] ?? []), true) ? 'checked' : '' }}> {{ $site['name'] }} — {{ $site['domain'] }}</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="featured_image_optional_sites[]" value="{{ $site['id'] }}" {{ in_array((int)$site['id'], array_map('intval', $resource['featured_image_optional_sites'] ?? []), true) ? 'checked' : '' }}> {{ $site['name'] }} — {{ ($siteDetails[(int)$site['id']]['alias'] ?? '') ?: $site['domain'] }}</label>
         @endforeach
       </fieldset>
       <label class="form-check"><input class="form-check-input" type="checkbox" name="allow_mcp_approval" {{ !empty($resource['allow_mcp_approval']) ? 'checked' : '' }}> Permitir aprobar solicitudes desde MCP</label>
       <p class="small text-muted mb-3">La aprobación desde MCP permite ejecutar cambios desde el asistente. Cada cliente necesita además el permiso «Aprobar solicitudes propias desde MCP». Si está desmarcado, apruebas en esta pantalla.</p>
-      @if(count($sites))
-      <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto h6 px-2">Sitios disponibles para conexiones MCP del plugin</legend>
-        <p class="small text-muted">Aquí solo aparecen sitios activos que pertenecen a los grupos editoriales del plugin. Marca los sitios propios que quieres habilitar para MCP y guarda esta sección; después podrás asignarlos a cada asistente en el paso 2.</p>
-        <p class="small"><a href="/musedock/cross-publisher/groups" target="_blank" rel="noopener noreferrer">Ver y gestionar los grupos editoriales <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></p>
-        @foreach($sites as $site)
-          <div class="d-flex align-items-start gap-2"><div class="flex-grow-1"><label class="form-check"><input class="form-check-input" type="checkbox" name="owned_sites[]" value="{{ $site['id'] }}" {{ in_array((int)$site['id'],$resource['owned_sites'],true) ? 'checked' : '' }}> {{ $site['name'] }} — {{ $site['domain'] }} <small class="d-block text-muted">Grupo: {{ $groupNames[(int)$site['group_id']] ?? 'Sin grupo editorial — no disponible para asistentes' }}</small></label></div><a class="btn btn-sm btn-outline-secondary" href="https://{{ $site['domain'] }}" target="_blank" rel="noopener noreferrer" title="Abrir {{ $site['domain'] }} en otra pestaña" aria-label="Abrir {{ $site['domain'] }} en otra pestaña"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></div>
-        @endforeach
-      </fieldset>
-      @endif
-      <p class="small text-muted">Si solo amplías (activar opciones, añadir sitios), los asistentes siguen conectados. Si quitas o restringes algo, tendrán que volver a autorizarse.</p>
-      <button class="btn btn-primary">{{ $isPluginConnection ? 'Guardar conexión y sitios disponibles' : 'Guardar' }}</button>
+      <p class="small text-muted">Si solo amplías (activar opciones), los asistentes siguen conectados. Si quitas o restringes algo, tendrán que volver a autorizarse.</p>
+      <button class="btn btn-primary">Guardar</button>
     </form>
   </div></div>
   </section>
@@ -214,9 +209,9 @@
   </div></div>
   @endif
   <dialog id="mcp-create-access" class="mcp-info-dialog" aria-labelledby="mcp-create-title"><div class="card-body">
-    <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5" id="mcp-create-title">{{ $isPluginConnection ? 'Paso 2 · Crear un acceso independiente' : 'Crear cliente para ChatGPT, Claude u otro asistente' }}</h2><button type="button" class="btn-close" data-mcp-close aria-label="Cerrar"></button></div>
+    <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5" id="mcp-create-title">{{ $isPluginConnection ? 'Nuevo acceso' : 'Crear cliente para ChatGPT, Claude u otro asistente' }}</h2><button type="button" class="btn-close" data-mcp-close aria-label="Cerrar"></button></div>
 
-    @if($isPluginConnection)<p class="text-muted">Crea credenciales independientes para ChatGPT, Claude u otro asistente. Aquí decides qué puede hacer y a cuáles de los sitios guardados en el paso 1 podrá acceder.</p>@endif
+    @if($isPluginConnection)<p class="text-muted">Crea credenciales independientes para ChatGPT, Claude u otro asistente. Aquí decides qué puede hacer y en qué sitios.</p>@endif
     <form method="post" action="{{ $back }}">
       {!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="action" value="create_client">
 
@@ -227,61 +222,35 @@
       <p class="small text-muted">Comprueba la «URL de devolución de la llamada» que muestra ChatGPT. Si no coincide con la automática, selecciona «Personalizado» y pega aquí la URL exacta antes de crear el acceso. En ChatGPT usa OAuth, cliente definido por el usuario y <code>client_secret_basic</code> en el selector de autenticación del token.</p>
       <p class="small text-muted mb-3">Es la dirección del asistente a la que volverás después de autorizar el acceso en este CMS. ChatGPT y Claude se rellenan automáticamente. Si el asistente muestra otra URL, elige Personalizado y copia esa dirección exacta; en ese modo no puede quedar vacía. Cada asistente necesita sus propias credenciales.</p>
       <div class="border rounded p-2 mb-3"><label class="form-check mb-1"><input class="form-check-input" type="checkbox" name="service_access"> <strong>Acceso de máquina</strong> (servicio a servicio, <code>client_credentials</code>)</label><p class="small text-muted mb-0">Para integraciones como MuseRelay: el servicio pide su acceso solo con el identificador y el secreto, sin pantalla «Autorizar» y sin caducar por inactividad. Usa tus permisos actuales y los de este acceso; tú quedas como titular. Con «Personalizado» puedes dejar vacía la dirección de retorno.</p></div>
-      <fieldset class="mb-3"><legend class="h6">Permisos de este acceso</legend>
-      <div class="d-flex flex-wrap gap-2 mb-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-permission-preset="read">Solo lectura</button><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-permission-preset="all">Todos los disponibles</button></div><p class="small text-muted">La selección solo se aplica al crear este acceso; el servicio mantiene sus límites y sitios autorizados.</p>
-      @foreach($scopes as $scope)
-        <label class="form-check"><input class="form-check-input" type="checkbox" name="scopes[]" value="{{ $scope }}" {{ $loop->first ? 'checked' : '' }}> {{ \Screenart\Musedock\Services\Mcp\Direct\Policy::label($scope) }} <small class="text-muted">({{ $scope }})</small></label>
-      @endforeach
-      </fieldset>
       @if($isPluginConnection)
-      <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto h6 px-2">Acceso de este asistente</legend>
-        @if(count($clientSites))
-          <label class="form-label">1. Selecciona los grupos editoriales que puede utilizar</label>
-          @foreach($groups as $group)<label class="form-check"><input class="form-check-input" type="checkbox" name="groups[]" value="{{ $group['id'] }}" data-mcp-group> {{ $group['name'] }}</label>@endforeach
-          <label class="form-label mt-3">2. Marca los sitios concretos a los que tendrá acceso</label>
-          <p class="small text-muted">Seleccionar un grupo no marca sus sitios automáticamente. Debes elegir también los sitios. Solo se admiten sitios del paso 1 que pertenezcan a un grupo seleccionado.</p>
-          <p id="mcp-group-hint" class="small text-muted" role="status">Selecciona un grupo para poder marcar sus sitios.</p>
-          @foreach($clientSites as $site)
-            <div class="d-flex align-items-start gap-2"><div class="flex-grow-1"><label class="form-check"><input class="form-check-input" type="checkbox" name="sites[]" value="{{ $site['id'] }}" data-mcp-site-group="{{ $site['group_id'] }}"> {{ $site['domain'] }} <small class="d-block text-muted">Grupo: {{ $groupNames[(int)$site['group_id']] }}</small></label></div><a class="btn btn-sm btn-outline-secondary" href="https://{{ $site['domain'] }}" target="_blank" rel="noopener noreferrer" title="Abrir {{ $site['domain'] }} en otra pestaña" aria-label="Abrir {{ $site['domain'] }} en otra pestaña"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></div>
-          @endforeach
+      <fieldset class="border rounded p-3 mb-3" data-mcp-sites-inline><legend class="float-none w-auto h6 px-2">Sitios de este acceso</legend>
+        @if(count($sites))
+          <p class="small text-muted">Marca los sitios que podrá usar este asistente. Pueden ser de varios grupos. Podrás cambiarlos cuando quieras sin volver a conectar.</p>
+          @include('mcp._site_picker', ['sites' => $sites, 'groups' => $groups, 'siteDetails' => $siteDetails, 'pickerSelected' => []])
         @else
-          <div class="alert alert-info mb-0" role="status"><strong>Todavía no hay sitios disponibles para este asistente.</strong><br>En el paso 1, marca al menos un sitio propio de tus grupos editoriales y pulsa «Guardar conexión y sitios disponibles». Después vuelve aquí para seleccionar el grupo y los sitios del asistente.<br><button type="button" class="btn btn-outline-primary mt-3" data-mcp-go-connection>Ir a Servicio y sitios</button></div>
+          <div class="alert alert-info mb-0" role="status"><strong>Todavía no hay sitios disponibles.</strong><br>Añade tus sitios a un grupo de publicación en Cross-Publisher y vuelve aquí.<br><a class="btn btn-outline-primary mt-3" href="/musedock/cross-publisher/groups">Ir a los grupos</a></div>
         @endif
       </fieldset>
       @endif
-        <div class="border rounded p-3 mb-3">
-          <h3 class="h6">Hacer sin pedirme aprobación</h3>
-          <p class="small text-muted mb-2">Estas casillas <strong>no dan permisos</strong>: solo evitan que tengas que aprobar algo que el acceso ya puede hacer.</p>
-          <p class="small fw-semibold mt-2 mb-1">Contenido</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" > Artículos: crear, editar, publicar, programar y poner portada</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial"> Páginas, colecciones y capítulos</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" > Categorías y etiquetas</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" > Traducciones</label>
-          <p class="small fw-semibold mt-2 mb-1">Imágenes</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" > Subir imágenes (ocupan espacio del sitio)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" > Generar imágenes (puede gastar saldo de IA)</label>
-          <p class="small fw-semibold mt-2 mb-1">Otros</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" > Enlaces de vista previa de borradores (no publican nada)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_news_marks" > Marcar avisos de noticias como usados o descartados (no publican nada)</label>
-          <p class="small mt-2 mb-1"><strong>Al guardar se activa esta conexión.</strong> Si el acceso puede publicar, también se activa publicar en «Servicio y sitios».</p>
-          <p class="small text-muted mb-0">Solo para este acceso y sus sitios. Se aplica a las solicitudes nuevas; las pendientes se aprueban a mano. No cambia otros accesos, las cuotas ni la exigencia de imagen destacada. Traducir artículos ya publicados exige además permiso de publicación.</p>
-        </div>
+      @include('mcp._permissions', ['permResource' => $resource, 'permSelected' => [\Screenart\Musedock\Services\Mcp\Direct\Policy::READ], 'permClient' => []])
       <details class="mt-3"><summary>Redes permitidas (opcional)</summary><label class="form-label">IPs o CIDR de salida fiables del cliente</label><textarea name="networks" class="form-control" rows="3"></textarea><p class="small text-muted">Por defecto, déjalo vacío: se exige OAuth válido desde cualquier IP. No desactiva el firewall ni abre puertos nuevos; esta conexión utiliza el HTTPS de tu web (443). Rellénalo únicamente si conoces las IPs o rangos de salida del asistente: una lista incorrecta impedirá conectar. Se aplica a MCP y al intercambio de tokens, no al consentimiento del navegador.</p></details>
-      <button class="btn btn-primary mt-3" {{ $isPluginConnection && !count($clientSites) ? 'disabled' : '' }}>Crear credenciales del asistente</button>
+      <button class="btn btn-primary mt-3" {{ $isPluginConnection && !count($sites) ? 'disabled' : '' }}>Crear credenciales del asistente</button>
     </form>
   </div></dialog>
   <div class="card mb-3"><div class="card-body"><h2 class="h5">Clientes y permisos</h2>
-    @if($isPluginConnection)<p class="text-muted">Puedes crear varios accesos independientes con esta misma URL: por ejemplo, «ChatGPT · Grupo A» y «Claude · Grupo B». Selecciona los grupos y dominios de cada cliente al crearlo; sus credenciales solo permiten acceder a esa selección.</p>@endif
+    @if($isPluginConnection)<p class="text-muted">Puedes crear varios accesos independientes con esta misma URL: por ejemplo, «ChatGPT · Grupo A» y «Claude · Grupo B». Los sitios se eligen al crear o editar cada acceso, y sus credenciales solo sirven para esos sitios.</p>@endif
     @forelse($clients as $client)
     <div class="border rounded p-3 mb-3"><h3 class="h6">{{ $client['name'] }} — {{ $client['enabled'] ? 'Habilitado' : 'Revocado' }}</h3><p class="small">ID: <code>{{ $client['id'] }}</code><br>Callback: {{ $client['callback'] }}<br>Creado: {{ !empty($client['created']) ? (new DateTimeImmutable('@'.(int)$client['created']))->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i:s') . ' (hora peninsular española)' : 'Fecha no disponible' }}<br>Último uso: {{ !empty($usage[$client['id']]) ? (new DateTimeImmutable('@'.(int)$usage[$client['id']]['last']))->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i:s') . ' (hora peninsular española) · ' . (int)$usage[$client['id']]['calls'] . ' llamadas' : 'Sin uso todavía' }}</p>
       @php($hasClientConsent = count(array_filter($grants, fn($grant) => $grant['client'] === $client['id'] && !empty($grant['active']))) > 0)
       <p class="small text-muted">OAuth: {{ $hasClientConsent ? 'Con consentimiento registrado; sujeto a permisos vigentes' : 'Sin consentimiento activo: todavía no está conectado' }}</p>
       @if($isPluginConnection)
       <p class="small"><strong>Grupos:</strong>
-        @foreach(($client['groups'] ?? []) as $groupId)<span class="badge bg-light text-dark">{{ $groupNames[(int)$groupId] ?? 'Grupo no disponible' }}</span> @endforeach
+        @foreach(array_filter($groups, fn($g) => array_filter($sites, fn($s) => (int)$s['group_id'] === (int)$g['id'] && in_array((int)$s['id'], array_map('intval', $client['sites'] ?? []), true))) as $clientGroup)<span class="badge bg-light text-dark">{{ $clientGroup['name'] }}</span> @endforeach
         <br><strong>Dominios:</strong>
-        @foreach($sites as $site)@if(in_array((int)$site['id'], $client['sites'] ?? [], true))<span class="badge bg-light text-dark">{{ $site['domain'] }}</span> @endif @endforeach
+        @foreach($sites as $site)@if(in_array((int)$site['id'], $client['sites'] ?? [], true))<span class="badge bg-light text-dark">{{ ($siteDetails[(int)$site['id']]['alias'] ?? '') ?: $site['domain'] }}</span> @endif @endforeach
       </p>
+      @php($offSites = array_diff(array_map('intval', $client['sites'] ?? []), array_map(fn($s) => (int)$s['id'], $sites)))
+      @if(count($offSites))<p class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Autorizados, pero ahora no disponibles (sin grupo, inactivos o de cliente): {{ implode(', ', array_map(fn($i) => $siteNames[$i] ?? '#'.$i, $offSites)) }}</p>@endif
       @endif
       @if($client['enabled'])
       <form method="post" action="{{ $back }}" class="mb-3">
@@ -307,7 +276,7 @@
         @endif
       </form>
       @endif
-      <details class="mb-3"><summary>Editar permisos de este acceso</summary>
+      <details class="mb-3"><summary>Editar sitios y permisos de este acceso</summary>
       <form method="post" action="{{ $back }}" class="mb-2">
         {!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="client" value="{{ $client['id'] }}"><input type="hidden" name="action" value="client_permissions">
 
@@ -316,43 +285,19 @@
           <h4 class="h6">Sitios de este acceso</h4>
           <input type="hidden" name="edit_sites" value="1">
           <div data-mcp-sites-summary class="d-flex flex-wrap gap-2 mb-3"></div>
-          <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-mcp-sites-open><i class="bi bi-plus-lg"></i> Añadir sitios</button>
+          <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-mcp-sites-open><i class="bi bi-pencil"></i> Elegir sitios</button>
           <dialog class="mcp-sites-dialog" aria-label="Seleccionar sitios del acceso">
             <div class="d-flex justify-content-between align-items-center gap-3 mb-3"><h3 class="h5 mb-0">Sitios autorizados del acceso</h3><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-sites-close aria-label="Cerrar">Cerrar</button></div>
-            <input type="search" class="form-control mb-3" placeholder="Buscar dominio…" aria-label="Buscar dominio" data-mcp-sites-search>
-            <div class="mcp-sites-list">
-            @foreach($sites as $site)
-              @if(in_array((int)$site['id'], $resource['owned_sites'] ?? [], true) && !empty($site['group_id']))
-                <label class="mcp-site-choice"><input type="checkbox" name="sites[]" value="{{ $site['id'] }}" data-domain="{{ $site['domain'] }}" {{ in_array((int)$site['id'], $client['sites'] ?? [], true) ? 'checked' : '' }}><span>{{ $site['domain'] }}</span></label>
-              @endif
-            @endforeach
-            </div>
-            <p class="small text-muted mt-3">Aparecen los sitios autorizados en «Servicio y sitios». Para disponer de otros dominios, añádelos primero allí.</p>
+            @include('mcp._site_picker', ['sites' => $sites, 'groups' => $groups, 'siteDetails' => $siteDetails, 'pickerSelected' => array_map('intval', $client['sites'] ?? [])])
+            <p class="small text-muted mt-3">Salen los sitios activos que están en un grupo de publicación y no son de clientes.</p>
             <button type="button" class="btn btn-primary" data-mcp-sites-close>Usar selección</button>
           </dialog>
-          <p class="small text-muted mb-0">Guarda los cambios del acceso para aplicar la selección. No cambia las credenciales ni desconecta. Los grupos se ajustan a los sitios seleccionados.</p>
+          <p class="small text-muted mb-0">Pulsa «Guardar cambios del acceso» para aplicar la selección. No cambia las credenciales ni desconecta. Mover un sitio a otro grupo no le quita el acceso.</p>
         </div>
         @endif
-        <div class="border rounded p-3 mb-3">
-          <h4 class="h6">Hacer sin pedirme aprobación</h4>
-          <p class="small text-muted mb-2">Estas casillas <strong>no dan permisos</strong>: solo evitan que tengas que aprobar algo que el acceso ya puede hacer.</p>
-          <p class="small fw-semibold mt-2 mb-1">Contenido</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" {{ !empty($client['auto_approve_posts']) ? 'checked' : '' }}> Artículos: crear, editar, publicar, programar y poner portada</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial" {{ !empty($client['auto_approve_editorial']) ? 'checked' : '' }}> Páginas, colecciones y capítulos</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" {{ !empty($client['auto_approve_taxonomy']) ? 'checked' : '' }}> Categorías y etiquetas</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" {{ !empty($client['auto_approve_translations']) ? 'checked' : '' }}> Traducciones</label>
-          <p class="small fw-semibold mt-2 mb-1">Imágenes</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" {{ !empty($client['auto_approve_uploads']) ? 'checked' : '' }}> Subir imágenes (ocupan espacio del sitio)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" {{ !empty($client['auto_approve_images']) ? 'checked' : '' }}> Generar imágenes (puede gastar saldo de IA)</label>
-          <p class="small fw-semibold mt-2 mb-1">Otros</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" {{ !empty($client['auto_approve_review']) ? 'checked' : '' }}> Enlaces de vista previa de borradores (no publican nada)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_news_marks" {{ !empty($client['auto_approve_news_marks']) ? 'checked' : '' }}> Marcar avisos de noticias como usados o descartados (no publican nada)</label>
-          <p class="small mt-2 mb-1"><strong>Al guardar se activa esta conexión.</strong> Si el acceso puede publicar, también se activa publicar en «Servicio y sitios».</p>
-          <p class="small text-muted mb-0">Solo para este acceso y sus sitios. Se aplica a las solicitudes nuevas; las pendientes se aprueban a mano. No cambia otros accesos, las cuotas ni la exigencia de imagen destacada. Traducir artículos ya publicados exige además permiso de publicación.</p>
-        </div>
-        @foreach($scopes as $scope)<label class="form-check"><input class="form-check-input" type="checkbox" name="scopes[]" value="{{ $scope }}" {{ in_array($scope,$client['scopes'],true) ? 'checked' : '' }}> {{ \Screenart\Musedock\Services\Mcp\Direct\Policy::label($scope) }} <small class="text-muted">({{ $scope }})</small></label>@endforeach
+        @include('mcp._permissions', ['permResource' => $resource, 'permSelected' => $client['scopes'], 'permClient' => $client])
         <button class="btn btn-sm btn-outline-primary mt-2">Guardar cambios del acceso</button>
-        <p class="small text-muted">Añadir permisos conserva la conexión: pulsa «Actualizar herramientas» en el asistente (vale para las autorizaciones que diste tú). Quitar permisos exige autorizar de nuevo. Cambiar sitios o la aprobación automática conserva la conexión.</p>
+        <p class="small text-muted">Añadir permisos conserva la conexión: pulsa «Actualizar herramientas» en el asistente (vale para las autorizaciones que diste tú). Quitar permisos exige autorizar de nuevo (un acceso de máquina, como MuseRelay, lo hace solo). Cambiar sitios o la aprobación automática conserva la conexión.</p>
       </form>
       </details>
       <details class="mb-3"><summary>Autorizaciones OAuth de este acceso</summary>
@@ -375,7 +320,7 @@
       @foreach($revokedClients as $client)
         <div class="border rounded p-3 mb-2"><h3 class="h6">{{ $client['name'] }} — Revocado</h3>
           <p class="small mb-2">ID: <code>{{ $client['id'] }}</code><br>Callback: {{ $client['callback'] }}<br>Creado: {{ !empty($client['created']) ? (new DateTimeImmutable('@'.(int)$client['created']))->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i:s') . ' (hora peninsular española)' : 'Fecha no disponible' }}<br>Último uso: {{ !empty($usage[$client['id']]) ? (new DateTimeImmutable('@'.(int)$usage[$client['id']]['last']))->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i:s') . ' (hora peninsular española) · ' . (int)$usage[$client['id']]['calls'] . ' llamadas' : 'Sin uso todavía' }}</p>
-          @if($isPluginConnection)<p class="small mb-2"><strong>Grupos:</strong> @foreach(($client['groups'] ?? []) as $groupId)<span class="badge bg-light text-dark">{{ $groupNames[(int)$groupId] ?? 'Grupo no disponible' }}</span> @endforeach<br><strong>Dominios:</strong> @foreach($sites as $site)@if(in_array((int)$site['id'], $client['sites'] ?? [], true))<span class="badge bg-light text-dark">{{ $site['domain'] }}</span> @endif @endforeach</p>@endif
+          @if($isPluginConnection)<p class="small mb-2"><strong>Grupos:</strong> @foreach(array_filter($groups, fn($g) => array_filter($sites, fn($s) => (int)$s['group_id'] === (int)$g['id'] && in_array((int)$s['id'], array_map('intval', $client['sites'] ?? []), true))) as $clientGroup)<span class="badge bg-light text-dark">{{ $clientGroup['name'] }}</span> @endforeach<br><strong>Dominios:</strong> @foreach($sites as $site)@if(in_array((int)$site['id'], $client['sites'] ?? [], true))<span class="badge bg-light text-dark">{{ ($siteDetails[(int)$site['id']]['alias'] ?? '') ?: $site['domain'] }}</span> @endif @endforeach</p>@endif
           <details><summary>Consultar permisos anteriores</summary><ul class="small mt-2">@foreach($client['scopes'] as $scope)<li>{{ \Screenart\Musedock\Services\Mcp\Direct\Policy::label($scope) }}</li>@endforeach</ul></details>
         </div>
       @endforeach
@@ -495,34 +440,31 @@
 @endsection
 @push('scripts')
 <script src="/assets/superadmin/js/mcp-progress.js?v=5"></script>
-<script src="/assets/superadmin/js/mcp-access-tabs.js?v=4"></script>
+<script src="/assets/superadmin/js/mcp-access-tabs.js?v=6"></script>
 <script>
 document.querySelectorAll('[data-mcp-info]').forEach(button=>button.addEventListener('click',()=>document.getElementById('mcp-info-'+button.dataset.mcpInfo).showModal()));
 document.querySelectorAll('[data-mcp-zoom]').forEach(button=>button.addEventListener('click',()=>{const dialog=document.getElementById('mcp-zoom');const thumb=button.querySelector('img');const big=dialog.querySelector('img');big.src=thumb.src;big.alt=thumb.alt;dialog.showModal();}));
 document.querySelectorAll('[data-mcp-close]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
 document.querySelectorAll('.mcp-info-dialog:not(#mcp-progress)').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}}));
-const groupInputs=Array.from(document.querySelectorAll('[data-mcp-group]'));
-function updateAssistantSites(){
-  const selected=new Set(groupInputs.filter(input=>input.checked).map(input=>input.value));
-  document.querySelectorAll('[data-mcp-site-group]').forEach(input=>{
-    input.disabled=!selected.has(input.dataset.mcpSiteGroup);
-    if(input.disabled) input.checked=false;
-  });
-  const hint=document.getElementById('mcp-group-hint');
-  if(hint) hint.hidden=selected.size>0;
-}
-groupInputs.forEach(input=>input.addEventListener('change',updateAssistantSites));
-updateAssistantSites();
 const providerSelect=document.getElementById('mcp-provider');
 const callbackInput=document.getElementById('mcp-callback');
 let customCallback='';
+const serviceAccess=callbackInput?.form.querySelector('[name="service_access"]');
+const callbackHint=callbackInput?.placeholder;
+// Un acceso de máquina no vuelve a ninguna página: la dirección de retorno es opcional.
+function updateCallbackRequired(){
+  const optional=!!serviceAccess?.checked;
+  callbackInput.required=!callbackInput.readOnly&&!optional;
+  callbackInput.placeholder=optional?'Opcional: puedes dejarla vacía':callbackHint;
+}
+serviceAccess?.addEventListener('change',updateCallbackRequired);
 providerSelect?.addEventListener('change',()=>{
   const callbacks={chatgpt:'https://chatgpt.com/connector_platform_oauth_redirect',claude:'https://claude.ai/api/mcp/auth_callback'};
   if (!callbackInput.readOnly) customCallback=callbackInput.value;
   const automatic=Object.prototype.hasOwnProperty.call(callbacks,providerSelect.value);
   callbackInput.readOnly=automatic;
-  callbackInput.required=!automatic;
   callbackInput.value=automatic?callbacks[providerSelect.value]:customCallback;
+  updateCallbackRequired();
 });
 document.querySelectorAll('[data-mcp-enable]').forEach(form=>form.addEventListener('submit',async event=>{
   event.preventDefault();const button=form.querySelector('button');const status=form.querySelector('[data-mcp-enable-status]');button.disabled=true;status.textContent='Habilitando conexión…';

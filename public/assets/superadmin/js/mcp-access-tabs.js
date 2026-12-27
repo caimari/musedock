@@ -14,8 +14,20 @@
     }
     tabs.forEach(tab => tab.addEventListener('click', () => select(tab.dataset.mcpTab)));
     select(document.getElementById('new-credentials') ? 'access' : location.hash.replace('#mcp-', '') || 'access');
+    // Sin ningún permiso marcado en su bloque, «sin pedirme aprobación» no tiene efecto: se apaga.
+    function syncBlock(block) {
+        const on = !!block.querySelector('input[name="scopes[]"]:checked');
+        block.querySelectorAll('[data-mcp-auto]').forEach(input => {
+            input.disabled = !on;
+            if (!on) input.checked = false;
+            input.closest('.mcp-permission-auto').classList.toggle('is-off', !on);
+        });
+    }
+    document.querySelectorAll('[data-mcp-block]').forEach(block => { block.addEventListener('change', () => syncBlock(block)); syncBlock(block); });
     document.querySelectorAll('[data-mcp-permission-preset]').forEach(button => button.addEventListener('click', () => {
-        button.closest('form').querySelectorAll('input[name="scopes[]"]').forEach(input => input.checked = button.dataset.mcpPermissionPreset === 'all' || input.value === 'musedock-cms:read');
+        const box = button.closest('[data-mcp-permissions]');
+        box.querySelectorAll('input[name="scopes[]"]').forEach(input => { input.checked = button.dataset.mcpPermissionPreset === 'all' || input.dataset.preset.split(' ').includes(button.dataset.mcpPermissionPreset); });
+        box.querySelectorAll('[data-mcp-block]').forEach(syncBlock);
     }));
     document.querySelectorAll('[data-mcp-go-connection]').forEach(button => button.addEventListener('click', () => {
         document.getElementById('mcp-create-access')?.close();
@@ -60,10 +72,6 @@
         }
         editor.querySelector('[data-mcp-sites-open]').addEventListener('click', () => dialog.showModal());
         editor.querySelectorAll('[data-mcp-sites-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
-        editor.querySelector('[data-mcp-sites-search]').addEventListener('input', event => {
-            const query = event.target.value.trim().toLowerCase();
-            inputs.forEach(input => { input.closest('label').hidden = !input.dataset.domain.toLowerCase().includes(query); });
-        });
         inputs.forEach(input => input.addEventListener('change', async () => {
             if (!input.checked) {
                 input.checked = true;
@@ -71,6 +79,25 @@
             }
             render();
         }));
+        editor.addEventListener('mcp-sites-changed', render);
         render();
+    });
+    // Buscador y «Marcar todos» del selector de sitios (crear y editar un acceso)
+    document.querySelectorAll('[data-mcp-sites-editor], [data-mcp-sites-inline]').forEach(box => {
+        const groups = [...box.querySelectorAll('[data-mcp-sites-group]')];
+        box.querySelector('[data-mcp-sites-search]')?.addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            groups.forEach(group => {
+                const labels = [...group.querySelectorAll('.mcp-site-choice')];
+                labels.forEach(label => { label.hidden = !label.querySelector('input').dataset.search.includes(query); });
+                group.hidden = labels.every(label => label.hidden);
+            });
+        });
+        // Enter en el buscador no debe enviar el formulario
+        box.querySelector('[data-mcp-sites-search]')?.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+        groups.forEach(group => group.querySelector('[data-mcp-sites-all]').addEventListener('click', () => {
+            group.querySelectorAll('.mcp-site-choice:not([hidden]) input').forEach(input => { input.checked = true; });
+            box.dispatchEvent(new Event('mcp-sites-changed'));
+        }));
     });
 })();

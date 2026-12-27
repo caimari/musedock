@@ -29,18 +29,6 @@
                             <label for="description" class="form-label">{{ __('instruction_groups.description') }}</label>
                             <textarea class="form-control" id="description" name="description" rows="3">{{ $group->description }}</textarea>
                         </div>
-                        <div class="mb-3">
-                            <label for="default_language" class="form-label">{{ __('instruction_groups.language') }}</label>
-                            <select class="form-select" id="default_language" name="default_language">
-                                @foreach(['es' => 'Español', 'en' => 'English', 'ca' => 'Català', 'fr' => 'Français', 'de' => 'Deutsch', 'it' => 'Italiano', 'pt' => 'Português'] as $code => $label)
-                                <option value="{{ $code }}" {{ ($group->default_language ?? 'es') === $code ? 'selected' : '' }}>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="auto_sync_enabled" name="auto_sync_enabled" value="1" {{ $group->auto_sync_enabled ? 'checked' : '' }}>
-                            <label class="form-check-label" for="auto_sync_enabled">{{ __('instruction_groups.auto_sync') }}</label>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -48,10 +36,14 @@
             <div class="col-lg-6">
                 <div class="card mb-4">
                     <div class="card-header">
-                        <h5 class="card-title mb-0"><i class="bi bi-globe2 me-2 text-primary"></i>{{ __('instruction_groups.members') }} <span class="badge rounded-pill bg-light text-dark border ms-1">{{ count((array)$members) }}</span></h5>
+                        <h5 class="card-title mb-0"><i class="bi bi-globe2 me-2 text-primary"></i>{{ __('instruction_groups.members') }} <span class="badge rounded-pill bg-light text-dark border ms-1" id="membersCount">{{ count((array)$members) }}</span></h5>
                     </div>
                     <div class="card-body">
                         <p class="text-muted small">{{ __('instruction_groups.publishing_intro') }}</p>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-members-all="1"><i class="bi bi-check2-square me-1"></i>{{ __('instruction_groups.select_all') }}</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-members-all="0"><i class="bi bi-square me-1"></i>{{ __('instruction_groups.select_none') }}</button>
+                        </div>
                         <div style="max-height: 400px; overflow-y: auto;">
                             @foreach($availableTenants as $tenant)
                             <div class="form-check py-2 mb-0 border-bottom">
@@ -59,6 +51,10 @@
                                     {{ in_array($tenant->id, array_column((array)$members, 'id')) ? 'checked' : '' }}>
                                 <label class="form-check-label" for="tenant_{{ $tenant->id }}">
                                     <strong>{{ $tenant->name }}</strong>
+                                    @if(!empty($siteDetails[$tenant->id]['alias']))
+                                    <a class="ms-1" href="https://{{ $siteDetails[$tenant->id]['alias'] }}" target="_blank" rel="noopener" title="{{ __('instruction_groups.main_alias') }}">{{ $siteDetails[$tenant->id]['alias'] }}</a>
+                                    @endif
+                                    @if(!empty($siteDetails[$tenant->id]['langs']))<span class="badge bg-light text-dark border ms-1" title="{{ __('instruction_groups.site_languages') }}">{{ $siteDetails[$tenant->id]['langs'] }}</span>@endif
                                     <small class="text-muted d-block">{{ $tenant->domain }}</small>
                                 </label>
                             </div>
@@ -89,6 +85,17 @@
         button: {!! json_encode(__('instruction_groups.members_remove_button'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}
     };
     var asking = false;
+    var boxes = form.querySelectorAll('input[name="members[]"]');
+    var count = document.getElementById('membersCount');
+    function refresh() { count.textContent = Array.prototype.filter.call(boxes, function (c) { return c.checked; }).length; }
+    form.addEventListener('change', function (e) { if (e.target.name === 'members[]') { refresh(); } });
+    form.querySelectorAll('[data-members-all]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            boxes.forEach(function (c) { c.checked = b.dataset.membersAll === '1'; });
+            refresh();
+        });
+    });
+    refresh();
     form.addEventListener('submit', function (e) {
         // Se comprueba en cada envío: medios que estaban en el grupo y ahora están desmarcados
         var out = Array.prototype.filter.call(form.querySelectorAll('input[name="members[]"][data-member="1"]'), function (c) { return !c.checked; });

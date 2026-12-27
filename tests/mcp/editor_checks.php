@@ -93,8 +93,8 @@ $jobData['snapshot']=Policy::fingerprint((new Editor($content))->post(2,1));$sto
 $run=$scheduler->run();check($run['published']===1,'due schedule publishes once');check($scheduler->run()['published']===0,'schedule does not replay');
 $approve($prepare('update_post',['site_id'=>1,'post_id'=>2,'status'=>'draft']));
 $approve($prepare('schedule_post',['site_id'=>1,'post_id'=>2,'published_at'=>gmdate('Y-m-d\TH:i:s\Z',time()+3600)]));
-$store->run("UPDATE schedules SET due=? WHERE post_id=2 AND status='scheduled'",[time()-1]);$content->db->exec("UPDATE tenants SET group_id=20 WHERE id=1");
-check($scheduler->run()['cancelled']===1,'group change cancels scheduled publication');$content->db->exec('UPDATE tenants SET group_id=10 WHERE id=1');
+$store->run("UPDATE schedules SET due=? WHERE post_id=2 AND status='scheduled'",[time()-1]);$content->db->exec("UPDATE tenants SET group_id=NULL WHERE id=1");
+check($scheduler->run()['cancelled']===1,'leaving the publishing groups cancels scheduled publication');$content->db->exec('UPDATE tenants SET group_id=10 WHERE id=1');
 // Visibility is enforced before rendering, and passwords expire/change safely.
 $_SESSION=[];$private=['id'=>99,'tenant_id'=>1,'user_id'=>100,'user_type'=>'admin','visibility'=>'private','password'=>''];
 check(!BlogAccess::mayRead($private),'anonymous private post denied');

@@ -49,11 +49,12 @@ final class Content
         $fixed=Policy::site($r['id']);
         if ($fixed!==null) return !Policy::news($r['id']) || Endpoint::tenantPluginActive($fixed) ? [$fixed] : [];
         // Client domains never belong to the network, whatever the allowlists say; they use their own tenant connection.
+        // The access lists its own sites: moving one to another publishing group does not change who can use it.
         // Resource-owned sites and client sites are separate, explicit allowlists.
         $ids=array_values(array_intersect($r['owned_sites']??[], $c['sites']??[]));
         if (!$ids) return [];
         $rows=$this->query('SELECT t.id,t.group_id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status=? AND t.is_client_domain=0 AND t.id IN ('.implode(',',array_fill(0,count($ids),'?')).')',array_merge(['active'],$ids));
-        return array_values(array_map(fn($t)=>(int)$t['id'],array_filter($rows,fn($t)=>in_array((int)$t['group_id'],$c['groups']??[],true) && (!Policy::news($r['id']) || Endpoint::tenantPluginActive((int)$t['id'])))));
+        return array_values(array_map(fn($t)=>(int)$t['id'],array_filter($rows,fn($t)=>(!Policy::news($r['id']) || Endpoint::tenantPluginActive((int)$t['id'])))));
     }
     public function assertSite(array $r, array $c, int $site): void
     {

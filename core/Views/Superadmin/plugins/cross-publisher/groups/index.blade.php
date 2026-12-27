@@ -32,9 +32,7 @@
                             <tr>
                                 <th class="ps-3">{{ __('instruction_groups.name') }}</th>
                                 <th>{{ __('instruction_groups.description') }}</th>
-                                <th>{{ __('instruction_groups.language') }}</th>
                                 <th>{{ __('instruction_groups.members') }}</th>
-                                <th>{{ __('instruction_groups.auto_sync') }}</th>
                                 <th class="text-end pe-3" width="150">{{ __('instruction_groups.actions') }}</th>
                             </tr>
                         </thead>
@@ -45,15 +43,7 @@
                                     <a class="fw-semibold" href="/musedock/cross-publisher/groups/{{ $group->id }}/edit">{{ $group->name }}</a>
                                 </td>
                                 <td class="text-muted">{{ $group->description ? mb_substr($group->description, 0, 80) . (mb_strlen($group->description) > 80 ? '...' : '') : '-' }}</td>
-                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">{{ strtoupper($group->default_language ?? 'es') }}</span></td>
                                 <td><span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">{{ $group->member_count ?? 0 }}</span> {{ __('cross_publisher.groups.sites_suffix') }}</td>
-                                <td>
-                                    @if($group->auto_sync_enabled)
-                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"><i class="bi bi-check-circle me-1"></i>{{ __('instruction_groups.active') }}</span>
-                                    @else
-                                        <span class="badge bg-light text-secondary border">{{ __('instruction_groups.inactive') }}</span>
-                                    @endif
-                                </td>
                                 <td class="text-end text-nowrap pe-3">
                                     <a href="/musedock/cross-publisher/groups/{{ $group->id }}/edit" class="btn btn-sm btn-outline-primary" title="{{ __('instruction_groups.edit_publishing') }}">
                                         <i class="bi bi-pencil"></i>

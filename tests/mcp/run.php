@@ -108,7 +108,10 @@ $content->db->exec('DELETE FROM super_admins WHERE id=7');
 check(!$tools->catalog($removed),'deleted owner loses all tools');
 $content->db->exec("INSERT INTO super_admins VALUES(7,'superadmin')");
 $content->db->exec('UPDATE tenants SET group_id=20 WHERE id=2');
-check(count($tools->call('list_sites',$cross,[]))===1,'group move removes access at execution');
+check(count($tools->call('list_sites',$cross,[]))===2,'moving a site to another group keeps the access');
+$content->db->exec('UPDATE tenants SET group_id=NULL WHERE id=2');
+check(count($tools->call('list_sites',$cross,[]))===1,'a site without a group leaves the network at execution');
+$content->db->exec('UPDATE tenants SET group_id=20 WHERE id=2');
 // IP headers from untrusted peers must never authorize ingress.
 $_SERVER=['REMOTE_ADDR'=>'203.0.113.9','HTTP_X_FORWARDED_FOR'=>'192.0.2.1','HTTP_CF_CONNECTING_IP'=>'192.0.2.1','HTTP_X_REAL_IP'=>'192.0.2.1'];
 check(IPHelper::getRealIP()==='203.0.113.9','spoofed proxy headers ignored');

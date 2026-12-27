@@ -42,6 +42,48 @@ final class Policy
         if (ReviewLinks::available()) $scopes[] = self::REVIEW;
         return $scopes;
     }
+    /** Permisos agrupados para la pantalla: cada bloque con sus permisos y sus casillas «sin pedirme aprobación». */
+    public static function blocks(string $resource): array
+    {
+        $available=self::scopes($resource); $used=[];
+        $all=[
+            ['bi-file-text','Artículos','Leer, escribir y publicar en el blog.',
+                [self::READ=>'Leer artículos y datos de los sitios',self::CREATE=>'Crear borradores',self::UPDATE=>'Cambiar el texto de borradores',self::EDITOR=>'Cambiar el resto del borrador (SEO, categorías, portada…)',self::POSTS=>'Publicar, programar y corregir artículos publicados',self::COPY=>'Llevar artículos a otros sitios (copias y resúmenes, en borrador)'],
+                ['auto_approve_posts'=>'Hacerlo sin pedirme aprobación (también publicar, si está marcado)']],
+            ['bi-tags','Categorías y etiquetas','Organizar los artículos.',
+                [self::TAXONOMY=>'Crear y editar categorías y etiquetas'],['auto_approve_taxonomy'=>'Hacerlo sin pedirme aprobación']],
+            ['bi-translate','Traducciones','Versiones en los otros idiomas del sitio.',
+                [self::TRANSLATIONS=>'Leer y guardar traducciones'],['auto_approve_translations'=>'Hacerlo sin pedirme aprobación']],
+            ['bi-image','Imágenes','Biblioteca de medios de cada sitio.',
+                [self::MEDIA=>'Ver, subir y generar imágenes'],['auto_approve_uploads'=>'Subir sin pedirme aprobación','auto_approve_images'=>'Generar con IA sin pedirme aprobación (puede gastar saldo)']],
+            ['bi-eye','Vista previa','Enseñar un borrador a su autor sin publicarlo.',
+                [self::REVIEW=>'Crear enlaces privados de vista previa'],['auto_approve_review'=>'Hacerlo sin pedirme aprobación']],
+            ['bi-newspaper','Avisos de noticias','Noticias capturadas por News Aggregator.',
+                [self::IMPORT=>'Consultar y gestionar los avisos y su documentación'],['auto_approve_news_marks'=>'Marcarlos como usados o descartados sin pedirme aprobación']],
+            ['bi-share','Redes sociales','Publicaciones para las cuentas conectadas.',
+                [self::SOCIAL=>'Preparar publicaciones',self::SOCIAL_PUBLISH=>'Publicar en las redes'],[],
+                'Preparar sigue el interruptor de «Artículos». Publicar no tiene interruptor: nunca se hace sin aprobación.'],
+            ['bi-files','Páginas y colecciones','Páginas fijas del sitio y artículos agrupados por capítulos.',
+                [self::PAGES_READ=>'Leer páginas',self::PAGES_EDIT=>'Crear y editar páginas',self::PAGES_PUBLISH=>'Publicar y despublicar páginas',self::PAGES_ARCHIVE=>'Archivar páginas',self::COLLECTIONS_READ=>'Leer colecciones',self::COLLECTIONS_EDIT=>'Organizar colecciones y capítulos',self::COLLECTIONS_PUBLISH=>'Publicar y despublicar colecciones',self::COLLECTIONS_ARCHIVE=>'Archivar colecciones'],
+                ['auto_approve_editorial'=>'Hacerlo sin pedirme aprobación']],
+            ['bi-chat-left-text','Comentarios','Comentarios de los lectores.',[self::COMMENTS=>'Leer y moderar comentarios'],[],'Cada moderación necesita aprobación.'],
+            ['bi-person-plus','Cuentas del panel','Dar acceso al panel a otras personas.',[self::USERS=>'Invitar a Colaboradores, Redactores o Editores'],[],'Cada invitación necesita aprobación. Márcalo solo si de verdad lo necesitas.'],
+            ['bi-check2-circle','Aprobar desde el asistente','Darle el visto bueno desde la propia aplicación, sin entrar en este panel.',[self::APPROVE=>'Aprobar las solicitudes que haya hecho este acceso'],[],'Si no lo marcas, apruebas siempre en la pestaña «Solicitudes».'],
+        ];
+        $editorial=[self::READ,self::CREATE,self::UPDATE,self::EDITOR,self::POSTS,self::COPY,self::TAXONOMY,self::TRANSLATIONS,self::MEDIA,self::REVIEW,self::IMPORT];
+        $build=static function(array $b) use ($available,$editorial,&$used): ?array {
+            $scopes=array_intersect_key($b[3],array_flip($available));
+            if (!$scopes) return null;
+            array_push($used,...array_keys($scopes)); $presets=[];
+            foreach (array_keys($scopes) as $scope) $presets[$scope]=$scope===self::READ?'read editorial':(in_array($scope,$editorial,true)?'editorial':'');
+            return ['icon'=>$b[0],'title'=>$b[1],'help'=>$b[2],'scopes'=>$scopes,'presets'=>$presets,'auto'=>$b[4],'note'=>$b[5]??'','approval'=>isset($scopes[self::APPROVE])];
+        };
+        $blocks=array_values(array_filter(array_map($build,$all)));
+        // Un permiso nuevo que aún no tenga bloque no puede desaparecer de la pantalla: al guardar se perdería.
+        $rest=array_values(array_diff($available,$used));
+        if ($rest) $blocks[]=$build(['bi-three-dots','Otros','',array_combine($rest,array_map([self::class,'label'],$rest)),[]]);
+        return $blocks;
+    }
     public static function label(string $scope): string
     {
         return match($scope) { self::PAGES_ARCHIVE=>'Archivar páginas',self::COLLECTIONS_ARCHIVE=>'Archivar colecciones', self::PAGES_READ=>'Consultar páginas',self::PAGES_EDIT=>'Crear y editar páginas',self::PAGES_PUBLISH=>'Publicar y despublicar páginas',self::COLLECTIONS_READ=>'Consultar colecciones',self::COLLECTIONS_EDIT=>'Organizar colecciones y capítulos',self::COLLECTIONS_PUBLISH=>'Publicar y despublicar colecciones', self::READ=>'Consultar contenido autorizado', self::CREATE=>'Crear borradores', self::UPDATE=>'Editar borradores', self::EDITOR=>'Editar todas las opciones de borradores', self::POSTS=>'Publicar, programar y editar artículos publicados', self::TAXONOMY=>'Crear y editar categorías y etiquetas', self::COMMENTS=>'Consultar y moderar comentarios', self::TRANSLATIONS=>'Consultar y guardar traducciones', self::MEDIA=>'Consultar, subir y generar imágenes', self::APPROVE=>'Aprobar solicitudes propias desde MCP', self::COPY=>'Copiar artículos a otros sitios como borradores y encargar resúmenes editoriales', self::SOCIAL=>'Preparar publicaciones en redes sociales (por aprobar)', self::SOCIAL_PUBLISH=>'Publicar en redes sociales (cada una la aprueba una persona)', self::REVIEW=>'Enlaces de vista previa de borradores (enseñar un artículo al autor sin publicarlo)',self::USERS=>'Invitar cuentas al panel del sitio: Colaborador, Redactor o Editor (sin contraseñas; cada invitación la aprueba una persona)',self::IMPORT=>'Gestionar avisos y documentación de noticias', default=>$scope };

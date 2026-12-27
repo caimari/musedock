@@ -8,6 +8,29 @@ use Screenart\Musedock\Security\SessionSecurity;
 
 final class Admin
 {
+    /** Ids que se pueden elegir en un acceso de la red: activos, en un grupo de publicación y no de clientes. */
+    private static function selectableIds(string $resource): array
+    {
+        $ids=array_map('intval',Database::connect()->query("SELECT t.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status='active' AND t.is_client_domain=0")->fetchAll(\PDO::FETCH_COLUMN));
+        return Policy::news($resource)?array_values(array_filter($ids,fn($site)=>Endpoint::tenantPluginActive($site))):$ids;
+    }
+    /** Valida los sitios marcados en un acceso. Devuelve [sitios, grupos a los que pertenecen]. */
+    private static function networkSites(array $ids, string $resource): array
+    {
+        $ids=array_values(array_unique(array_map('intval',$ids)));
+        if (!$ids) throw new \RuntimeException('Selecciona al menos un sitio para este acceso.');
+        if (array_diff($ids,self::selectableIds($resource))) throw new \RuntimeException('Un sitio elegido no está disponible: debe estar activo, en un grupo de publicación, y no ser de un cliente.');
+        $q=Database::connect()->prepare('SELECT DISTINCT group_id FROM tenants WHERE id IN ('.implode(',',array_fill(0,count($ids),'?')).')'); $q->execute($ids);
+        return [$ids,array_map('intval',$q->fetchAll(\PDO::FETCH_COLUMN))];
+    }
+    /** Elegir un sitio en un acceso lo autoriza también en la conexión. Solo amplía: nadie tiene que reconectar. */
+    private static function authorizeSites(Store $store, array $r, array $ids): array
+    {
+        $current=$store->resource($r['id'])??$r;
+        $current['owned_sites']=array_values(array_unique(array_merge(array_map('intval',$current['owned_sites']??[]),$ids)));
+        $store->putResource($current);
+        return $current;
+    }
     public function handle(): void
     {
         SessionSecurity::startSession();
@@ -82,14 +105,7 @@ final class Admin
                 if ($action==='configure') {
                     $before=$r; $r['managed']=$r['managed']??false;
                     $r['url']=$url; $r['enabled']=isset($_POST['enabled']); $r['allow_drafts']=isset($_POST['allow_drafts']); $r['allow_publishing']=isset($_POST['allow_publishing']); $r['require_featured_image']=isset($_POST['require_featured_image']); $r['allow_mcp_approval']=isset($_POST['allow_mcp_approval']);
-                    if (Policy::site($id)===null) {
-                        $ids=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['owned_sites']??[])),fn($n)=>$n>0)));
-                        foreach ($ids as $site) {
-                            $s=Database::connect()->prepare("SELECT t.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.id=? AND t.status='active' AND t.is_client_domain=0"); $s->execute([$site]);
-                            if (!$s->fetchColumn()) throw new \RuntimeException('El sitio debe estar activo y pertenecer a un grupo editorial del plugin, y no ser un dominio de cliente.');
-                        }
-                        $r['owned_sites']=$ids;
-                    }
+                    // Los sitios se eligen en cada acceso; aquí no se tocan.
                     $fixedSite=Policy::site($id);
                     // La vista de tenant no incluye esta lista: conserva su configuración.
                     if (!$tenant) {
@@ -107,13 +123,8 @@ final class Admin
                     $sites=[]; $groups=[];
                     if (Policy::site($id)===null) {
                         $sites=array_values(array_unique(array_map('intval',(array)($_POST['sites']??[]))));
-                        $groups=array_values(array_unique(array_map('intval',(array)($_POST['groups']??[]))));
-                        if (!$sites || !$groups || array_diff($sites,$r['owned_sites'])) throw new \RuntimeException('Selecciona grupos y sitios propios autorizados.');
-                        foreach ($sites as $site) {
-                            $s=Database::connect()->prepare("SELECT g.id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.id=? AND t.status='active' AND t.is_client_domain=0"); $s->execute([$site]);
-                            $group=$s->fetchColumn();
-                            if ($group===false || !in_array((int)$group,$groups,true)) throw new \RuntimeException('El sitio no pertenece a los grupos seleccionados.');
-                        }
+                        [$sites,$groups]=self::networkSites($sites,$id);
+                        $r=self::authorizeSites($ep->store,$r,$sites);
                     }
                     // Acceso de máquina (client_credentials): no hay pantalla de autorización, así que sin callback propio
                     // se usa la dirección del propio servicio (nunca se redirige a ella).
@@ -161,15 +172,11 @@ final class Admin
                     if (!$client || $client['resource']!==$id) throw new \RuntimeException('Cliente no encontrado.');
                     if ($action==='client_permissions' && isset($_POST['edit_sites']) && Policy::site($id)===null) {
                         $selected=array_values(array_unique(array_map('intval',(array)($_POST['sites']??[]))));
-                        if (!$selected || array_diff($selected,$r['owned_sites']??[])) throw new \RuntimeException('Selecciona sitios autorizados en Servicio y sitios.');
-                        $selectedGroups=[];
-                        foreach ($selected as $site) {
-                            $statement=Database::connect()->prepare("SELECT group_id FROM tenants WHERE id=? AND status='active' AND is_client_domain=0");
-                            $statement->execute([$site]); $group=$statement->fetchColumn();
-                            if (!$group) throw new \RuntimeException('El sitio debe pertenecer a un grupo editorial activo.');
-                            $selectedGroups[]=(int)$group;
-                        }
-                        $client['sites']=$selected; $client['groups']=array_values(array_unique($selectedGroups));
+                        [$selected,$selectedGroups]=self::networkSites($selected,$id);
+                        // Los que ahora no salen en la lista (sin grupo, inactivos…) no se han desmarcado: se conservan.
+                        $hidden=array_diff(array_map('intval',$client['sites']??[]),self::selectableIds($id));
+                        $r=self::authorizeSites($ep->store,$r,$selected);
+                        $client['sites']=array_values(array_unique(array_merge($selected,$hidden))); $client['groups']=$selectedGroups;
                         $ep->store->putClient($client);
                     }
                     $scopes=$action==='revoke_client'?$client['scopes']:(array)($_POST['scopes']??[]);
@@ -229,6 +236,7 @@ final class Admin
         $sites=[]; $groups=[];
         if (Policy::site($id)===null) {
             $sites=Database::connect()->query("SELECT t.id,t.name,t.domain,t.group_id FROM tenants t INNER JOIN domain_groups g ON g.id=t.group_id WHERE t.status='active' AND t.is_client_domain=0 ORDER BY g.name,t.name")->fetchAll(\PDO::FETCH_ASSOC);
+            if (Policy::news($id)) $sites=array_values(array_filter($sites,fn($site)=>Endpoint::tenantPluginActive((int)$site['id'])));
             $groups=Database::connect()->query('SELECT id,name FROM domain_groups ORDER BY name')->fetchAll(\PDO::FETCH_ASSOC);
         }
         $fixedSite=Policy::site($id);
@@ -241,7 +249,7 @@ final class Admin
         if ($imageSites && in_array($imageSite,array_map(fn($site)=>(int)$site['id'],$imageSites),true)) {
             try { $media=new Media($content); $imageOptions=$media->options($imageSite); $imagePrompts=$media->listing($imageSite,20,0); }
             catch (\Throwable $e) { $imageError=$e instanceof \PDOException?'No se pudo consultar el historial de imágenes.':$e->getMessage(); }
-        } else $imageError='Primero autoriza los sitios disponibles en Servicio y sitios.';
+        } else $imageError='Primero crea un acceso y elige sus sitios.';
         $imageDiagnostics=[];
         foreach (\Screenart\Musedock\Services\AI\ImageTrace::recent() as $trace) {
             if (empty($trace['request_id'])) continue;
@@ -263,7 +271,8 @@ final class Admin
             $recentOperations[]=['id'=>$workflow['id'],'status'=>$workflow['status'],'tool'=>(!empty($workflow['create'])?'create_and_publish_article':'publish_article_with_image').' · '.$workflow['stage'].' · post '.$workflow['post'],'error'=>$workflow['error']??null];
         }
         $data=['taxonomySite'=>$taxonomySite,'taxonomyPolicy'=>$taxonomyPolicy,'imageSites'=>$imageSites,'imageSite'=>$imageSite,'imageOptions'=>$imageOptions,'imagePrompts'=>$imagePrompts,'imageError'=>$imageError,'imageDiagnostics'=>$imageDiagnostics,'recentOperations'=>$recentOperations,'resourceOptions'=>$resourceOptions,'schedules'=>$ep->store->all("SELECT * FROM schedules WHERE resource=? AND status='scheduled' ORDER BY due",[$id]),'title'=>'(MCP) Conexiones IA','resource'=>$r,'clients'=>$clients,'usage'=>$ep->store->usage(),'grants'=>$grants,'requests'=>$requests,'newClient'=>$new,'error'=>$error,
-            'base'=>$base,'back'=>$back,'tenantMode'=>$tenant,'scopes'=>Policy::scopes($id),'sites'=>$sites,'groups'=>$groups,
+            'base'=>$base,'back'=>$back,'tenantMode'=>$tenant,'scopes'=>Policy::scopes($id),'sites'=>$sites,'groups'=>$groups,'siteDetails'=>$sites?\Screenart\Musedock\Services\SiteDirectory::details(Database::connect()):[],
+            'siteNames'=>$sites?array_column(Database::connect()->query('SELECT id,name FROM tenants')->fetchAll(\PDO::FETCH_ASSOC),'name','id'):[],
             'canManageDeployment'=>!$tenant && \Screenart\Musedock\Helpers\PermissionHelper::isSuperAdminRoot($actor),
             'deploymentEnabled'=>filter_var(Env::get('MCP_CMS_DIRECT_ENABLED',false),FILTER_VALIDATE_BOOLEAN) && filter_var(Env::get('MCP_ENABLED',true),FILTER_VALIDATE_BOOLEAN),'pluginInstalled'=>Endpoint::installed($id),
             'events'=>$ep->store->all('SELECT * FROM events WHERE resource=? ORDER BY id DESC LIMIT 30',[$id])];

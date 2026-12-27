@@ -46,6 +46,15 @@
 .mcp-zoom-dialog img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 8px; background: #f4f6f9; }
 .mcp-settings .mcp-consents-heading { margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5eaf1; }
 @media (max-width: 576px) { .mcp-settings.container-fluid { padding: 16px !important; } .mcp-settings .card-body, .mcp-settings .card-header { padding: 18px; } .mcp-settings .nav-link { padding: 10px 12px; } }
+.mcp-permission-blocks { columns:2 300px;column-gap:12px; }
+.mcp-permission-block { break-inside:avoid;margin-bottom:12px;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;background:#fff; }
+.mcp-permission-block h4 { font-size:.95rem;font-weight:600;margin:0 0 2px; }
+.mcp-permission-block h4 .bi { color:#3b7ddd;margin-right:4px; }
+.mcp-permission-block > p { margin:0 0 8px; }
+.mcp-permission-auto { margin:10px 0 0;padding-top:8px;border-top:1px dashed #d8e2f0;font-weight:500; }
+.mcp-permission-auto.is-off { opacity:.45; }
+.mcp-permission-block > .mcp-permission-note { margin:10px 0 0;padding-top:8px;border-top:1px dashed #d8e2f0;color:#64748b; }
+.mcp-info-dialog#mcp-create-access { width:min(860px,calc(100vw - 32px));max-width:none; }
 </style>
 @php
   $revokedClients = array_values(array_filter($clients, fn($client) => empty($client["enabled"])));
@@ -222,12 +231,6 @@
       <p class="small text-muted">Comprueba la «URL de devolución de la llamada» que muestra ChatGPT. Si no coincide con la automática, selecciona «Personalizado» y pega aquí la URL exacta antes de crear el acceso. En ChatGPT usa OAuth, cliente definido por el usuario y <code>client_secret_basic</code> en el selector de autenticación del token.</p>
       <p class="small text-muted mb-3">Es la dirección del asistente a la que volverás después de autorizar el acceso en este CMS. ChatGPT y Claude se rellenan automáticamente. Si el asistente muestra otra URL, elige Personalizado y copia esa dirección exacta; en ese modo no puede quedar vacía. Cada asistente necesita sus propias credenciales.</p>
       <div class="border rounded p-2 mb-3"><label class="form-check mb-1"><input class="form-check-input" type="checkbox" name="service_access"> <strong>Acceso de máquina</strong> (servicio a servicio, <code>client_credentials</code>)</label><p class="small text-muted mb-0">Para integraciones como MuseRelay: el servicio pide su acceso solo con el identificador y el secreto, sin pantalla «Autorizar» y sin caducar por inactividad. Usa tus permisos actuales y los de este acceso; tú quedas como titular. Con «Personalizado» puedes dejar vacía la dirección de retorno.</p></div>
-      <fieldset class="mb-3"><legend class="h6">Permisos de este acceso</legend>
-      <div class="d-flex flex-wrap gap-2 mb-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-permission-preset="read">Solo lectura</button><button type="button" class="btn btn-sm btn-outline-secondary" data-mcp-permission-preset="all">Todos los disponibles</button></div><p class="small text-muted">La selección solo se aplica al crear este acceso; el servicio mantiene sus límites y sitios autorizados.</p>
-      @foreach($scopes as $scope)
-        <label class="form-check"><input class="form-check-input" type="checkbox" name="scopes[]" value="{{ $scope }}" {{ $loop->first ? 'checked' : '' }}> {{ \Screenart\Musedock\Services\Mcp\Direct\Policy::label($scope) }} <small class="text-muted">({{ $scope }})</small></label>
-      @endforeach
-      </fieldset>
       @if($isPluginConnection)
       <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto h6 px-2">Acceso de este asistente</legend>
         @if(count($clientSites))
@@ -244,23 +247,7 @@
         @endif
       </fieldset>
       @endif
-        <div class="border rounded p-3 mb-3">
-          <h3 class="h6">Hacer sin pedirme aprobación</h3>
-          <p class="small text-muted mb-2">Estas casillas <strong>no dan permisos</strong>: solo evitan que tengas que aprobar algo que el acceso ya puede hacer.</p>
-          <p class="small fw-semibold mt-2 mb-1">Contenido</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" > Artículos: crear, editar, publicar, programar y poner portada</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial"> Páginas, colecciones y capítulos</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" > Categorías y etiquetas</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" > Traducciones</label>
-          <p class="small fw-semibold mt-2 mb-1">Imágenes</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" > Subir imágenes (ocupan espacio del sitio)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" > Generar imágenes (puede gastar saldo de IA)</label>
-          <p class="small fw-semibold mt-2 mb-1">Otros</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" > Enlaces de vista previa de borradores (no publican nada)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_news_marks" > Marcar avisos de noticias como usados o descartados (no publican nada)</label>
-          <p class="small mt-2 mb-1"><strong>Al guardar se activa esta conexión.</strong> Si el acceso puede publicar, también se activa publicar en «Servicio y sitios».</p>
-          <p class="small text-muted mb-0">Solo para este acceso y sus sitios. Se aplica a las solicitudes nuevas; las pendientes se aprueban a mano. No cambia otros accesos, las cuotas ni la exigencia de imagen destacada. Traducir artículos ya publicados exige además permiso de publicación.</p>
-        </div>
+      @include('mcp._permissions', ['permResource' => $resource, 'permSelected' => [\Screenart\Musedock\Services\Mcp\Direct\Policy::READ], 'permClient' => []])
       <details class="mt-3"><summary>Redes permitidas (opcional)</summary><label class="form-label">IPs o CIDR de salida fiables del cliente</label><textarea name="networks" class="form-control" rows="3"></textarea><p class="small text-muted">Por defecto, déjalo vacío: se exige OAuth válido desde cualquier IP. No desactiva el firewall ni abre puertos nuevos; esta conexión utiliza el HTTPS de tu web (443). Rellénalo únicamente si conoces las IPs o rangos de salida del asistente: una lista incorrecta impedirá conectar. Se aplica a MCP y al intercambio de tokens, no al consentimiento del navegador.</p></details>
       <button class="btn btn-primary mt-3" {{ $isPluginConnection && !count($clientSites) ? 'disabled' : '' }}>Crear credenciales del asistente</button>
     </form>
@@ -328,26 +315,9 @@
           <p class="small text-muted mb-0">Guarda los cambios del acceso para aplicar la selección. No cambia las credenciales ni desconecta. Los grupos se ajustan a los sitios seleccionados.</p>
         </div>
         @endif
-        <div class="border rounded p-3 mb-3">
-          <h4 class="h6">Hacer sin pedirme aprobación</h4>
-          <p class="small text-muted mb-2">Estas casillas <strong>no dan permisos</strong>: solo evitan que tengas que aprobar algo que el acceso ya puede hacer.</p>
-          <p class="small fw-semibold mt-2 mb-1">Contenido</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_posts" {{ !empty($client['auto_approve_posts']) ? 'checked' : '' }}> Artículos: crear, editar, publicar, programar y poner portada</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_editorial" {{ !empty($client['auto_approve_editorial']) ? 'checked' : '' }}> Páginas, colecciones y capítulos</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_taxonomy" {{ !empty($client['auto_approve_taxonomy']) ? 'checked' : '' }}> Categorías y etiquetas</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_translations" {{ !empty($client['auto_approve_translations']) ? 'checked' : '' }}> Traducciones</label>
-          <p class="small fw-semibold mt-2 mb-1">Imágenes</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_uploads" {{ !empty($client['auto_approve_uploads']) ? 'checked' : '' }}> Subir imágenes (ocupan espacio del sitio)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_images" {{ !empty($client['auto_approve_images']) ? 'checked' : '' }}> Generar imágenes (puede gastar saldo de IA)</label>
-          <p class="small fw-semibold mt-2 mb-1">Otros</p>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_review" {{ !empty($client['auto_approve_review']) ? 'checked' : '' }}> Enlaces de vista previa de borradores (no publican nada)</label>
-          <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve_news_marks" {{ !empty($client['auto_approve_news_marks']) ? 'checked' : '' }}> Marcar avisos de noticias como usados o descartados (no publican nada)</label>
-          <p class="small mt-2 mb-1"><strong>Al guardar se activa esta conexión.</strong> Si el acceso puede publicar, también se activa publicar en «Servicio y sitios».</p>
-          <p class="small text-muted mb-0">Solo para este acceso y sus sitios. Se aplica a las solicitudes nuevas; las pendientes se aprueban a mano. No cambia otros accesos, las cuotas ni la exigencia de imagen destacada. Traducir artículos ya publicados exige además permiso de publicación.</p>
-        </div>
-        @foreach($scopes as $scope)<label class="form-check"><input class="form-check-input" type="checkbox" name="scopes[]" value="{{ $scope }}" {{ in_array($scope,$client['scopes'],true) ? 'checked' : '' }}> {{ \Screenart\Musedock\Services\Mcp\Direct\Policy::label($scope) }} <small class="text-muted">({{ $scope }})</small></label>@endforeach
+        @include('mcp._permissions', ['permResource' => $resource, 'permSelected' => $client['scopes'], 'permClient' => $client])
         <button class="btn btn-sm btn-outline-primary mt-2">Guardar cambios del acceso</button>
-        <p class="small text-muted">Añadir permisos conserva la conexión: pulsa «Actualizar herramientas» en el asistente (vale para las autorizaciones que diste tú). Quitar permisos exige autorizar de nuevo. Cambiar sitios o la aprobación automática conserva la conexión.</p>
+        <p class="small text-muted">Añadir permisos conserva la conexión: pulsa «Actualizar herramientas» en el asistente (vale para las autorizaciones que diste tú). Quitar permisos exige autorizar de nuevo (un acceso de máquina, como MuseRelay, lo hace solo). Cambiar sitios o la aprobación automática conserva la conexión.</p>
       </form>
       </details>
       <details class="mb-3"><summary>Autorizaciones OAuth de este acceso</summary>
@@ -490,7 +460,7 @@
 @endsection
 @push('scripts')
 <script src="/assets/superadmin/js/mcp-progress.js?v=5"></script>
-<script src="/assets/superadmin/js/mcp-access-tabs.js?v=4"></script>
+<script src="/assets/superadmin/js/mcp-access-tabs.js?v=6"></script>
 <script>
 document.querySelectorAll('[data-mcp-info]').forEach(button=>button.addEventListener('click',()=>document.getElementById('mcp-info-'+button.dataset.mcpInfo).showModal()));
 document.querySelectorAll('[data-mcp-zoom]').forEach(button=>button.addEventListener('click',()=>{const dialog=document.getElementById('mcp-zoom');const thumb=button.querySelector('img');const big=dialog.querySelector('img');big.src=thumb.src;big.alt=thumb.alt;dialog.showModal();}));
@@ -511,13 +481,22 @@ updateAssistantSites();
 const providerSelect=document.getElementById('mcp-provider');
 const callbackInput=document.getElementById('mcp-callback');
 let customCallback='';
+const serviceAccess=callbackInput?.form.querySelector('[name="service_access"]');
+const callbackHint=callbackInput?.placeholder;
+// Un acceso de máquina no vuelve a ninguna página: la dirección de retorno es opcional.
+function updateCallbackRequired(){
+  const optional=!!serviceAccess?.checked;
+  callbackInput.required=!callbackInput.readOnly&&!optional;
+  callbackInput.placeholder=optional?'Opcional: puedes dejarla vacía':callbackHint;
+}
+serviceAccess?.addEventListener('change',updateCallbackRequired);
 providerSelect?.addEventListener('change',()=>{
   const callbacks={chatgpt:'https://chatgpt.com/connector_platform_oauth_redirect',claude:'https://claude.ai/api/mcp/auth_callback'};
   if (!callbackInput.readOnly) customCallback=callbackInput.value;
   const automatic=Object.prototype.hasOwnProperty.call(callbacks,providerSelect.value);
   callbackInput.readOnly=automatic;
-  callbackInput.required=!automatic;
   callbackInput.value=automatic?callbacks[providerSelect.value]:customCallback;
+  updateCallbackRequired();
 });
 document.querySelectorAll('[data-mcp-enable]').forEach(form=>form.addEventListener('submit',async event=>{
   event.preventDefault();const button=form.querySelector('button');const status=form.querySelector('[data-mcp-enable-status]');button.disabled=true;status.textContent='Habilitando conexión…';
