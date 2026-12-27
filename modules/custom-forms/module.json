@@ -7,19 +7,16 @@
     "active": true,
     "cms_enabled": true,
     "tenant_enabled_default": true,
-
     "requires": {
         "php": ">=8.0",
         "musedock": ">=1.0.0"
     },
-
     "autoload": {
         "psr-4": {
             "CustomForms\\Controllers\\": "controllers/",
             "CustomForms\\Models\\": "models/"
         }
     },
-
     "permissions": [
         "custom_forms.manage",
         "custom_forms.view",
@@ -30,7 +27,6 @@
         "custom_forms.submissions.delete",
         "custom_forms.submissions.export"
     ],
-
     "menu": {
         "superadmin": {
             "label": "Formularios",
@@ -73,7 +69,6 @@
             ]
         }
     },
-
     "settings": {
         "default_success_message": "Gracias por tu envío. Te contactaremos pronto.",
         "default_error_message": "Hubo un error al enviar el formulario. Por favor, intenta de nuevo.",
@@ -87,7 +82,6 @@
         "default_from_email": "",
         "default_from_name": ""
     },
-
     "field_types": [
         "text",
         "email",
@@ -111,7 +105,8 @@
     ],
     "changelog": {
         "pendiente (2026-12-27)": [
-            "Antispam: un envío cuyo correo es del mismo dominio que la web (o de su dominio padre, en los subdominios) se marca como spam. Los bots se inventan nombre@dominio-de-la-web (brittney@musedock.com) y así se colaban cartas comerciales escritas a mano. Prueba: 3 comprobaciones nuevas en tests/custom_forms_spamguard_test.php."
+            "Antispam: un envío cuyo correo es del mismo dominio que la web (o de su dominio padre, en los subdominios) se marca como spam. Los bots se inventan nombre@dominio-de-la-web (brittney@musedock.com) y así se colaban cartas comerciales escritas a mano. Prueba: 3 comprobaciones nuevas en tests/custom_forms_spamguard_test.php.",
+            "fail2ban: cada envío marcado como spam se apunta en storage/logs/security-events.log (event=form_abuse); varios seguidos de la misma IP la bloquean (jaula musedock-cms-form del panel)."
         ],
         "pendiente (auditoría 2026-11-30)": [
             "Seguridad: los adjuntos de formularios públicos ya no van a public/uploads/forms (se descargaban sin sesión). Se guardan en almacenamiento privado (storage/tenants/{tenant}/forms/{form}/, o storage/app/private/forms/{form}/ los globales) y el envío solo guarda la referencia «cf-file:…».",

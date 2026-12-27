@@ -11,7 +11,9 @@ namespace Screenart\Musedock\Security;
  *   2026-10-16T23:10:00+00:00 musedock-cms event=login_failed ip=203.0.113.7 host=musedock.com path=/musedock/login
  *
  * Eventos: login_failed (superadmin, admin de tenant, cliente), twofa_failed,
- * probe (rutas que solo piden los escáneres: /.env, /.git, *.php sueltos...).
+ * probe (rutas que solo piden los escáneres: /.env, /.git, *.php sueltos...),
+ * form_abuse (alta, newsletter o formulario de contacto rechazado por parecer un bot o por
+ * superar el límite de intentos; una persona real casi nunca lo provoca y la jaula pide varios).
  *
  * Nunca se registra una IP de Cloudflare, privada o de loopback: banearla dejaría
  * fuera a muchos visitantes legítimos a la vez. La IP sale de IPHelper, que solo se
@@ -20,7 +22,7 @@ namespace Screenart\Musedock\Security;
  */
 class SecurityEventLog
 {
-    public const EVENTS = ['login_failed', 'twofa_failed', 'probe'];
+    public const EVENTS = ['login_failed', 'twofa_failed', 'probe', 'form_abuse'];
 
     public static function log(string $event, ?string $ip = null): void
     {

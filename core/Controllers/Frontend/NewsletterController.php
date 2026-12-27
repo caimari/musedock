@@ -25,6 +25,7 @@ class NewsletterController
 
         // Antispam básico: limitar intentos por IP en ventana corta
         if ($this->tooManyAttemptsByIp($ip, 15, 10)) {
+            \Screenart\Musedock\Security\SecurityEventLog::log('form_abuse');
             $this->finish('error', $this->nlText('err_rate'));
         }
 
@@ -46,6 +47,7 @@ class NewsletterController
         $okMessage = $this->nlText('sub_ok', $senderName);
         if ($why = $this->looksLikeBot($email, $name, $ip)) {
             error_log('newsletter: alta descartada (' . ($tenantId ?? 'principal') . '): ' . implode(', ', $why));
+            \Screenart\Musedock\Security\SecurityEventLog::log('form_abuse');
             $this->finish('success', $okMessage);
         }
 

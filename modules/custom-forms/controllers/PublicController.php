@@ -169,6 +169,7 @@ class PublicController
         if ($isSpam) {
             error_log('custom-forms: envío marcado como spam (form ' . $form->id . ', ' . SpamGuard::siteHost() . '): '
                 . implode(', ', array_merge($verdict['reasons'], $verdict['soft'])));
+            \Screenart\Musedock\Security\SecurityEventLog::log('form_abuse');
         }
         // Adjuntos (auditoría 2026-11-30): a almacenamiento privado y solo si el envío se guarda
         // (sin envío guardado no habría forma autenticada de descargarlos). Límite duro por IP/formulario.
