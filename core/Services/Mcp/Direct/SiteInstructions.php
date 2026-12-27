@@ -47,8 +47,28 @@ final class SiteInstructions
     }
     public function hasAuthorized(Content $content,array $auth): bool
     {
-        foreach($content->sites($auth['resource'],$auth['client']) as $site) if($this->layers((int)$site))return true;
+        $sites=array_map('intval',$content->sites($auth['resource'],$auth['client']));
+        foreach($this->candidates($sites) as $site) if($this->layers($site))return true;
         return false;
+    }
+    /**
+     * Sitios que pueden tener instrucciones, preguntando por todos a la vez. Un proveedor puede ofrecer
+     * 'sites' (fn(int[] $ids): int[]) para no consultarle sitio a sitio; si no lo ofrece, se miran todos.
+     */
+    private function candidates(array $sites): array
+    {
+        if (!$sites) return [];
+        IntegrationRegistry::defineType('mcp.instructions','Instruction layers for an authorized site',['blocks']);
+        $found=[];
+        if ($this->available()) {
+            $q=$this->db->prepare("SELECT site_id FROM mcp_site_instructions WHERE enabled=1 AND body<>'' AND site_id IN (".implode(',',array_fill(0,count($sites),'?')).')');
+            $q->execute($sites);$found=$q->fetchAll(PDO::FETCH_COLUMN);
+        }
+        foreach(IntegrationRegistry::providers('mcp.instructions') as $provider) {
+            if (!is_callable($provider['sites']??null)) return $sites;
+            $found=array_merge($found,($provider['sites'])($sites));
+        }
+        return array_values(array_intersect($sites,array_map('intval',$found)));
     }
     public function read(Content $content,array $auth,array $args): array
     {

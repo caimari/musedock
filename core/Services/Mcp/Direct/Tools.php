@@ -5,6 +5,8 @@ use RuntimeException;
 
 final class Tools
 {
+    /** Lo que espera una solicitud a que la aprueben. Al aprobarla se vuelve a comprobar todo (permisos, contenido, fechas). */
+    public const REQUEST_TTL = 86400;
     public const MAP = [
         ...SocialActions::MAP,
         ...Editorial::MAP,
@@ -28,11 +30,17 @@ final class Tools
     /** Herramientas añadidas para MuseRelay (23-12-2026) que también aceptan idempotency_key: repetirla devuelve la misma solicitud. */
     public const IDEMPOTENT_EXTRA = ['create_review_link', 'set_featured_story', 'approve_social_post'];
     public function __construct(public Store $store, public Content $content) {}
-    public function catalog(array $auth): array
+    /** $only: definición de una sola herramienta, sin preparar las demás (es lo que necesita cada llamada). */
+    public function catalog(array $auth,?string $only=null): array
+    {
+        return $this->content->rememberingActors(fn()=>$this->build($auth,$only));
+    }
+    private function build(array $auth,?string $only): array
     {
         $out=[]; $r=$auth['resource']; $c=$auth['client']; $g=$auth['grant'];
         $extensionTools=McpReadTools::definitions($auth);
         foreach (self::MAP+array_map(fn($def)=>$def['scope'],$extensionTools) as $tool=>$scope) {
+            if ($only!==null && $tool!==$only) continue;
             if (!$this->permitted($tool,$auth)) continue;
             if(isset($extensionTools[$tool])&&!isset(self::MAP[$tool])){
                 $def=$extensionTools[$tool];$out[]=['name'=>$tool,'description'=>$def['description'],'inputSchema'=>$def['schema'],'annotations'=>['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false]];continue;
@@ -207,7 +215,7 @@ final class Tools
     public static function readOnly(string $tool): bool { return str_starts_with($tool,'list_') || in_array($tool,array_merge(['get_site_instructions','get_post_sources','get_review_link','preview_social_post','get_post','get_editorial_brief','get_post_details','get_request_status','get_page_details','get_page_revisions','get_collection','get_collection_revisions'],NewsReader::TOOLS),true); }
     public function validate(string $tool,array $auth,array $args,bool $stored=false): void
     {
-        $def=null; foreach ($this->catalog($auth) as $t) if ($t['name']===$tool) $def=$t;
+        $def=$this->catalog($auth,$tool)[0]??null;
         if (!$def) throw new RuntimeException('Herramienta o permiso no autorizado.');
         $props=(array)$def['inputSchema']['properties'];
         if ($stored && isset($args['password_hash']) && in_array($tool,['create_post','update_post'],true)) { if ((password_get_info($args['password_hash'])['algoName']??'unknown')==='unknown') throw new RuntimeException('Contraseña almacenada no válida.'); $props['password_hash']=['type'=>'string','maxLength'=>200]; }
@@ -281,7 +289,7 @@ final class Tools
             $job=$this->store->one('SELECT status,error FROM approval_jobs WHERE request_id=?',[$row['id']]);
             $shown=self::requestStatus($row,$job?:null);
             return ['request_id'=>$row['id'],'status'=>$shown,'result'=>$payload['result']??null,'media_id'=>$payload['result']['media']['id']??null,'error'=>$job['error']??null]
-                +($shown==='expired'?['note'=>'La solicitud caducó a los 10 minutos sin aprobarse y ya no se puede aprobar: crea otra con apply=true (o activa la aprobación automática de este acceso).']:[]);
+                +($shown==='expired'?['note'=>'La solicitud caducó a las 24 horas sin aprobarse y ya no se puede aprobar: crea otra con apply=true (o activa la aprobación automática de este acceso).']:[]);
         }
         if ($tool==='resume_editorial_request') return $this->resumeEditorial($auth,$args);
         if (self::MAP[$tool]===Policy::APPROVE) return $this->remoteDecision($tool,$auth,$args);
@@ -308,8 +316,8 @@ final class Tools
                 if($existing){$stored=$this->store->decode($existing);if(Policy::fingerprint($stored['args'])!==Policy::fingerprint($payload['args']))throw new RuntimeException('Clave idempotente con otros argumentos.');return false;}
             }
             $count=$this->store->one("SELECT COUNT(*) AS n FROM requests WHERE client=? AND status='pending' AND expires>?",[$c['id'],time()]);
-            if ($count['n']>=20) throw new RuntimeException('Máximo 20 solicitudes pendientes por cliente.');
-            $this->store->run("INSERT INTO requests(id,resource,client,status,expires,data) VALUES(?,?,?,'pending',?,?)",[$id,$r['id'],$c['id'],time()+(in_array($payload['plan']['tool'],NewsActions::MARKS,true)?NewsActions::TTL:600),Store::json($payload)]);
+            if ($count['n']>=20) throw new RuntimeException('Ya hay 20 solicitudes de este acceso esperando aprobación. Aprueba o rechaza alguna en (MCP) Conexiones IA antes de pedir más.');
+            $this->store->run("INSERT INTO requests(id,resource,client,status,expires,data) VALUES(?,?,?,'pending',?,?)",[$id,$r['id'],$c['id'],time()+self::REQUEST_TTL,Store::json($payload)]);
             $this->store->event($r['id'],'request.created',$g['actor'],['client'=>$c['id'],'request'=>$id,'tool'=>$payload['plan']['tool']]);
             return true;
         });
@@ -326,7 +334,7 @@ final class Tools
             $this->store->event($r['id'],'request.acceptance.confirmed',(int)$g['actor'],['client'=>$c['id'],'request'=>$id,'queue_status'=>$queued['status']]);
             return $result+['auto_approved'=>true,'persistence_verified'=>true,'resource_url'=>$r['url'],'accepted_at'=>gmdate('c'),'plan'=>$plan,'next'=>'La solicitud se ejecutará en la cola. Consulta get_request_status; no repitas la operación.'];
         }
-        return ['status'=>'pending_approval','request_id'=>$id,'expires_in'=>in_array($tool,NewsActions::MARKS,true)?NewsActions::TTL:600,'plan'=>$plan,'next'=>'Aprueba o rechaza en (MCP) Conexiones IA del CMS.'];
+        return ['status'=>'pending_approval','request_id'=>$id,'expires_in'=>self::REQUEST_TTL,'plan'=>$plan,'next'=>'Aprueba o rechaza en (MCP) Conexiones IA del CMS.'];
     }
     public static function autoApprove(string $tool,array $client): bool
     {
@@ -374,7 +382,7 @@ final class Tools
         // Current grant replaces an expired consent, but does not broaden tool/site permissions.
         $p['grant']=$auth['grant']['id'];
         $this->store->atomic(function() use($row,$p,$auth){
-            $changed=$this->store->run("UPDATE requests SET status='pending',expires=?,data=? WHERE id=? AND (status='failed' OR status IN ('pending','executing')) AND (NOT EXISTS(SELECT 1 FROM approval_jobs WHERE request_id=requests.id) OR EXISTS(SELECT 1 FROM approval_jobs WHERE request_id=requests.id AND status='failed'))",[time()+600,Store::json($p),$row['id']]);
+            $changed=$this->store->run("UPDATE requests SET status='pending',expires=?,data=? WHERE id=? AND (status='failed' OR status IN ('pending','executing')) AND (NOT EXISTS(SELECT 1 FROM approval_jobs WHERE request_id=requests.id) OR EXISTS(SELECT 1 FROM approval_jobs WHERE request_id=requests.id AND status='failed'))",[time()+self::REQUEST_TTL,Store::json($p),$row['id']]);
             if($changed!==1)throw new RuntimeException('La solicitud ya se está reanudando o ejecutando.');
             $this->store->run("UPDATE approval_jobs SET status='queued',actor=?,started=NULL,error=NULL WHERE request_id=? AND status='failed'",[$auth['grant']['actor'],$row['id']]);
             $this->store->run("INSERT INTO approval_jobs(request_id,resource,actor,status,created) VALUES(?,?,?,'queued',?) ON CONFLICT(request_id) DO NOTHING",[$row['id'],$row['resource'],$auth['grant']['actor'],time()]);
@@ -410,6 +418,7 @@ final class Tools
         if (!$approve) {
             $n=$this->store->run("UPDATE requests SET status='rejected' WHERE id=? AND status='pending'",[$id]);
             if ($n!==1) throw new RuntimeException('Solicitud ya procesada.');
+            if (!empty($p['args']['staged'])) ImageImport::discard((string)$p['args']['staged']);
             $this->store->event($resource,'request.rejected',$actor,['request'=>$id]); return ['status'=>'rejected'];
         }
         $r=$this->store->resource($resource); $c=$this->store->client($row['client']); $g=$this->store->grant($p['grant']);

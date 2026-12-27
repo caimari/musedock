@@ -79,10 +79,10 @@ check(!$store->all("SELECT 1 FROM events WHERE action='short.a'") && count($stor
 // --- 4) Solicitudes caducadas: expired, no pending
 [$expAuth]=connection($oauth,'main',[Policy::READ,Policy::CREATE,Policy::APPROVE]);
 $pend=$tools->call('create_draft',$expAuth,['title'=>'Caduca sin aprobar','content'=>'x','apply'=>true]);
-check($tools->call('get_request_status',$expAuth,['request_id'=>$pend['request_id']])['status']==='pending','dentro de los 10 minutos: pending');
+check($tools->call('get_request_status',$expAuth,['request_id'=>$pend['request_id']])['status']==='pending','dentro de las 24 horas: pending');
 $store->run('UPDATE requests SET expires=? WHERE id=?',[time()-1,$pend['request_id']]);
 $gone=$tools->call('get_request_status',$expAuth,['request_id'=>$pend['request_id']]);
-check($gone['status']==='expired' && str_contains($gone['note']??'','caducó'),'pasados los 10 minutos: expired, con una nota que dice qué hacer');
+check($gone['status']==='expired' && str_contains($gone['note']??'','caducó'),'pasadas las 24 horas: expired, con una nota que dice qué hacer');
 check(array_search($pend['request_id'],array_column($tools->call('list_requests',$expAuth,[])??[],'request_id'))===false,'y ya no aparece entre las pendientes');
 denied(fn()=>$tools->decide('main',$pend['request_id'],7,true),'una solicitud caducada no se puede aprobar');
 $ok=$tools->call('create_draft',$expAuth,['title'=>'Aprobada a tiempo','content'=>'x','apply'=>true]);

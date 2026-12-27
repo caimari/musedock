@@ -22,7 +22,23 @@ final class Content
     {
         return $this->actorActive($resource,$actor,Policy::READ)||$this->actorActive($resource,$actor,Policy::PAGES_READ);
     }
+    /**
+     * Mientras dura $fn, cada pareja cuenta-permiso se comprueba una sola vez. Solo para cálculos de un instante
+     * (el catálogo): fuera de aquí se vuelve a preguntar siempre, para que una retirada de permisos valga al momento.
+     */
+    public function rememberingActors(callable $fn)
+    {
+        if ($this->actorMemo!==null) return $fn();
+        $this->actorMemo=[];
+        try { return $fn(); } finally { $this->actorMemo=null; }
+    }
+    private ?array $actorMemo=null;
     public function actorActive(string $resource, int $actor, string $scope=Policy::READ): bool
+    {
+        if ($this->actorMemo===null) return $this->checkActor($resource,$actor,$scope);
+        return $this->actorMemo[$resource.'|'.$actor.'|'.$scope]??=$this->checkActor($resource,$actor,$scope);
+    }
+    private function checkActor(string $resource, int $actor, string $scope): bool
     {
         $site=Policy::site($resource);
         if (Policy::news($resource) && !Endpoint::installed($resource)) return false;

@@ -17,13 +17,13 @@ use Screenart\Musedock\Security\UrlGuard;
  *   (mcp_image_max_megapixels, 40 por defecto). Se corta la descarga al pasarse.
  * - El tipo se toma del contenido (JPEG, PNG, WebP o GIF), nunca de lo que diga el servidor.
  * - SHA-256 esperado opcional: si no coincide con lo descargado, se rechaza y se borra.
- * El fichero preparado se borra al ejecutar la solicitud (o a los 30 minutos).
+ * El fichero preparado se borra al ejecutar o rechazar la solicitud (o a las 26 horas).
  */
 final class ImageImport
 {
     public const DEFAULT_MAX_MB = 40;
     public const DEFAULT_MAX_MEGAPIXELS = 40;
-    private const TTL = 1800;
+    private const TTL = Tools::REQUEST_TTL + 7200; // debe vivir más que la solicitud que la espera (y su turno en la cola)
     private const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
     public static function maxBytes(): int

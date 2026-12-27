@@ -11,8 +11,6 @@ final class NewsActions
     /** Solo cambian el estado interno de los avisos: no publican nada y son reversibles (casilla auto_approve_news_marks). */
     public const MARKS = ['set_news_item_status', 'link_news_item_to_post', 'link_news_items_to_posts'];
     public const BATCH_MAX = 50;
-    /** Las solicitudes de marcar avisos caducan a las 24 h (el resto, a los 10 minutos). */
-    public const TTL = 86400;
     /** Eventos de auditoría de la operación en curso: se registran al confirmarse (nunca si se deshace). */
     private static array $events = [];
     public function __construct(private Content $content) {}

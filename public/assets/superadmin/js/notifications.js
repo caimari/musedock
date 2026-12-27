@@ -24,6 +24,8 @@
     // Estado
     let pollTimer = null;
     let lastCount = 0;
+    let lastList = [];
+    let mcpPending = []; // cambios de asistentes IA que esperan aprobación (mcp-live.js)
 
     // Elementos DOM
     const badge = document.getElementById('notification-badge');
@@ -84,10 +86,11 @@
      * Actualizar badge visual
      */
     function updateBadge(count) {
+        count += mcpPending.length;
         if (count > 0) {
             badge.textContent = count > 99 ? '99+' : count;
             badge.style.display = 'inline-block';
-            countText.textContent = `${count} notificación${count !== 1 ? 'es' : ''} nueva${count !== 1 ? 's' : ''}`;
+            countText.textContent = count === 1 ? '1 notificación nueva' : `${count} notificaciones nuevas`;
         } else {
             badge.style.display = 'none';
             countText.textContent = 'No hay notificaciones nuevas';
@@ -124,7 +127,8 @@
      * Renderizar lista de notificaciones
      */
     function renderNotifications(notifications) {
-        if (!notifications || notifications.length === 0) {
+        lastList = notifications || [];
+        if (lastList.length === 0 && mcpPending.length === 0) {
             notificationsList.innerHTML = `
                 <div class="text-center py-4 text-muted" id="no-notifications">
                     <i class="align-middle" data-feather="inbox" style="width: 48px; height: 48px;"></i>
@@ -141,6 +145,22 @@
         }
 
         let html = '';
+
+        mcpPending.slice(0, MAX_NOTIFICATIONS_DISPLAY).forEach(item => {
+            html += `
+                <a href="${escapeHtml(window.McpLive.link(item))}" data-mcp-live-link="${escapeHtml(item.resource)}" class="list-group-item list-group-item-action border-0">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="avatar rounded-circle" style="background-color: #dc3545;"><i class="align-middle" data-feather="check-square"></i></span>
+                        </div>
+                        <div class="col ps-0">
+                            <strong class="d-block">${escapeHtml(window.McpLive.last.text.one)}</strong>
+                            <p class="text-muted mb-0 small">${escapeHtml([item.title, item.site, item.client].filter(Boolean).join(' · '))}</p>
+                        </div>
+                    </div>
+                </a>
+            `;
+        });
 
         notifications.forEach(notification => {
             const icon = getNotificationIcon(notification.type);
@@ -356,6 +376,13 @@
 
         setupEventListeners();
         startPolling();
+        const onMcp = data => {
+            const same = mcpPending.map(i => i.id).join() === data.pending.map(i => i.id).join();
+            mcpPending = data.pending;
+            if (!same) { updateBadge(lastCount); renderNotifications(lastList); }
+        };
+        window.addEventListener('mcp-live', event => onMcp(event.detail));
+        if (window.McpLive?.last) onMcp(window.McpLive.last);
     }
 
     // Auto-iniciar cuando el DOM esté listo

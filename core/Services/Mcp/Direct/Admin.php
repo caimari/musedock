@@ -31,10 +31,34 @@ final class Admin
         $store->putResource($current);
         return $current;
     }
+    /** JSON de solicitudes en directo. Solo cuenta las conexiones que esta persona puede administrar. */
+    private function live(bool $tenant): void
+    {
+        header('Content-Type: application/json'); header('Cache-Control: no-store');
+        $site=(int)($GLOBALS['tenant']['id']??0); $resources=[]; $ep=null;
+        $on=filter_var(Env::get('MCP_CMS_DIRECT_ENABLED',false),FILTER_VALIDATE_BOOLEAN) && filter_var(Env::get('MCP_ENABLED',true),FILTER_VALIDATE_BOOLEAN);
+        if ($on && (!$tenant || userCan('settings.view'))) {
+            $content=new Content(Database::connect());
+            foreach ($tenant?['tenant:'.$site,Policy::tenantNews($site)]:['main','plugin:cross-publisher','plugin:news-aggregator'] as $id) {
+                if (Policy::plugin($id)!==null && !Endpoint::installed($id)) continue;
+                $ep=new Endpoint($id,$ep?->store); $actor=$ep->actor(); // un solo almacén: una conexión por consulta
+                if ($actor && $content->actorCanConnect($id,$actor)) $resources[]=$id;
+            }
+        }
+        $lang=detectLanguage()==='en'?'en':'es';
+        session_write_close();
+        if (!$resources || !LiveRequests::inUse($ep->store,$resources)) { echo '{"enabled":false}'; return; }
+        $known=array_filter(explode(',',(string)($_GET['known']??'')),fn($v)=>preg_match('/^[A-Za-z0-9_-]{8,128}$/D',$v));
+        echo Store::json(['enabled'=>true,'text'=>$lang==='en'
+            ?['one'=>'A change needs your approval','many'=>'{n} changes need your approval','review'=>'Review','done'=>'Done','failed'=>'It could not be completed','close'=>'Close']
+            :['one'=>'Un cambio espera tu aprobación','many'=>'{n} cambios esperan tu aprobación','review'=>'Revisar','done'=>'Hecho','failed'=>'No se ha podido completar','close'=>'Cerrar']]
+            +LiveRequests::snapshot($ep->store,Database::connect(),$resources,$known,$lang));
+    }
     public function handle(): void
     {
         SessionSecurity::startSession();
         $tenant=!empty($GLOBALS['tenant']['id']);
+        if (isset($_GET['live']) && ($_SERVER['REQUEST_METHOD']??'GET')==='GET') { $this->live($tenant); return; }
         $requested=(string)($_GET['resource']??$_POST['resource']??'');
         $id=$tenant?'tenant:'.(int)$GLOBALS['tenant']['id']:($requested?:'main');
         if ($tenant && ($requested==='plugin:news-aggregator' || $requested===Policy::tenantNews((int)$GLOBALS['tenant']['id']))) $id=Policy::tenantNews((int)$GLOBALS['tenant']['id']);
@@ -231,7 +255,7 @@ final class Admin
         $requests=$ep->store->all("SELECT * FROM requests WHERE resource=? AND status='pending' AND expires>? AND NOT EXISTS (SELECT 1 FROM approval_jobs j WHERE j.request_id=requests.id) ORDER BY expires DESC",[$id,time()]);
         foreach ($requests as &$request) $request['payload']=$ep->store->decode($request); unset($request);
         $recentOperations=$ep->store->all("SELECT id,status,data FROM requests WHERE resource=? AND (status IN ('executing','failed','completed') OR EXISTS (SELECT 1 FROM approval_jobs j WHERE j.request_id=requests.id)) ORDER BY rowid DESC LIMIT 15",[$id]);
-        foreach ($recentOperations as &$operation) { $payload=$ep->store->decode($operation); $operation['tool']=$payload['plan']['tool']??''; $operation['error']=$payload['failure_reason']??null; $job=$ep->store->one('SELECT status,error FROM approval_jobs WHERE request_id=?',[$operation['id']]); if ($job) { $operation['status']=$job['status']; $operation['error']=$job['error']; } unset($operation['data']); } unset($operation);
+        foreach ($recentOperations as &$operation) { $payload=$ep->store->decode($operation); $operation['tool']=$payload['plan']['tool']??''; $operation['label']=LiveRequests::describe($payload['plan']??[]); $operation['error']=$payload['failure_reason']??null; $job=$ep->store->one('SELECT status,error FROM approval_jobs WHERE request_id=?',[$operation['id']]); if ($job) { $operation['status']=$job['status']; $operation['error']=$job['error']; } unset($operation['data']); } unset($operation);
         $new=$_SESSION['cms_mcp_new'][$id]??null; unset($_SESSION['cms_mcp_new'][$id]);
         $sites=[]; $groups=[];
         if (Policy::site($id)===null) {

@@ -50,6 +50,7 @@ final class Store
             CREATE TABLE IF NOT EXISTS article_workflows (id TEXT PRIMARY KEY, resource TEXT NOT NULL, client TEXT NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS limits (id TEXT PRIMARY KEY, started INTEGER NOT NULL, count INTEGER NOT NULL);";
         if ($this->postgres) $schema=str_replace('INTEGER PRIMARY KEY AUTOINCREMENT','BIGSERIAL PRIMARY KEY',$schema);
+        if ($this->postgres && $this->schemaReady()) return;
         try {
             $db->exec($this->sql($schema));
         } catch (\PDOException $e) {
@@ -59,6 +60,12 @@ final class Store
                 throw $e;
             }
         }
+    }
+    /** Una sola consulta al catálogo de PostgreSQL en lugar de intentar crear diez tablas en cada petición. */
+    private function schemaReady(): bool
+    {
+        $names=array_map(fn($t)=>"to_regclass('mcp_state_{$t}') IS NOT NULL",self::TABLES);
+        return (bool)$this->db->query('SELECT '.implode(' AND ',$names))->fetchColumn();
     }
     private function tablesExist(): bool
     {

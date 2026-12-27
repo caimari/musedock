@@ -26,7 +26,7 @@
 		  @endphp
 		  <!-- Sistema de Tickets CSS -->
 	  @if($__multiTenantEnabled)
-	  <link href="/assets/superadmin/css/tickets.css" rel="stylesheet">
+	  <link href="/assets/superadmin/css/tickets.css?v=2" rel="stylesheet">
 	  @endif
   
   <style>
@@ -901,8 +901,9 @@ function generate_id($prefix = 'menu-') {
     // Definir admin_path global para el sistema de notificaciones
     window.ADMIN_PATH = '{{ admin_path() }}';
 </script>
-<script src="/assets/superadmin/js/notifications.js"></script>
+<script src="/assets/superadmin/js/notifications.js?v=3"></script>
 @endif
+<script src="/assets/superadmin/js/mcp-live.js?v=1" data-page="/{{ admin_path() }}/mcp/direct" data-url="/{{ admin_path() }}/mcp/direct?live=1"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {

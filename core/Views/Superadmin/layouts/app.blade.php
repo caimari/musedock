@@ -27,7 +27,7 @@
   @endphp
   <!-- Sistema de Tickets CSS -->
   @if($__multiTenantEnabled)
-  <link href="/assets/superadmin/css/tickets.css" rel="stylesheet">
+  <link href="/assets/superadmin/css/tickets.css?v=2" rel="stylesheet">
   @endif
 
   <!-- Google Font (AdminKit usa Inter) -->
@@ -807,8 +807,9 @@ $adminMenus = \Screenart\Musedock\Services\SettingsNavigation::synchronize($admi
 <script src="/assets/js/md-dialogs.js?v=2"></script>
 <!-- Sistema de Notificaciones -->
 @if($__multiTenantEnabled)
-<script src="/assets/superadmin/js/notifications.js"></script>
+<script src="/assets/superadmin/js/notifications.js?v=3"></script>
 @endif
+<script src="/assets/superadmin/js/mcp-live.js?v=1" data-page="/musedock/settings/mcp" data-url="/musedock/settings/mcp?live=1"></script>
 <!-- jQuery (LOCAL) -->
 <script src="/assets/vendor/jquery/jquery-3.6.0.min.js"></script>
 	

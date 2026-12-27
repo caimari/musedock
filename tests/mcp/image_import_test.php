@@ -84,7 +84,9 @@ printf("  foto real: %dx%d, %.1f MB → %dx%d WebP %d KB (-%d%%); descarga %ss, 
     $opt['original_width'],$opt['original_height'],$opt['original_bytes']/1048576,$opt['width'],$opt['height'],$kb,$pct,$dl,$secs,memory_get_peak_usage(true)/1048576,implode(', ',$variants));
 @unlink($opt['path']); ImageImport::discard($meta['id']);
 // 9) Limpieza por antigüedad
-file_put_contents($dir.'/'.str_repeat('b',32).'.bin','x'); touch($dir.'/'.str_repeat('b',32).'.bin',time()-4000);
-ImageImport::purge();
-ok($left()===[],'purge borra lo de más de 30 minutos');
+$old=$dir.'/'.str_repeat('b',32).'.bin'; file_put_contents($old,'x'); touch($old,time()-86400);
+ImageImport::purge(); $kept=is_file($old);
+touch($old,time()-27*3600); ImageImport::purge(); $gone=!is_file($old); @unlink($old);
+ok($kept,'una imagen que espera aprobación se conserva las 24 horas');
+ok($gone && $left()===[],'purge borra lo que ya no puede aprobarse');
 echo "PASS: $n comprobaciones de importación por URL y optimización de una foto real.\n";

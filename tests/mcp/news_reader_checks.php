@@ -146,7 +146,7 @@ $tools->decide($rid,$off['request_id'],11,false);
 
 // 8) otras herramientas no cambian de caducidad
 $other=$tools->call('create_draft',$writer,['title'=>'Borrador','content'=>'<p>x</p>','apply'=>true]);
-check($other['expires_in']===600,'el resto de herramientas siguen caducando a los 10 minutos');
+check($other['expires_in']===86400,'el resto de herramientas también esperan 24 horas');
 $tools->decide($rid,$other['request_id'],11,false);
 
 // 9) aprobada y en cola: no caduca esperando turno

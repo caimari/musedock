@@ -29,6 +29,7 @@
         box.querySelectorAll('input[name="scopes[]"]').forEach(input => { input.checked = button.dataset.mcpPermissionPreset === 'all' || input.dataset.preset.split(' ').includes(button.dataset.mcpPermissionPreset); });
         box.querySelectorAll('[data-mcp-block]').forEach(syncBlock);
     }));
+    window.addEventListener('hashchange', () => { if (location.hash.startsWith('#mcp-')) select(location.hash.replace('#mcp-', '')); });
     document.querySelectorAll('[data-mcp-go-connection]').forEach(button => button.addEventListener('click', () => {
         document.getElementById('mcp-create-access')?.close();
         select('connection');

@@ -68,12 +68,12 @@
 @endphp
 <div class="row g-4">
   <div class="col-12 col-xl-9">
-<div class="mcp-settings">
+<div class="mcp-settings" data-mcp-resource="{{ $resource['id'] }}">
   <h1 class="h3"><i class="bi bi-robot me-2"></i>(MCP) Conexiones IA</h1>
   @if(!$tenantMode || count($resourceOptions ?? []) > 1)
   <nav class="nav nav-pills mb-3">
     @foreach($resourceOptions as $key=>$label)
-      <div class="d-flex align-items-center"><a class="nav-link {{ $resource['id']===$key ? 'active' : '' }}" href="{{ $base }}?resource={{ urlencode($key) }}">{{ $label }}</a><button type="button" class="btn btn-link px-2" data-mcp-info="{{ str_replace(':','-',$key) }}" aria-label="Información sobre {{ $label }}" title="Qué permite esta conexión"><i class="bi bi-info-circle" aria-hidden="true"></i></button></div>
+      <div class="d-flex align-items-center"><a class="nav-link {{ $resource['id']===$key ? 'active' : '' }}" href="{{ $base }}?resource={{ urlencode($key) }}">{{ $label }} <span class="badge rounded-pill bg-danger ms-1" data-mcp-pending-resource="{{ $key }}" hidden></span></a><button type="button" class="btn btn-link px-2" data-mcp-info="{{ str_replace(':','-',$key) }}" aria-label="Información sobre {{ $label }}" title="Qué permite esta conexión"><i class="bi bi-info-circle" aria-hidden="true"></i></button></div>
       <dialog id="mcp-info-{{ str_replace(':','-',$key) }}" class="mcp-info-dialog" aria-labelledby="mcp-info-title-{{ str_replace(':','-',$key) }}">
         <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 mb-0" id="mcp-info-title-{{ str_replace(':','-',$key) }}">{{ $label }}</h2><button type="button" class="btn-close" data-mcp-close aria-label="Cerrar"></button></div>
         @if($key==='main')
@@ -119,7 +119,7 @@
   <nav class="nav nav-pills gap-2 mb-3" aria-label="Secciones de esta conexión">
     <button type="button" class="nav-link active" data-mcp-tab="access" aria-pressed="true">Accesos ({{ count($clients) }})</button>
     <button type="button" class="nav-link" data-mcp-tab="connection" aria-pressed="false">Servicio y sitios</button>
-    <button type="button" class="nav-link" data-mcp-tab="requests" aria-pressed="false">Solicitudes ({{ count($requests) }})</button>
+    <button type="button" class="nav-link" data-mcp-tab="requests" aria-pressed="false">Solicitudes <span class="badge rounded-pill bg-danger ms-1" data-mcp-pending-count {{ count($requests) ? '' : 'hidden' }}>{{ count($requests) }}</span></button>
     <button type="button" class="nav-link" data-mcp-tab="images" aria-pressed="false">Imágenes</button>
     <button type="button" class="nav-link" data-mcp-tab="help" aria-pressed="false">Ayuda</button>
   </nav>
@@ -350,7 +350,7 @@
   </section>
   <section data-mcp-panel="requests">
   <div class="card mb-3"><div class="card-body"><h2 class="h5">Cambios pendientes</h2>
-    @if(count($requests))<button type="button" class="btn btn-success mb-3" id="mcp-approve-all">Aprobar todas en cola ({{ count($requests) }})</button><p class="small text-muted">Las aprobaciones se guardan en una cola interna y se ejecutan en segundo plano. El procesamiento puede tardar hasta un minuto en empezar.</p>@endif
+    @if(count($requests))<button type="button" class="btn btn-success mb-3" id="mcp-approve-all">Aprobar todas ({{ count($requests) }})</button><p class="small text-muted">Las aprobaciones se guardan en una cola interna y se ejecutan en segundo plano. El procesamiento puede tardar hasta un minuto en empezar.</p>@endif
     @forelse($requests as $request)
       @php
         // Subida de imagen: se enseña una miniatura (ampliable) antes de aprobar. Solo si el contenido recibido coincide con el
@@ -371,7 +371,11 @@
             $__mime = (string) ($__f['mime_type'] ?? '');
         }
       @endphp
-      <div class="border rounded p-3 mb-3"><p>Solicitud {{ $request['id'] }} · caduca en {{ max(0,$request['expires']-time()) }} segundos</p>
+      @php($requestLabel = \Screenart\Musedock\Services\Mcp\Direct\LiveRequests::describe($request['payload']['plan'] ?? []))
+      @php($requestClient = array_values(array_filter($clients, fn($c) => $c['id'] === ($request['client'] ?? '')))[0]['name'] ?? '')
+      <div class="border rounded p-3 mb-3" data-mcp-request="{{ $request['id'] }}">
+        <p class="mb-1 fw-semibold">{{ $requestLabel }}</p>
+        <p class="small text-muted">{{ implode(' · ', array_filter([$siteNames[(int)($request['payload']['plan']['site_id'] ?? 0)] ?? '', $requestClient !== '' ? 'Lo pide ' . $requestClient : ''])) }} · Caduca en <strong data-mcp-expires="{{ max(0,$request['expires']-time()) }}">{{ intdiv(max(0,$request['expires']-time()), 60) }} min</strong><br>Solicitud <code>{{ substr($request['id'], 0, 12) }}</code></p>
       @if($__img)
         <div class="d-flex gap-3 align-items-start mb-3">
           <button type="button" class="mcp-thumb" data-mcp-zoom title="Ampliar la imagen" aria-label="Ampliar la imagen"><img src="{{ $__img }}" alt="{{ $__f['alt_text'] ?? 'Imagen pendiente de aprobar' }}"><span class="mcp-thumb-lupa" aria-hidden="true"><i class="bi bi-zoom-in"></i></span></button>
@@ -383,13 +387,14 @@
         </div>
       @endif
       <details><summary>Revisar el plan y el contenido</summary><pre class="text-wrap border p-2">{{ json_encode($request['payload']['plan'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) }}</pre></details>
-      <form method="post" action="{{ $back }}" class="mt-2" data-mcp-request-form>{!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="request" value="{{ $request['id'] }}"><button class="btn btn-success" name="action" value="approve">Aprobar cambios</button> <button class="btn btn-outline-danger" name="action" value="reject">Rechazar</button></form></div>
+      <form method="post" action="{{ $back }}" class="mt-2" data-mcp-request-form data-label="{{ $requestLabel }}">{!! csrf_field() !!}<input type="hidden" name="resource" value="{{ $resource['id'] }}"><input type="hidden" name="request" value="{{ $request['id'] }}"><button class="btn btn-success" name="action" value="approve">Aprobar cambios</button> <button class="btn btn-outline-danger" name="action" value="reject">Rechazar</button></form></div>
     @empty <p class="text-muted">No hay cambios pendientes.</p>@endforelse
   </div></div>
   @if(!empty($recentOperations))
   <div class="card mb-3"><div class="card-body"><h2 class="h5">Estado de operaciones recientes</h2>
     @foreach($recentOperations as $operation)
-      <p class="small"><code>{{ $operation['id'] }}</code> · {{ $operation['tool'] }} · <strong>{{ ['queued'=>'En cola', 'executing'=>'En ejecución o pendiente de verificar', 'failed'=>'Fallida', 'completed'=>'Completada'][$operation['status']] }}</strong>@if(!empty($operation['error'])) · {{ $operation['error'] }}@endif</p>
+      @php($operationState = ['queued'=>['En cola, empieza en menos de un minuto','bg-secondary'], 'executing'=>['En marcha','bg-primary'], 'failed'=>['Fallida','bg-danger'], 'completed'=>['Hecha','bg-success']][$operation['status']] ?? [$operation['status'],'bg-secondary'])
+      <p class="small mb-2"><span class="badge {{ $operationState[1] }}">@if(in_array($operation['status'], ['queued','executing'], true))<span class="spinner-border spinner-border-sm me-1" style="width:.7em;height:.7em" aria-hidden="true"></span>@endif {{ $operationState[0] }}</span> {{ $operation['label'] ?? $operation['tool'] }}@if(!empty($operation['error'])) · <span class="text-danger">{{ $operation['error'] }}</span>@endif <span class="text-muted">· {{ substr($operation['id'], 0, 12) }}</span></p>
     @endforeach
     <p class="small text-muted">Si una operación permanece en ejecución, comprueba el gestor de medios y el artículo antes de solicitar otra generación. No se reintenta automáticamente.</p>
   </div></div>
@@ -459,8 +464,8 @@
 </dialog>
 @endsection
 @push('scripts')
-<script src="/assets/superadmin/js/mcp-progress.js?v=5"></script>
-<script src="/assets/superadmin/js/mcp-access-tabs.js?v=6"></script>
+<script src="/assets/superadmin/js/mcp-progress.js?v=6"></script>
+<script src="/assets/superadmin/js/mcp-access-tabs.js?v=7"></script>
 <script>
 document.querySelectorAll('[data-mcp-info]').forEach(button=>button.addEventListener('click',()=>document.getElementById('mcp-info-'+button.dataset.mcpInfo).showModal()));
 document.querySelectorAll('[data-mcp-zoom]').forEach(button=>button.addEventListener('click',()=>{const dialog=document.getElementById('mcp-zoom');const thumb=button.querySelector('img');const big=dialog.querySelector('img');big.src=thumb.src;big.alt=thumb.alt;dialog.showModal();}));
