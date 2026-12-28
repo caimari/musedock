@@ -566,6 +566,8 @@ class SettingsController
             $oldListPath = strtolower(trim((string) ($currentSettings['blog_list_path'] ?? ''), '/ '));
             $blogListPath = '';
             $blogSectionTitle = trim((string) ($currentSettings['blog_section_title'] ?? ''));
+            $blogSections = (string) ($currentSettings['blog_sections'] ?? '');
+            $sectionList = [];
             if ($blogUrlPrefix === '') {
                 $blogListPath = preg_replace('/[^a-z0-9\-]/', '', strtolower(trim((string) ($_POST['blog_list_path'] ?? $oldListPath), '/ ')));
                 $blogListPath = trim((string) $blogListPath, '-');
@@ -579,6 +581,21 @@ class SettingsController
                     header('Location: /' . admin_path() . '/settings/reading');
                     exit;
                 }
+                // Categorías con dirección propia: tienen que existir y no chocar con otra dirección del sitio
+                foreach (array_filter(array_map(static fn ($s) => strtolower(trim($s, '/ ')), explode(',', (string) ($_POST['blog_sections'] ?? $blogSections)))) as $sectionSlug) {
+                    $known = $pdo->prepare('SELECT 1 FROM blog_categories WHERE tenant_id = ? AND slug = ? AND deleted_at IS NULL');
+                    $known->execute([$tenantId, $sectionSlug]);
+                    $sectionError = !$known->fetchColumn() || preg_match('/^[a-z0-9][a-z0-9-]*$/D', $sectionSlug) !== 1 ? 'No hay ninguna categoría con el slug «' . $sectionSlug . '».'
+                        : ($sectionSlug === $blogListPath || $sectionSlug === 'blog' ? "La dirección «/{$sectionSlug}» ya es la del listado principal." : $this->blogListPathConflict($pdo, $tenantId, $sectionSlug));
+                    if ($sectionError !== null) {
+                        $pdo->rollBack();
+                        $_SESSION['error'] = $sectionError;
+                        header('Location: /' . admin_path() . '/settings/reading');
+                        exit;
+                    }
+                    $sectionList[] = $sectionSlug;
+                }
+                $blogSections = implode(',', array_unique($sectionList));
                 if (array_key_exists('blog_section_title', $_POST)) {
                     $blogSectionTitle = mb_substr(trim(strip_tags((string) $_POST['blog_section_title'])), 0, 60);
                 }
@@ -587,6 +604,7 @@ class SettingsController
             $readingSettings = [
                 'blog_list_path' => $blogListPath,
                 'blog_section_title' => $blogSectionTitle,
+                'blog_sections' => $blogSections,
                 'show_on_front' => $_POST['show_on_front'] ?? 'posts',
                 'page_on_front' => $_POST['page_on_front'] ?? '',
                 'post_on_front' => $_POST['post_on_front'] ?? '',

@@ -153,7 +153,7 @@ class BlogController
                  WHERE p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL
                    AND " . ($onlyPosts ? "COALESCE(p.post_type, 'post') NOT IN ('brief', 'docs') AND " : '')
                    . ($tenantId !== null ? 'p.tenant_id = ' . (int) $tenantId : '(p.tenant_id IS NULL OR p.tenant_id = 0)') . "
-                   " . ($fallback ? '' : "AND (COALESCE(NULLIF(p.base_locale, ''), ?) = ? OR ltr.id IS NOT NULL)") . " {$where}";
+                   " . ($fallback ? '' : "AND (COALESCE(NULLIF(p.base_locale, ''), ?) = ? OR ltr.id IS NOT NULL)") . ($onlyPosts ? blog_sections_exclude_sql('p') : '') . " {$where}";
         $params = $fallback ? array_merge([$lang], $whereParams) : array_merge([$lang, site_default_language(), $lang], $whereParams);
 
         $count = $pdo->prepare("SELECT COUNT(DISTINCT p.id) {$from}");
@@ -224,7 +224,7 @@ class BlogController
             $totalPages = ceil($totalPosts / $postsPerPage);
         } else {
         // Contar total de posts (excluir briefs y docs del listado principal)
-        $countQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
+        $countQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL" . blog_sections_exclude_sql())
             ->where('post_type', '!=', 'brief')
             ->where('post_type', '!=', 'docs');
         if ($tenantId !== null) {
@@ -236,7 +236,7 @@ class BlogController
         $totalPages = ceil($totalPosts / $postsPerPage);
 
         // Obtener posts publicados con paginación (excluir briefs y docs)
-        $query = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
+        $query = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL" . blog_sections_exclude_sql())
             ->where('post_type', '!=', 'brief')
             ->where('post_type', '!=', 'docs')
             ->orderBy('published_at', 'DESC');
@@ -296,7 +296,7 @@ class BlogController
         if ($listLang !== null) {
             [$featuredPosts] = $this->languagePosts($listLang, $tenantId, 10, 0, '', ' AND p.featured = 1', [], true);
         } else {
-        $featuredQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL")
+        $featuredQuery = BlogPost::where('status', 'published')->whereRaw("(visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL" . blog_sections_exclude_sql())
             ->where('featured', 1)
             ->where('post_type', '!=', 'brief')
             ->where('post_type', '!=', 'docs')
@@ -683,6 +683,12 @@ class BlogController
                 $typeCondition = "AND (post_type = 'post' OR post_type IS NULL OR post_type = '')";
             } else {
                 $typeCondition = "AND post_type = " . $pdo->quote($postType);
+            }
+            // Anterior y siguiente dentro de lo mismo: guías con guías, el resto con el resto (blog_sections)
+            if ($sectionSlugs = blog_sections()) {
+                $own = array_intersect(array_map(static fn ($c) => (string) ($c->slug ?? ''), (array) ($post->categories ?? [])), $sectionSlugs);
+                $typeCondition .= $own === [] ? blog_sections_exclude_sql()
+                    : " AND id IN (SELECT npc.post_id FROM blog_post_categories npc INNER JOIN blog_categories nc ON nc.id = npc.category_id WHERE nc.slug IN ('" . implode("','", $own) . "'))";
             }
 
             $pubAt = $post->published_at;
@@ -1231,12 +1237,28 @@ class BlogController
         ]);
     }
 
+    /** Listado de una categoría con dirección propia (ajuste blog_sections): la ruta es el slug de la categoría. */
+    public function section()
+    {
+        // LanguageUrl::handleRequest() ya quitó el prefijo de idioma
+        return $this->category(trim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/'));
+    }
+
     /**
      * Posts por categoría
      */
     public function category($slug)
     {
         $tenantId = TenantManager::currentTenantId();
+
+        // Categoría con dirección propia (blog_sections): /category/guides → /guides, también en cada idioma
+        if (in_array($slug, blog_sections(), true) && !headers_sent()
+            && str_starts_with((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/category/')) {
+            $qs = (string) parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_QUERY);
+            $lang = (string) \Screenart\Musedock\Services\LanguageUrl::prefixLanguage();
+            header('Location: ' . (preg_match('/^[a-z]{2}(-[a-z]{2})?$/iD', $lang) ? '/' . strtolower($lang) : '') . '/' . $slug . ($qs !== '' ? '?' . $qs : ''), true, 301);
+            exit;
+        }
 
         // Buscar categoría
         $categoryQuery = BlogCategory::where('slug', $slug)->whereRaw('deleted_at IS NULL');

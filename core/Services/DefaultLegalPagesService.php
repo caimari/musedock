@@ -121,6 +121,11 @@ class DefaultLegalPagesService
             }
             $hasActiveAds = (int)$__stmt->fetchColumn() > 0;
         } catch (\Exception $e) {}
+        // Etiquetas de anuncios propias (p. ej. Google Ads para medir campañas): el sitio activa la casilla
+        // «Publicidad» del aviso de cookies y la política tiene que explicarlo igual que con anuncios en la web.
+        if (!$hasActiveAds && function_exists('site_setting') && site_setting('cookies_targeting_enabled', '0') == '1') {
+            $hasActiveAds = true;
+        }
 
         $pages = self::getPageTemplates($locale);
 

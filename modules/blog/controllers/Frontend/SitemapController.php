@@ -185,6 +185,23 @@ class SitemapController
                     }
                     $urls[] = $entry;
                 }
+                // Categorías con dirección propia (blog_sections): /guides y /es/guides, si ya tienen artículos
+                foreach (blog_sections() as $sectionSlug) {
+                    $has = $pdo->prepare("SELECT 1 FROM blog_posts p INNER JOIN blog_post_categories pc ON pc.post_id = p.id INNER JOIN blog_categories c ON c.id = pc.category_id
+                        WHERE c.slug = ? AND c.deleted_at IS NULL AND p.status = 'published' AND (p.visibility = 'public' OR p.visibility IS NULL) AND p.deleted_at IS NULL AND " . ($tenantId !== null ? 'p.tenant_id = ' . (int) $tenantId : '(p.tenant_id IS NULL OR p.tenant_id = 0)') . ' LIMIT 1');
+                    $has->execute([$sectionSlug]);
+                    if (!$has->fetchColumn()) {
+                        continue;
+                    }
+                    $sectionPaths = array_map(static fn ($u) => substr($u, 0, -strlen($listSlug)) . $sectionSlug, $listPaths);
+                    foreach ($sectionPaths as $loc) {
+                        $entry = ['loc' => $loc, 'lastmod' => $listingLastmod, 'changefreq' => 'weekly', 'priority' => '0.7'];
+                        if (count($sectionPaths) > 1) {
+                            $entry['alternates'] = $sectionPaths + ['x-default' => $sectionPaths[$default] ?? reset($sectionPaths)];
+                        }
+                        $urls[] = $entry;
+                    }
+                }
                 // Índice de la documentación por idioma: /docs y /en/docs
                 $docsPaths = [];
                 foreach (\Screenart\Musedock\Services\LanguageUrl::activeLanguages() as $locale) {

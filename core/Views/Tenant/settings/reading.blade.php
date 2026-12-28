@@ -186,6 +186,11 @@
               <input type="text" name="blog_section_title" id="blog_section_title_input" class="form-control" style="max-width: 400px;"
                 value="{{ $settings['blog_section_title'] ?? '' }}" placeholder="Blog" maxlength="60">
               <small class="text-muted">Lo que se ve en el título del listado y en las migas de pan (p. ej. Artículos, Stories).</small>
+
+              <label class="form-label mt-3" for="blog_sections_input">Categorías con dirección propia</label>
+              <input type="text" name="blog_sections" id="blog_sections_input" class="form-control" style="max-width: 400px;"
+                value="{{ $settings['blog_sections'] ?? '' }}" placeholder="guias, noticias" maxlength="200">
+              <small class="text-muted d-block">Slugs de categorías separados por comas. Cada una tiene su listado en <code>/slug</code> (en vez de <code>/category/slug</code>) y sus artículos dejan de salir en la portada y en el listado principal. La dirección de los artículos no cambia.</small>
             </div>
           </div>
 

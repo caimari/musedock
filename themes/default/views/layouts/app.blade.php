@@ -3121,6 +3121,21 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
                     </div>
                     <p>{{ __('cookies.cat_analytics_desc') ?: 'Nos permiten medir el tráfico y analizar tu comportamiento para mejorar nuestro servicio.' }}</p>
                 </div>
+
+                {{-- Publicidad: solo en los sitios que cargan etiquetas de anuncios (ajuste cookies_targeting_enabled).
+                     Sin casilla, «Guardar» deja la publicidad apagada y solo «Aceptar todo» la activa. --}}
+                @if(site_setting('cookies_targeting_enabled', '0') == '1')
+                <div class="cookie-category">
+                    <div class="category-header">
+                        <h4 aria-level="3">{{ __('cookies.cat_targeting_title') }}</h4>
+                        <label class="switch">
+                            <input type="checkbox" id="cookie-pref-targeting">
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                    <p>{{ __('cookies.cat_targeting_desc') }}</p>
+                </div>
+                @endif
             </div>
             <div class="modal-footer">
                 <button id="cookie-modal-accept-all" class="cookie-btn cookie-btn-accept">{{ __('cookies.accept_all') }}</button>

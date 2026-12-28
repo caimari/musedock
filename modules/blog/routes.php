@@ -837,6 +837,13 @@ if ($blogPrefix !== '') {
             ->name('blog.list');
     }
 
+    // Categorías con dirección propia (ajuste blog_sections): /guides en vez de /category/guides
+    foreach (function_exists('blog_sections') ? blog_sections() : [] as $blogSectionSlug) {
+        Route::get('/' . $blogSectionSlug, 'Blog\Controllers\Frontend\BlogController@section')
+            ->name('blog.section.' . $blogSectionSlug);
+    }
+    unset($blogSectionSlug);
+
     Route::get('/category/{slug}', 'Blog\Controllers\Frontend\BlogController@category')
         ->name('blog.category');
 

@@ -244,7 +244,7 @@ class HomeController
 
             $pdo = Database::connect();
             $scope = $tenantId !== null ? 'tenant_id = ' . (int) $tenantId : 'tenant_id IS NULL';
-            $ids = $pdo->query("SELECT id FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND {$scope} AND COALESCE(post_type, 'post') != 'brief' ORDER BY published_at DESC LIMIT " . ((int) $postsPerPage + 1))->fetchAll(\PDO::FETCH_COLUMN);
+            $ids = $pdo->query("SELECT id FROM blog_posts WHERE status = 'published' AND (visibility = 'public' OR visibility IS NULL) AND deleted_at IS NULL AND {$scope} AND COALESCE(post_type, 'post') != 'brief'" . blog_sections_exclude_sql() . " ORDER BY published_at DESC LIMIT " . ((int) $postsPerPage + 1))->fetchAll(\PDO::FETCH_COLUMN);
             return in_array((int) $primary->id, array_map('intval', $ids), true) ? 1 : 0;
         } catch (\Throwable $e) {
             error_log('HomeController autoHomeLeadExtra: ' . $e->getMessage());
@@ -298,9 +298,9 @@ class HomeController
 
         // Portada fija en todas las páginas (diseño newspaper con «Principal del hero»): se aparta de la
         // lista y cada página pide uno menos, así todas muestran portada + las mismas tarjetas debajo.
-        $pinSql = '';
+        $pinSql = $sectionSql = blog_sections_exclude_sql(); // secciones con dirección propia: fuera de la portada
         if (!$leadExtra && ($pinnedId = $this->pinnedHeroId($tenantId))) {
-            $pinSql = ' AND id <> ' . (int) $pinnedId;
+            $pinSql = $sectionSql . ' AND id <> ' . (int) $pinnedId;
             $pageLimit = max(1, $postsPerPage - 1);
             $offset = ($currentPage - 1) * $pageLimit;
         }
@@ -317,7 +317,7 @@ class HomeController
                 $countStmt->execute([]);
             }
             $totalPosts = $countStmt->fetchColumn();
-            $totalPages = $leadExtra ? max(1, (int) ceil(max(0, $totalPosts - 1) / $postsPerPage)) : ($pinSql !== '' ? max(1, (int) ceil($totalPosts / $pageLimit)) : ceil($totalPosts / $postsPerPage));
+            $totalPages = $leadExtra ? max(1, (int) ceil(max(0, $totalPosts - 1) / $postsPerPage)) : ($pinSql !== $sectionSql ? max(1, (int) ceil($totalPosts / $pageLimit)) : ceil($totalPosts / $postsPerPage));
 
             // Query para obtener posts publicados con paginación (excluir briefs)
             if ($tenantId !== null) {

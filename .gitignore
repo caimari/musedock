@@ -174,3 +174,4 @@ public/assets/cache/
 
 # Claves de Cloudflare Turnstile (newsletter)
 storage/turnstile.json
+storage/automations/

@@ -449,6 +449,10 @@ class LanguageUrl
         if ($listPath !== '' && $path === '/' . $listPath) {
             return true;
         }
+        // Categorías con dirección propia (blog_sections, p. ej. /guides)
+        if (in_array(substr($path, 1), blog_sections(), true)) {
+            return true;
+        }
 
         return (bool) preg_match('#^/' . ($prefix !== '' ? preg_quote($prefix, '#') . '/' : '') . '(category|tag|author)/[^/]+$#', $path);
     }

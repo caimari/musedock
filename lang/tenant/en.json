@@ -1236,6 +1236,8 @@
         "cat_necessary_desc": "These cookies are essential for the proper functioning of our website. Without them, the site would not work properly.",
         "cat_analytics_title": "Analytics cookies",
         "cat_analytics_desc": "Allow us to measure traffic and analyze your behavior to improve our service.",
+        "cat_targeting_title": "Advertising cookies",
+        "cat_targeting_desc": "Let advertising platforms (such as Google Ads) know whether you arrived through one of our ads and then completed an action, such as an entry or a purchase, so we can measure and improve our campaigns.",
         "save_preferences": "Save preferences"
     },
     "mobile_menu": {

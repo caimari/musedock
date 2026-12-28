@@ -3023,6 +3023,34 @@ if (!function_exists('blog_list_path')) {
     }
 }
 
+if (!function_exists('blog_sections')) {
+    /**
+     * Categorías con dirección propia (ajuste «blog_sections», slugs separados por comas, p. ej. «guides»): su listado
+     * vive en /guides en vez de /category/guides y sus artículos no salen en el listado principal ni en la portada.
+     * Los artículos conservan su dirección. Solo sin prefijo de artículos. Vacío = sin cambios.
+     *
+     * @return string[]
+     */
+    function blog_sections(): array
+    {
+        $raw = (string) site_setting('blog_sections', '');
+        if ($raw === '' || blog_prefix() !== '') {
+            return [];
+        }
+        $slugs = array_map(static fn ($s) => strtolower(trim($s, "/ \t\n\r")), explode(',', $raw));
+        return array_values(array_unique(array_filter($slugs, static fn ($s) => $s !== 'blog' && $s !== blog_list_path() && preg_match('/^[a-z0-9][a-z0-9-]{0,40}$/D', $s) === 1)));
+    }
+}
+
+if (!function_exists('blog_sections_exclude_sql')) {
+    /** Condición SQL (« AND …») que deja fuera los artículos de las secciones con dirección propia; '' si no hay. */
+    function blog_sections_exclude_sql(string $table = 'blog_posts'): string
+    {
+        $slugs = blog_sections(); // validados: solo a-z, 0-9 y guion
+        return $slugs === [] ? '' : " AND NOT EXISTS (SELECT 1 FROM blog_post_categories bsx INNER JOIN blog_categories bsc ON bsc.id = bsx.category_id WHERE bsx.post_id = {$table}.id AND bsc.deleted_at IS NULL AND bsc.slug IN ('" . implode("','", $slugs) . "'))";
+    }
+}
+
 if (!function_exists('blog_author_admin_id')) {
     /**
      * Id del administrador que firma un post (el que ve el lector): el propio autor si es un admin; si el post lo
@@ -3073,7 +3101,9 @@ if (!function_exists('blog_url')) {
             $path .= '/' . $prefix;
         }
 
-        if ($type === 'category') {
+        if ($type === 'category' && $slug !== '' && in_array($slug, blog_sections(), true)) {
+            // Categoría con dirección propia: /guides
+        } elseif ($type === 'category') {
             $path .= '/category';
         } elseif ($type === 'tag') {
             $path .= '/tag';
