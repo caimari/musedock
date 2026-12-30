@@ -288,12 +288,14 @@ protected static function renderSwiper(int $sliderId, array $slides, array $sett
         if ($isPortraitCarousel) {
             $imgUrl = \e(self::optimizedImage($slide->image_url, 'thumb'));
             $slideTitle = \e($slide->title ?? '');
+            // Los retratos fuera de pantalla se piden al acercarse (sitios de MEDIA_STATIC_TENANTS)
+            $lazy = \Screenart\Musedock\Services\MediaStatic::enabled(\tenant_id() !== null ? (int) \tenant_id() : null) ? ' loading="lazy" decoding="async"' : '';
             if ($lightboxEnabled) {
                 $output .= '<a href="' . \e(self::optimizedImage($slide->image_url, 'large')) . '" class="portrait-lightbox" data-title="' . $slideTitle . '">';
-                $output .= '<img src="' . $imgUrl . '" alt="' . $slideTitle . '" style="' . $imgStyle . '">';
+                $output .= '<img src="' . $imgUrl . '" alt="' . $slideTitle . '"' . $lazy . ' style="' . $imgStyle . '">';
                 $output .= '</a>';
             } else {
-                $output .= '<img src="' . $imgUrl . '" alt="' . $slideTitle . '" style="' . $imgStyle . '">';
+                $output .= '<img src="' . $imgUrl . '" alt="' . $slideTitle . '"' . $lazy . ' style="' . $imgStyle . '">';
             }
             if (!empty($slide->title)) {
                 $output .= '<div class="swiper-caption"><div class="caption-title">' . $slideTitle . '</div></div>';

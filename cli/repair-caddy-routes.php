@@ -812,6 +812,51 @@ if ($dryRun) {
 // usuario caddy, sin rename atómico y con una lectura que podía ser de un instante anterior)
 // podía dejar en disco una foto vieja que el siguiente arranque con --resume cargaba.
 
+// ═══════════════════════════════════════════════════════
+// PHASE 4: imágenes servidas por Caddy sin PHP (Services\MediaStatic)
+// ═══════════════════════════════════════════════════════
+// La regla se repone sola si algo regeneró la ruta. Sin MEDIA_STATIC_TENANTS legible no se toca nada.
+$mediaSetting = class_exists(\Screenart\Musedock\Services\MediaStatic::class) ? \Screenart\Musedock\Services\MediaStatic::setting() : null;
+if ($mediaSetting !== null) {
+    try {
+        $mediaHosts = null;
+        if ($mediaSetting !== 'all') {
+            $mediaHosts = [];
+            $ids = array_filter(array_map('intval', explode(',', $mediaSetting)));
+            if ($ids) {
+                $in = implode(',', $ids);
+                foreach ($pdo->query("SELECT domain FROM tenants WHERE id IN ({$in}) UNION SELECT domain FROM domain_aliases WHERE tenant_id IN ({$in})")->fetchAll(PDO::FETCH_COLUMN) as $d) {
+                    $mediaHosts[strtolower((string) $d)] = true;
+                }
+            }
+        }
+        $mediaPath = '/config/apps/http/servers/srv0/routes';
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $cur = caddyRequest('GET', $mediaPath);
+            $list = json_decode((string) $cur['body'], false);
+            if ($cur['code'] !== 200 || !is_array($list)) { echo "[IMAGENES] AVISO: rutas ilegibles; no se toca nada\n"; break; }
+            [$new, $mAdd, $mDel] = \Screenart\Musedock\Services\MediaStatic::syncCaddyRoutes($list, $documentRoot, $mediaHosts);
+            if ($mAdd + $mDel === 0) { echo "[IMAGENES] Reglas OK\n"; break; }
+            if ($dryRun) { echo "[DRY-RUN] Imágenes: {$mAdd} reglas se pondrían, {$mDel} se quitarían.\n"; break; }
+            $w = caddyRequest('PATCH', $mediaPath, json_encode($new, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), (string) $cur['etag']);
+            if ($w['code'] === 412) continue;
+            if ($w['code'] < 200 || $w['code'] >= 300) { echo "[IMAGENES] ERROR (HTTP {$w['code']}): {$w['body']}\n"; $errors++; break; }
+            $chk = caddyRequest('GET', $mediaPath);
+            $lost = $chk['code'] === 200 ? array_diff_key(srv0HostSet((string) $cur['body']), srv0HostSet((string) $chk['body'])) : ['?' => true];
+            if ($lost && $chk['code'] === 200) {
+                $rv = caddyRequest('PATCH', $mediaPath, (string) $cur['body'], (string) $chk['etag']);
+                echo "[IMAGENES] ERROR: faltaban dominios; lista devuelta a como estaba (HTTP {$rv['code']})\n";
+                $errors++;
+            } else {
+                echo "[IMAGENES] {$mAdd} reglas puestas, {$mDel} quitadas\n";
+            }
+            break;
+        }
+    } catch (\Throwable $e) {
+        echo "[IMAGENES] AVISO: {$e->getMessage()}\n";
+    }
+}
+
 echo "\n=== Resumen ===\n";
 echo "Tenants OK: {$skipped}\n";
 echo "Tenants/redirects reparados: {$repaired}\n";

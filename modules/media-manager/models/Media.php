@@ -459,4 +459,12 @@ class Media extends Model
         return $row ? new static($row) : null;
     }
 
+    /** Al borrar la imagen se retira también su copia pública. */
+    public function delete(): bool
+    {
+        $token = $this->public_token;
+        $ok = parent::delete();
+        if ($ok) \Screenart\Musedock\Services\MediaStatic::forget($token !== null ? (string) $token : null);
+        return $ok;
+    }
 }

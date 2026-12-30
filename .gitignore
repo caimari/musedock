@@ -175,3 +175,6 @@ public/assets/cache/
 # Claves de Cloudflare Turnstile (newsletter)
 storage/turnstile.json
 storage/automations/
+
+# Copias públicas de imágenes que entrega Caddy (Services/MediaStatic): caché, se regenera sola
+/public/_media/

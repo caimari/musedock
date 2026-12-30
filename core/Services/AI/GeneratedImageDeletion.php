@@ -49,6 +49,7 @@ final class GeneratedImageDeletion
         }
         $q = $this->db->prepare('DELETE FROM media WHERE id = ? AND ' . ($tenant !== null ? 'tenant_id = ?' : 'tenant_id IS NULL'));
         $q->execute($tenant !== null ? [(int) $row['id'], $tenant] : [(int) $row['id']]);
+        \Screenart\Musedock\Services\MediaStatic::forget(isset($row['public_token']) ? (string) $row['public_token'] : null);
         if ($tenant !== null && $q->rowCount() === 1 && $bytes > 0) {
             $this->db->prepare('UPDATE tenants SET storage_used_bytes = CASE WHEN storage_used_bytes > ? THEN storage_used_bytes - ? ELSE 0 END WHERE id = ?')
                 ->execute([$bytes, $bytes, $tenant]);

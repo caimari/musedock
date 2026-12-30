@@ -4,6 +4,7 @@ namespace MediaManager\Controllers;
 
 use MediaManager\Models\Media;
 use Screenart\Musedock\Logger;
+use Screenart\Musedock\Services\MediaStatic;
 
 /**
  * Controlador para servir archivos de media de forma segura
@@ -20,6 +21,20 @@ use Screenart\Musedock\Logger;
  */
 class MediaServeController
 {
+    /** Imagen pedida por su token (para dejar su copia pública): [token, tenant, tamaño, ruta del original]. */
+    private ?array $staticRequest = null;
+
+    /** Tras servir la imagen, deja una copia pública: la próxima vez la entrega Caddy sin pasar por PHP. */
+    private function publishStatic(string $file): void
+    {
+        if ($this->staticRequest === null) return;
+        try {
+            MediaStatic::publish($this->staticRequest[0], $this->staticRequest[1], $this->staticRequest[2], $file, $this->staticRequest[3]);
+        } catch (\Throwable $e) {
+            // Es solo una caché: nunca debe afectar a la imagen
+        }
+    }
+
     /**
      * Sirve un archivo de media por su path
      * URL: /media/file/{path} o /media/file/{path}?token={token}
@@ -161,6 +176,7 @@ class MediaServeController
 
             // Servir el archivo
             readfile($realPath);
+            $this->publishStatic($realPath);
             exit;
 
         } catch (\Exception $e) {
@@ -259,6 +275,9 @@ class MediaServeController
 
             // Soporte de variantes por query param: ?size=thumb|medium
             $size = $_GET['size'] ?? null;
+            if ($media->disk === 'media' && ($size === null || is_string($size))) {
+                $this->staticRequest = [(string) $media->public_token, $media->tenant_id !== null ? (int) $media->tenant_id : null, (string) $size, (string) $media->path];
+            }
 
             // Si el archivo está en el disco 'media' (sistema seguro local)
             if ($media->disk === 'media') {
@@ -323,6 +342,9 @@ class MediaServeController
 
             // Soporte de variantes por query param: ?size=thumb|medium
             $size = $_GET['size'] ?? null;
+            if ($media->disk === 'media' && ($size === null || is_string($size))) {
+                $this->staticRequest = [(string) $media->public_token, $media->tenant_id !== null ? (int) $media->tenant_id : null, (string) $size, (string) $media->path];
+            }
 
             // Si el archivo está en el disco 'media' (nuevo sistema seguro)
             if ($media->disk === 'media') {
@@ -450,8 +472,9 @@ class MediaServeController
             return null;
         }
         $info = @getimagesize($sourceFile);
-        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-            return null; // GIF (animados), SVG y otros: se sirven tal cual
+        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)
+            || ($info[2] === IMAGETYPE_GIF && MediaStatic::isAnimatedGif($sourceFile))) {
+            return null; // GIF animados, SVG y otros: se sirven tal cual
         }
         [$w, $h] = $info;
         if ($w <= 0 || $h <= 0 || $w * $h > 40000000) {
@@ -473,6 +496,7 @@ class MediaServeController
                 IMAGETYPE_JPEG => @imagecreatefromjpeg($sourceFile),
                 IMAGETYPE_PNG => @imagecreatefrompng($sourceFile),
                 IMAGETYPE_WEBP => @imagecreatefromwebp($sourceFile),
+                IMAGETYPE_GIF => @imagecreatefromgif($sourceFile),
             };
             if (!$src) {
                 return null;
@@ -599,6 +623,7 @@ class MediaServeController
         }
 
         readfile($filePath);
+        $this->publishStatic($filePath);
         exit;
     }
 
