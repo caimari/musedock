@@ -484,8 +484,7 @@ class SessionSecurity
             $isPgsql = self::isPostgreSQL();
 
             // Eliminar tokens antiguos primero
-            $stmt = $db->prepare("DELETE FROM super_admin_session_tokens WHERE super_admin_id = :id");
-            $stmt->execute(['id' => $userId]);
+            self::pruneRememberTokens($db, 'super_admin_session_tokens', 'super_admin_id', (int)$userId);
 
             // Crear nuevo token - sintaxis diferente para MySQL vs PostgreSQL
             if ($isPgsql) {
@@ -538,6 +537,24 @@ class SessionSecurity
         }
     }
     
+    /** Máximo de navegadores/equipos «recordados» a la vez por cuenta. */
+    const MAX_REMEMBER_TOKENS = 10;
+
+    /**
+     * Antes de crear un token «recordarme» nuevo: borra los caducados y deja solo los más
+     * recientes (así entrar desde otro navegador no cierra la sesión recordada de los demás).
+     */
+    private static function pruneRememberTokens($db, string $table, string $fk, int $id): void
+    {
+        $keep = self::MAX_REMEMBER_TOKENS - 1;
+        $db->prepare("DELETE FROM {$table} WHERE {$fk} = ? AND expires_at < NOW()")->execute([$id]);
+        $db->prepare(
+            "DELETE FROM {$table} WHERE {$fk} = ? AND id NOT IN (
+                SELECT id FROM (SELECT id FROM {$table} WHERE {$fk} = ? ORDER BY created_at DESC, id DESC LIMIT {$keep}) keepers
+            )"
+        )->execute([$id, $id]);
+    }
+
     /**
      * Crea un token "recordarme" para un admin
      *
@@ -554,8 +571,7 @@ class SessionSecurity
             $isPgsql = self::isPostgreSQL();
 
             // Eliminar tokens antiguos primero
-            $stmt = $db->prepare("DELETE FROM admin_session_tokens WHERE admin_id = :id");
-            $stmt->execute(['id' => $userId]);
+            self::pruneRememberTokens($db, 'admin_session_tokens', 'admin_id', (int)$userId);
 
             // Crear nuevo token - sintaxis diferente para MySQL vs PostgreSQL
             if ($isPgsql) {
@@ -624,8 +640,7 @@ class SessionSecurity
             $isPgsql = self::isPostgreSQL();
 
             // Eliminar tokens antiguos primero
-            $stmt = $db->prepare("DELETE FROM user_session_tokens WHERE user_id = :id");
-            $stmt->execute(['id' => $userId]);
+            self::pruneRememberTokens($db, 'user_session_tokens', 'user_id', (int)$userId);
 
             // Crear nuevo token - sintaxis diferente para MySQL vs PostgreSQL
             if ($isPgsql) {
@@ -1092,8 +1107,7 @@ class SessionSecurity
             $isPgsql = self::isPostgreSQL();
 
             // Eliminar tokens antiguos primero
-            $stmt = $db->prepare("DELETE FROM customer_session_tokens WHERE customer_id = :id");
-            $stmt->execute(['id' => $userId]);
+            self::pruneRememberTokens($db, 'customer_session_tokens', 'customer_id', (int)$userId);
 
             // Crear nuevo token - sintaxis diferente para MySQL vs PostgreSQL
             if ($isPgsql) {

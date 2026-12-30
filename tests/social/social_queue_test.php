@@ -20,11 +20,12 @@ final class FakeMeta extends InstagramApiService
     public array $calls = [];
     public array $fail = [];
     public array $collab = [];
+    public array $urls = [];
     public string $status = 'FINISHED';
     public ?string $statusAfterPublish = null;
     public function __construct() { parent::__construct('1', '2', ''); }
     private function hit(string $m): void { $this->calls[] = $m; if (isset($this->fail[$m])) { throw $this->fail[$m]; } }
-    public function createImage(string $ig, string $url, string $token, string $caption = '', bool $item = false, string $alt = '', array $collaborators = []): string { $this->hit('image'); if (!$item) { $this->collab = $collaborators; } if (!str_starts_with($url, 'https://') || !str_ends_with($url, '.jpg')) { throw new \RuntimeException('url'); } return 'c' . count($this->calls); }
+    public function createImage(string $ig, string $url, string $token, string $caption = '', bool $item = false, string $alt = '', array $collaborators = []): string { $this->urls[] = $url; $this->hit('image'); if (!$item) { $this->collab = $collaborators; } if (!str_starts_with($url, 'https://') || !str_ends_with($url, '.jpg')) { throw new \RuntimeException('url'); } return 'c' . count($this->calls); }
     public function createCarousel(string $ig, array $children, string $caption, string $token, array $collaborators = []): string { $this->hit('carousel'); $this->collab = $collaborators; return 'CAR'; }
     public function containerStatus(string $id, string $token): string { $this->hit('status'); return $this->statusAfterPublish !== null && in_array('publish', array_slice($this->calls, -2), true) ? $this->statusAfterPublish : $this->status; }
     public function publishContainer(string $ig, string $id, string $token): string { $this->hit('publish'); return '17900'; }
@@ -176,6 +177,33 @@ try {
     $pdo->exec("UPDATE social_posts SET status = 'publishing', claimed_at = now() - interval '30 minutes' WHERE id = {$f2['id']}");
     $q->run();
     $check($q->find((int) $f2['id'])['status'] === 'uncertain', 'un proceso cortado a mitad queda sin confirmar');
+
+    // Meta no puede descargar una lámina: nombre nuevo, reintento y colaboradores intactos
+    $pdo->exec('DELETE FROM social_posts');
+    $meta->fail = []; $meta->status = 'FINISHED'; $meta->statusAfterPublish = null;
+    foreach (['image' => null, 'carousel' => null, 'single' => 1] as $where => $one) {
+        $pdo->exec('DELETE FROM social_posts');
+        $imgs = $one ? [$composer->images($post, $locale)[0]['url']] : null;
+        $m1 = $q->propose($post, $c, 'instagram', ['locale' => $locale, 'collaborators' => ['ana.cine'], 'images' => $imgs, 'cover' => !$one], $actor);
+        $old = array_column(json_decode($m1['slides'], true), 'path');
+        $q->approve((int) $m1['id'], 1, 'super_admin', null, true);
+        $pubs = count(array_keys($meta->calls, 'publish'));
+        $meta->fail = [$where === 'carousel' ? 'carousel' : 'image' => new MetaApiException('No se ha podido recuperar https://x.test' . $old[0] . '.', false, 400, 9004)];
+        $r1 = $q->run();
+        $m2 = $q->find((int) $m1['id']);
+        $new = array_column(json_decode($m2['slides'], true), 'path');
+        foreach ([...$old, ...$new] as $s) { $made[] = APP_ROOT . '/public' . $s; }
+        $check($r1 === [(int) $m1['id'] => 'retry'] && $m2['status'] === 'approved' && $new[0] !== $old[0] && is_file(APP_ROOT . '/public' . $new[0]) && array_slice($new, 1) === array_slice($old, 1), "lámina no descargada ($where): se renombra solo esa y se reintenta");
+        $check(SocialQueue::collaboratorsOf($m2) === ['ana.cine'] && count(array_keys($meta->calls, 'publish')) === $pubs, "lámina no descargada ($where): conserva los colaboradores y no publica nada");
+        $meta->fail = []; $meta->urls = [];
+        $pdo->exec("UPDATE social_posts SET scheduled_at = now() - interval '1 minute' WHERE id = {$m1['id']}");
+        $check($q->run() === [(int) $m1['id'] => 'published'] && str_ends_with($meta->urls[0], $new[0]) && count(array_keys($meta->calls, 'publish')) === $pubs + 1, "lámina no descargada ($where): sale una sola vez, con el nombre nuevo");
+    }
+    $pdo->exec("UPDATE social_posts SET status = 'approved', attempts = 3, scheduled_at = now() - interval '1 minute', remote_container = NULL WHERE id = {$m1['id']}");
+    $meta->fail = ['image' => new MetaApiException('sin direccion', false, 400, 9004)];
+    $check($q->run() === [(int) $m1['id'] => 'failed'], 'al cuarto intento se da por fallida y avisa');
+    foreach (json_decode($q->find((int) $m1['id'])['slides'], true) as $s) { $made[] = APP_ROOT . '/public' . $s['path']; }
+    $meta->fail = [];
 
     // Propuestas automáticas: solo artículos nuevos, una vez, y no salen solas
     $pdo->exec('DELETE FROM social_posts');

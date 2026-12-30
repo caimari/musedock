@@ -945,13 +945,13 @@
         "breadcrumb_position": {
           "type": "select",
           "label": "Posición de la miga de pan",
-          "default": "bottom",
+          "default": "top",
           "options": {
             "bottom": "Abajo, antes de la paginación",
             "top": "Arriba, antes del contenido",
             "hidden": "Oculta"
           },
-          "description": "Ubicación en categorías, etiquetas, autores y colecciones. Abajo por defecto; las descripciones se mantienen arriba."
+          "description": "Ubicación en categorías, etiquetas, autores y colecciones. Arriba por defecto (desde 2026-12-29); las descripciones se mantienen arriba."
         },
         "blog_pagination_style": {
           "type": "select",

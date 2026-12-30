@@ -594,6 +594,7 @@ HTML;
 <!-- advertising-cookies-start -->
 <h3>Cookies publicitarias (requieren consentimiento)</h3>
 <p>Este sitio web utiliza servicios publicitarios de terceros que pueden instalar cookies en tu dispositivo para mostrar anuncios relevantes basados en tus intereses y visitas anteriores a este y otros sitios web. Solo se instalan si aceptas las cookies no esenciales a través del banner de consentimiento.</p>
+<p>Si no las aceptas, no se instala ni se lee ninguna cookie publicitaria. Aun así, la etiqueta de Google puede enviar avisos anónimos, sin cookies ni identificadores personales, para medir de forma agregada si los anuncios funcionan (modo de consentimiento de Google). Si aceptas la casilla «Publicidad», la medición se hace con cookies; puedes retirar el permiso cuando quieras desde la configuración de cookies.</p>
 <table>
 <thead>
 <tr><th>Cookie</th><th>Titular</th><th>Finalidad</th><th>Duración</th></tr>
@@ -879,6 +880,7 @@ HTML
 <!-- advertising-cookies-start -->
 <h3>Advertising cookies</h3>
 <p>This website uses third-party advertising services that may place cookies on your device to serve relevant ads based on your interests and previous visits to this and other websites. These cookies are only installed if you accept non-essential cookies through the consent banner.</p>
+<p>If you do not accept them, no advertising cookies are set or read. Even so, the Google tag may send anonymous pings, without cookies or personal identifiers, to measure in aggregate whether the ads work (Google Consent Mode). If you accept the “Advertising” option, measurement uses cookies; you can withdraw your permission at any time from the cookie settings.</p>
 <p>Advertising cookies may involve international data transfers to Google LLC (USA) servers, covered by the European Commission's standard contractual clauses. For more information: <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">How Google uses cookies in advertising</a>.</p>
 <p>You can opt out of personalized advertising by visiting <a href="https://adssettings.google.com/" target="_blank" rel="noopener">Google Ads Settings</a> or <a href="https://optout.aboutads.info/" target="_blank" rel="noopener">Your Online Choices</a>.</p>
 <!-- advertising-cookies-end -->

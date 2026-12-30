@@ -33,6 +33,29 @@
         $__relTypeSql = $__isDocs ? "AND bp.post_type = 'docs'" : "AND COALESCE(bp.post_type, 'post') <> 'docs'";
         $__relTypeSqlNoAlias = $__isDocs ? "AND post_type = 'docs'" : "AND COALESCE(post_type, 'post') <> 'docs'";
 
+        // Entrevistas en su propio bloque (2026-12-29): si el sitio tiene categoría «Interviews/Entrevistas» Y además publica
+        // otros artículos, «Posts relacionados» deja fuera las entrevistas y estas salen aparte. Si todo son entrevistas, nada cambia.
+        $sidebarInterviews = [];
+        $__intCatIds = [];
+        if ($showRelatedPosts && $currentPostId && !$__isDocs && !$urbanSidebar && $tenantId) {
+            $__ic = $pdo->prepare("SELECT id FROM blog_categories WHERE tenant_id = ? AND slug ~* '^(interviews?|entrevistas?|entrevistes)$'");
+            $__ic->execute([(int) $tenantId]);
+            $__intCatIds = array_map('intval', $__ic->fetchAll(\PDO::FETCH_COLUMN));
+            if ($__intCatIds) {
+                $__intIn = implode(',', $__intCatIds);
+                $__others = $pdo->prepare("SELECT 1 FROM blog_posts p WHERE p.tenant_id = ? AND p.id <> ? AND p.status = 'published' AND p.deleted_at IS NULL
+                    AND COALESCE(p.post_type, 'post') <> 'docs' AND NOT EXISTS (SELECT 1 FROM blog_post_categories pc WHERE pc.post_id = p.id AND pc.category_id IN ({$__intIn})) LIMIT 1");
+                $__others->execute([(int) $tenantId, (int) $currentPostId]);
+                if ($__others->fetchColumn()) {
+                    $__notInt = " AND NOT EXISTS (SELECT 1 FROM blog_post_categories __pc WHERE __pc.post_id = %s AND __pc.category_id IN ({$__intIn}))";
+                    $__relTypeSql .= sprintf($__notInt, 'bp.id');
+                    $__relTypeSqlNoAlias .= sprintf($__notInt, 'blog_posts.id');
+                } else {
+                    $__intCatIds = [];
+                }
+            }
+        }
+
         // --- Related Posts ---
         if ($showRelatedPosts && $currentPostId && !$urbanSidebar) {
             $limit = max(1, min(12, $relatedPostsCount));
@@ -131,18 +154,34 @@
                 $sidebarRelatedPosts = array_merge($sidebarRelatedPosts, $fillPosts);
             }
 
+            // Entrevistas: las más recientes, sin la que se está leyendo
+            if ($__intCatIds) {
+                $__iq = $pdo->prepare("SELECT bp.id, bp.tenant_id, bp.base_locale, bp.title, bp.slug, bp.featured_image, bp.hide_featured_image, bp.published_at, bp.created_at
+                    FROM blog_posts bp
+                    WHERE bp.tenant_id = ? AND bp.id <> ? AND bp.status = 'published' AND (bp.visibility = 'public' OR bp.visibility IS NULL) AND bp.deleted_at IS NULL
+                      AND (bp.published_at IS NULL OR bp.published_at <= now())
+                      AND EXISTS (SELECT 1 FROM blog_post_categories pc WHERE pc.post_id = bp.id AND pc.category_id IN (" . implode(',', $__intCatIds) . "))
+                    ORDER BY COALESCE(bp.published_at, bp.created_at) DESC
+                    LIMIT {$limit}");
+                $__iq->execute([(int) $tenantId, (int) $currentPostId]);
+                $sidebarInterviews = $__iq->fetchAll(\PDO::FETCH_OBJ);
+            }
+
             // En /es/… (u otro idioma no base): título y enlace de la traducción, como «Anterior/Siguiente»
             $__relLang = function_exists('detectLanguage') ? (string) detectLanguage() : '';
-            if ($sidebarRelatedPosts && $__relLang !== '') {
-                $__relPaths = \Screenart\Musedock\Services\LanguageUrl::postPathsBatch($sidebarRelatedPosts);
+            $__localize = function (array $__list) use ($pdo, $__relLang) {
+                if (!$__list || $__relLang === '') {
+                    return;
+                }
+                $__relPaths = \Screenart\Musedock\Services\LanguageUrl::postPathsBatch($__list);
                 $__relTr = [];
-                $__relIds = array_map(fn ($p) => (int) $p->id, $sidebarRelatedPosts);
+                $__relIds = array_map(fn ($p) => (int) $p->id, $__list);
                 $__q = $pdo->prepare('SELECT post_id, title FROM blog_post_translations WHERE locale = ? AND post_id = ANY (?::int[])');
                 $__q->execute([$__relLang, '{' . implode(',', $__relIds) . '}']);
                 foreach ($__q->fetchAll(\PDO::FETCH_OBJ) as $__r) {
                     $__relTr[(int) $__r->post_id] = trim((string) $__r->title);
                 }
-                foreach ($sidebarRelatedPosts as $__rp) {
+                foreach ($__list as $__rp) {
                     $__own = $__relPaths[(int) $__rp->id] ?? [];
                     if (count($__own) < 2 || empty($__own[$__relLang])) {
                         continue;
@@ -152,7 +191,9 @@
                         $__rp->title = $__relTr[(int) $__rp->id];
                     }
                 }
-            }
+            };
+            $__localize($sidebarRelatedPosts);
+            $__localize($sidebarInterviews);
         }
 
         // --- Guías relacionadas (docs), en una entrada del blog: sin imagen, enlazando a /docs/… en el idioma de la página ---
@@ -278,10 +319,12 @@
     </div>
     @endif
 
-    @if($__block['type'] === 'related' && !$urbanSidebar && !empty($sidebarRelatedPosts))
-    <div class="sidebar-extras-section mb-4">
-        <h5 class="sidebar-extras-title">{{ __('blog.related_posts') }}</h5>
-        @foreach($sidebarRelatedPosts as $relatedPost)
+    @if($__block['type'] === 'related' && !$urbanSidebar)
+    @foreach([[__('blog.related_posts'), $sidebarRelatedPosts, 'related'], [__('blog.sidebar_interviews'), $sidebarInterviews ?? [], 'interviews']] as [$__relBlockTitle, $__relBlockPosts, $__relBlockKind])
+    @if(!empty($__relBlockPosts))
+    <div class="sidebar-extras-section mb-4 sidebar-block-{{ $__relBlockKind }}">
+        <h5 class="sidebar-extras-title">{{ $__relBlockTitle }}</h5>
+        @foreach($__relBlockPosts as $relatedPost)
         <div class="sidebar-related-card mb-3">
             <a href="{{ $relatedPost->public_url ?? blog_url($relatedPost->slug) }}" class="d-flex text-decoration-none">
                 @php
@@ -309,6 +352,8 @@
         </div>
         @endforeach
     </div>
+    @endif
+    @endforeach
     @endif
 
     @if($__block['type'] === 'related' && !empty($sidebarRelatedGuides))

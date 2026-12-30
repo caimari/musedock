@@ -31,6 +31,8 @@ html body.md-editorial-aligned .header-layout-logo-above .header-brand-logo{obje
 /* El icono lo pone ::before; un <i>/<svg> dentro del enlace (lo escriben algunos artículos) se oculta del todo:
    aunque con font-size:0 no se ve, seguía ocupando sitio y descentraba el icono del botón redondo. */
 .cross-publish-links a > i,.cross-publish-links a > svg,.interview .interview-links a > i,.interview .interview-links a > svg{display:none!important}
+/* Lo que va justo después del bloque de enlaces (p. ej. «Sigue a… en Instagram») quedaba pegado: muchos artículos lo escriben con margin:2rem 0 0 en línea. */
+.cross-publish-links + *{margin-top:1.25rem!important}
 /* Enlaces al pie de las entrevistas de los festivales (.interview-links): mismos botones e iconos que en los medios editoriales. */
 .interview .interview-links{list-style:none!important;padding:0!important;margin:1rem 0 0!important;display:flex;flex-wrap:wrap;gap:.5rem}
 .interview .interview-links li{margin:0!important;padding:0!important}
