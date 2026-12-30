@@ -224,6 +224,21 @@ function isRedirectRouteObj($route): bool {
     return is_object($h) && ($h->handler ?? '') === 'static_response' && isset($h->headers->Location);
 }
 
+/** Destino y código de una redirección, sin esquema ni barra final, para comparar. '' si no es una redirección. */
+function redirectSignature($route): string {
+    if (!is_object($route) || !isRedirectRouteObj($route)) return '';
+    $loc = (string) (((array) $route->handle[0]->headers->Location)[0] ?? '');
+    return (string) ($route->handle[0]->status_code ?? 301) . ' ' . strtolower(rtrim(preg_replace('#^https?://#i', '', $loc), '/'));
+}
+
+/** La lista de rutas sin las de esos @id. Se decodifica como objetos para conservar los {} vacíos. */
+function dropRoutesById(string $routesJson, array $ids): string {
+    if (!$ids) return $routesJson;
+    $list = json_decode($routesJson, false);
+    if (!is_array($list)) return $routesJson;
+    return json_encode(array_values(array_filter($list, static fn ($r) => !isset($ids[(string) ($r->{'@id'} ?? '')]))), JSON_UNESCAPED_SLASHES);
+}
+
 // Check Caddy API — wait for it to come up instead of giving up immediately.
 // This script runs as an ExecStartPost hook, so it can start before Caddy has
 // finished binding its admin endpoint. Retry for a bounded window first.
@@ -269,6 +284,15 @@ foreach ($existingRoutes as $route) {
     }
 }
 echo "Rutas existentes en Caddy: " . count($existingRoutes) . " (" . count($existingRouteIds) . " con @id)\n";
+
+// Rutas que existen pero ya no dicen lo mismo que la base de datos (@id => true): se quitan en el mismo cambio.
+// 2026-12-30: Filemon guardaba «investigaciondeartesorientales.com → .net», retirada del CMS meses atrás, y la de
+// «.net → .com» vigente: bucle al tomar el mando. Antes solo se miraba si la ruta existía.
+$dropIds = [];
+$existingById = [];
+foreach (json_decode($existingRoutesRaw, false) ?: [] as $er) {
+    if (isset($er->{'@id'})) $existingById[(string) $er->{'@id'}] ??= $er;
+}
 
 $servedByOthers = [];
 foreach (json_decode($existingRoutesRaw, false) ?: [] as $er) {
@@ -384,7 +408,6 @@ try {
         SELECT t.id, t.name, t.domain AS tenant_domain, t.caddy_route_id, t.include_www
         FROM tenants t
         WHERE t.is_subdomain = 1 AND t.status = 'active'
-        AND t.caddy_route_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM domain_aliases da WHERE da.tenant_id = t.id AND da.status IN ('active','pending') AND da.is_subdomain = 0)
         ORDER BY t.id
     ");
@@ -392,7 +415,8 @@ try {
     echo "Subdomain tenants con aliases: " . count($subTenantsWithAliases) . "\n";
 
     foreach ($subTenantsWithAliases as $st) {
-        $stRouteId = $st['caddy_route_id'];
+        // Sin caddy_route_id no se reponía nunca su ruta: el nombre de siempre, como arriba.
+        $stRouteId = trim((string) $st['caddy_route_id']) ?: 'route_' . preg_replace('/[^a-z0-9]/', '_', strtolower($st['tenant_domain']));
 
         if (in_array($stRouteId, $existingRouteIds)) {
             echo "  [OK]  {$st['tenant_domain']} — ruta '{$stRouteId}' existe\n";
@@ -483,18 +507,25 @@ try {
         $rDomain = $redir['domain'];
         $rRouteId = 'redirect-' . str_replace('.', '-', $rDomain);
 
+        $redirectTo = rtrim($redir['redirect_to'], '/');
+        if (!preg_match('#^https?://#i', $redirectTo)) $redirectTo = 'https://' . $redirectTo;
+        $redirectUri = $redir['preserve_path'] ? $redirectTo . '{http.request.uri}' : $redirectTo . '/';
+
         if (in_array($rRouteId, $existingRouteIds)) {
-            echo "  [OK]  {$rDomain} — ruta '{$rRouteId}' existe\n";
-            continue;
+            $want = (string) ($redir['redirect_type'] ?: 301) . ' ' . strtolower(rtrim(preg_replace('#^https?://#i', '', $redirectUri), '/'));
+            $have = redirectSignature($existingById[$rRouteId] ?? null);
+            if ($have === '' || $have === $want) {
+                echo "  [OK]  {$rDomain} — ruta '{$rRouteId}' existe\n";
+                continue;
+            }
+            echo "  [VIEJA] {$rDomain} — la ruta va a '{$have}' y debe ir a '{$want}'\n";
+            $dropIds[$rRouteId] = true;
         }
 
         echo "  [MISS] {$rDomain} → {$redir['redirect_to']}\n";
 
         $rHosts = [$rDomain];
         if (wwwOk($rDomain, $redir['include_www'])) $rHosts[] = 'www.' . $rDomain;
-
-        $redirectTo = rtrim($redir['redirect_to'], '/');
-        $redirectUri = $redir['preserve_path'] ? $redirectTo . '{http.request.uri}' : $redirectTo . '/';
 
         $redirRoute = [
             '@id' => $rRouteId,
@@ -599,6 +630,24 @@ if (file_exists($panelDbFile)) {
             $panelRepaired++;
         }
 
+        // Redirecciones que ya no están ni en el CMS ni en el panel y tapan el dominio de una web activa: sobran.
+        $wanted = [];
+        foreach ($pdo->query("SELECT domain FROM domain_redirects WHERE status = 'active'")->fetchAll(PDO::FETCH_COLUMN) as $d) $wanted[strtolower($d)] = true;
+        foreach ($panelPdo->query("SELECT domain FROM hosting_domain_aliases")->fetchAll(PDO::FETCH_COLUMN) as $d) $wanted[strtolower($d)] = true;
+        $live = [];
+        foreach ($pdo->query("SELECT domain FROM tenants WHERE status = 'active' AND is_subdomain = 0
+            UNION SELECT da.domain FROM domain_aliases da JOIN tenants t ON t.id = da.tenant_id WHERE t.status = 'active' AND da.status = 'active' AND da.is_subdomain = 0")->fetchAll(PDO::FETCH_COLUMN) as $d) $live[strtolower($d)] = true;
+        $servedAfter = $servedByOthers;
+        foreach ($missingRoutes as $mr) {
+            if (($mr['handle'][0]['handler'] ?? '') !== 'static_response') foreach ($mr['match'][0]['host'] ?? [] as $h) $servedAfter[strtolower($h)] = true;
+        }
+        foreach ($existingById as $id => $er) {
+            $h = routeHostsObj($er)[0] ?? '';
+            if (str_starts_with($id, 'redirect-') && isRedirectRouteObj($er) && isset($live[$h], $servedAfter[$h]) && !isset($wanted[$h])) {
+                echo "  [SOBRA] {$h} — redirección retirada que tapa su web: '" . redirectSignature($er) . "'\n";
+                $dropIds[$id] = true;
+            }
+        }
     } catch (\Throwable $e) {
         echo "  [WARN] No se pudo conectar a la BD del panel: {$e->getMessage()}\n";
     }
@@ -695,11 +744,11 @@ if ($cfToken && $tlsReadOk) {
 // ═══════════════════════════════════════════════════════
 
 if ($dryRun) {
-    echo "\n[DRY-RUN] " . count($missingRoutes) . " rutas se añadirían.\n";
+    echo "\n[DRY-RUN] " . count($missingRoutes) . " rutas se añadirían y " . count($dropIds) . " desfasadas se quitarían.\n";
     if ($tlsAction) echo "[DRY-RUN] TLS policy se " . ($tlsAction === 'add' ? 'añadiría' : 'corregiría') . ".\n";
-} elseif (count($missingRoutes) > 0 || $tlsAction) {
+} elseif (count($missingRoutes) > 0 || $dropIds || $tlsAction) {
     echo "\n--- Aplicando cambios ---\n";
-    echo "Rutas a añadir: " . count($missingRoutes) . "\n";
+    echo "Rutas a añadir: " . count($missingRoutes) . ($dropIds ? ' · desfasadas a quitar: ' . implode(', ', array_keys($dropIds)) : '') . "\n";
 
     // Strategy: merge existing routes (raw JSON) with new routes (PHP arrays)
     // into a single JSON string, preserving empty objects ({}) from Caddy config.
@@ -734,7 +783,7 @@ if ($dryRun) {
     $hostsBefore = srv0HostSet($existingRoutesRaw);
     $r = ['code' => 0, 'body' => ''];
     for ($attempt = 0; $attempt < 3; $attempt++) {
-        $allRoutesJson = buildMergedRoutesJson($existingRoutesRaw, $missingRoutes);
+        $allRoutesJson = buildMergedRoutesJson(dropRoutesById($existingRoutesRaw, $dropIds), $missingRoutes);
         $r = caddyRequest('PATCH', $routesPath, $allRoutesJson, $existingRoutesEtag);
         if ($r['code'] !== 412) {
             break;
@@ -752,17 +801,17 @@ if ($dryRun) {
         $hostsBefore = srv0HostSet($existingRoutesRaw);
         $nowIds = [];
         foreach ((array)$reDecoded as $er) {
-            if (isset($er->{'@id'})) {
+            if (isset($er->{'@id'}) && !isset($dropIds[(string)$er->{'@id'}])) {
                 $nowIds[(string)$er->{'@id'}] = true;
             }
         }
         $missingRoutes = array_values(array_filter($missingRoutes, static fn($mr) => !isset($nowIds[(string)($mr['@id'] ?? '')])));
-        if (!$missingRoutes) {
+        if (!$missingRoutes && !$dropIds) {
             $r = ['code' => 200, 'body' => 'otro escritor ya repuso las rutas'];
             break;
         }
     }
-    if ($r['code'] >= 200 && $r['code'] < 300 && $missingRoutes) {
+    if ($r['code'] >= 200 && $r['code'] < 300 && ($missingRoutes || $dropIds)) {
         $after = caddyRequest('GET', $routesPath);
         $lostHosts = $after['code'] === 200
             ? array_keys(array_diff_key($hostsBefore, srv0HostSet((string)$after['body'])))
