@@ -4,7 +4,12 @@
 {{-- === SECCIONES SEO (Usando $translation que ya tiene el fallback) === --}}
 @section('title')
     {{-- Usar el título SEO si existe, si no el título normal. Añadir nombre del sitio. --}}
-    {{ ($translation->seo_title ?: $translation->title ?: 'Página') . ' | ' . site_setting('site_name', '') }}
+    {{-- Si el título ya lleva el nombre del sitio, no se repite al final. --}}
+    @php
+        $__pgTitle = (string) ($translation->seo_title ?: $translation->title ?: 'Página');
+        $__pgSite = (string) site_setting('site_name', '');
+    @endphp
+    {{ $__pgSite !== '' && stripos($__pgTitle, $__pgSite) === false ? $__pgTitle . ' | ' . $__pgSite : $__pgTitle }}
 @endsection
 
 @section('keywords')

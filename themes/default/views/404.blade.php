@@ -4,6 +4,12 @@
     $__t = $__en
         ? ['title' => '404 - Page not found', 'h' => 'Page not found', 'p' => 'Sorry, the page you are looking for does not exist or has been moved.', 'home' => 'Back to home', 'back' => 'Go back']
         : ['title' => '404 - Página no encontrada', 'h' => 'Página no encontrada', 'p' => 'Lo sentimos, la página que buscas no existe o ha sido movida.', 'home' => 'Volver al inicio', 'back' => 'Volver atrás'];
+    $__t = [
+        'fr' => ['title' => '404 - Page introuvable', 'h' => 'Page introuvable', 'p' => 'Désolé, la page que vous cherchez n’existe pas ou a été déplacée.', 'home' => 'Retour à l’accueil', 'back' => 'Retour'],
+        'it' => ['title' => '404 - Pagina non trovata', 'h' => 'Pagina non trovata', 'p' => 'La pagina che cerchi non esiste o è stata spostata.', 'home' => 'Torna alla home', 'back' => 'Indietro'],
+        'de' => ['title' => '404 - Seite nicht gefunden', 'h' => 'Seite nicht gefunden', 'p' => 'Die gesuchte Seite existiert leider nicht oder wurde verschoben.', 'home' => 'Zur Startseite', 'back' => 'Zurück'],
+        'el' => ['title' => '404 - Η σελίδα δεν βρέθηκε', 'h' => 'Η σελίδα δεν βρέθηκε', 'p' => 'Δυστυχώς, η σελίδα που αναζητάτε δεν υπάρχει ή έχει μετακινηθεί.', 'home' => 'Επιστροφή στην αρχική', 'back' => 'Πίσω'],
+    ][function_exists('detectLanguage') ? detectLanguage() : 'es'] ?? $__t;
 @endphp
 @extends('layouts.app')
 

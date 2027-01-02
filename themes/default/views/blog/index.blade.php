@@ -51,9 +51,16 @@
     $hasBriefs = $blogLayout !== 'dispatch' && !empty($showBriefs) && !empty($briefs) && count($briefs) > 0;
 @endphp
 
+{{-- Cabecera del listado del blog (ajustes blog_intro_title / blog_intro_text); solo en /blog, primera página --}}
+@if(empty($is_home) && (int)($pagination['current_page'] ?? 1) === 1 && tenant_setting('blog_intro_title', '') !== '')
+<section class="blog-intro-band"><div class="container"><h1>{{ tenant_setting('blog_intro_title', '') }}</h1><p>{{ tenant_setting('blog_intro_text', '') }}</p></div></section>
+@endif
 <div class="container pt-3 pb-5">
     @if((int)tenant_id() === 74 && !empty($is_home) && (int)($pagination['current_page'] ?? 1) === 1)
     <section class="ny-home-intro"><span class="ny-kicker">{{ detectLanguage() === 'en' ? 'NEW YORK / CULTURE & CREATIVE VOICES' : 'NUEVA YORK / CULTURA Y VOCES CREATIVAS' }}</span><h1>{{ detectLanguage() === 'en' ? 'The city, through its creative lives.' : 'La ciudad, a través de quienes la crean.' }}</h1><p>{{ detectLanguage() === 'en' ? 'People, places and cultural connections. Stories from New York, open to the world.' : 'Personas, lugares y conexiones culturales. Historias desde Nueva York, abiertas al mundo.' }}</p></section>
+    @elseif(!empty($is_home) && (int)($pagination['current_page'] ?? 1) === 1 && site_setting('home_hidden_h1', '0') === '1')
+    {{-- Portada sin titular visible (ajuste «home_hidden_h1»): H1 con el nombre del medio para buscadores y lectores de pantalla --}}
+    <h1 class="visually-hidden">{{ site_setting('site_name', '') }}</h1>
     @endif
     @if($hasBriefs)
     <div class="row">

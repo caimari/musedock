@@ -10,13 +10,16 @@
 @if($__nbShow)
 @php
   $__nbL = detectLanguage();
-  $__nbL = in_array($__nbL, ['es', 'en', 'de', 'ca'], true) ? $__nbL : 'es';
+  $__nbL = in_array($__nbL, ['es', 'en', 'de', 'ca', 'fr', 'it', 'el'], true) ? $__nbL : 'es';
   $__nbSite = (string) site_setting('site_name', '');
   $__nbTx = [
     'es' => ['Ayúdanos a crecer: apúntate a la newsletter', 'Es gratis, y cada lector cuenta para un medio independiente como %s. Te das de baja cuando quieras.'],
     'en' => ['Help us grow: join the newsletter', 'It’s free, and every reader counts for an independent outlet like %s. Unsubscribe whenever you want.'],
     'de' => ['Hilf uns zu wachsen: Abonniere den Newsletter', 'Er ist kostenlos, und für ein unabhängiges Medium wie %s zählt jede Leserin und jeder Leser. Abmeldung jederzeit möglich.'],
     'ca' => ['Ajuda’ns a créixer: apunta’t a la newsletter', 'És gratis, i cada lector compta per a un mitjà independent com %s. Et pots donar de baixa quan vulguis.'],
+    'fr' => ['Aidez-nous à grandir : abonnez-vous à la newsletter', 'C’est gratuit, et chaque lecteur compte pour un média indépendant comme %s. Désabonnez-vous quand vous voulez.'],
+    'it' => ['Aiutaci a crescere: iscriviti alla newsletter', 'È gratis e ogni lettore conta per una testata indipendente come %s. Puoi annullare l’iscrizione quando vuoi.'],
+    'el' => ['Βοηθήστε μας να μεγαλώσουμε: εγγραφείτε στο newsletter', 'Είναι δωρεάν, και κάθε αναγνώστης μετράει για ένα ανεξάρτητο μέσο όπως το %s. Μπορείτε να διαγραφείτε όποτε θέλετε.'],
   ][$__nbL];
   // Al final de cada artículo, una invitación propia (pedido del usuario 20-12-2026)
   if ($nbPlace === 'article') {
@@ -25,6 +28,9 @@
         'en' => ['Will you help us reach more people?', 'If you enjoyed this story, join the %s newsletter: it’s free, you’ll get our new interviews and features, and you can unsubscribe at any time.'],
         'de' => ['Hilfst du uns, mehr Menschen zu erreichen?', 'Wenn dir diese Geschichte gefallen hat, abonniere den Newsletter von %s: kostenlos, mit unseren neuen Interviews und Reportagen, jederzeit kündbar.'],
         'ca' => ['Ens ajudes a arribar a més gent?', 'Si t’ha agradat aquesta història, apunta’t a la newsletter de %s: és gratis, et duu ses noves entrevistes i reportatges, i et pots donar de baixa quan vulguis.'],
+        'fr' => ['Nous aidez-vous à toucher plus de lecteurs ?', 'Si cet article vous a plu, abonnez-vous à la newsletter de %s : c’est gratuit, vous recevrez nos nouveaux entretiens et reportages, et vous pourrez vous désabonner à tout moment.'],
+        'it' => ['Ci aiuti a raggiungere più persone?', 'Se questa storia ti è piaciuta, iscriviti alla newsletter di %s: è gratis, riceverai le nostre nuove interviste e i nostri reportage, e potrai annullare l’iscrizione in qualsiasi momento.'],
+        'el' => ['Θα μας βοηθήσετε να φτάσουμε σε περισσότερους ανθρώπους;', 'Αν σας άρεσε αυτή η ιστορία, εγγραφείτε στο newsletter του %s: είναι δωρεάν, θα λαμβάνετε τις νέες μας συνεντεύξεις και τα ρεπορτάζ μας, και μπορείτε να διαγραφείτε οποιαδήποτε στιγμή.'],
       ][$__nbL];
       $__nbTitle = $__nbTx[0];
       $__nbIntro = sprintf($__nbTx[1], $__nbSite);

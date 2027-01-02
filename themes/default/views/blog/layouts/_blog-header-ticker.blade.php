@@ -159,7 +159,10 @@
         'en': 'en-US',
         'fr': 'fr-FR',
         'de': 'de-DE',
-        'pt': 'pt-PT'
+        'pt': 'pt-PT',
+        'it': 'it-IT',
+        'ca': 'ca-ES',
+        'el': 'el-GR'
     };
     var fullLocale = localeMap[locale] || 'es-ES';
 

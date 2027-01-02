@@ -99,7 +99,7 @@
                 @if($__newspaperOverlay)
                 <div class="newspaper-overlay-wrap d-block overflow-hidden rounded" style="height: 400px; background-color: #f0f2f5;">
                     <a href="{{ blog_url($featured->slug) }}" class="newspaper-overlay-link">
-                        <img src="{{ $featuredSrc }}" @if($featuredSrcset) srcset="{!! $featuredSrcset !!}" sizes="(max-width: 767px) 100vw, 750px" @endif fetchpriority="high" decoding="async" alt="{{ $featured->title }}" style="width: 100%; height: 100%; object-fit: cover; object-position: center;">
+                        <img src="{{ $featuredSrc }}" @if($featuredSrcset) srcset="{!! $featuredSrcset !!}" sizes="(max-width: 767px) 100vw, 750px" @endif fetchpriority="high" decoding="async" alt="{{ $featured->title }}" style="width: 100%; height: 100%; object-fit: cover;">
                     </a>
                     <div class="newspaper-overlay-content">
                         @if(!empty($__featCats))
@@ -205,7 +205,7 @@
                     @if($__newspaperOverlay)
                     <div class="newspaper-overlay-wrap d-block overflow-hidden rounded" style="height: 100%; min-height: 190px; background-color: #f0f2f5;">
                         <a href="{{ blog_url($sidePost->slug) }}" class="newspaper-overlay-link">
-                            <img src="{{ $sideImg }}" @if($sideSrcset) srcset="{!! $sideSrcset !!}" sizes="(max-width: 767px) 100vw, 380px" @endif alt="{{ $sidePost->title }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; object-position: center;">
+                            <img src="{{ $sideImg }}" @if($sideSrcset) srcset="{!! $sideSrcset !!}" sizes="(max-width: 767px) 100vw, 380px" @endif alt="{{ $sidePost->title }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
                         </a>
                         <div class="newspaper-overlay-content">
                             @if(!empty($__sideCats))
@@ -398,7 +398,6 @@ article .newspaper-overlay-wrap .newspaper-overlay-link img {
     height: 100% !important;
     max-width: none !important;
     object-fit: cover !important;
-    object-position: center !important;
 }
 .newspaper-overlay-wrap:hover img {
     transform: scale(1.03);
@@ -578,6 +577,11 @@ article.row h2 a:hover {
     height: auto;
     object-fit: contain;
     object-position: center;
+}
+/* Con punto focal elegido, la foto llena el recuadro y respeta el encuadre (si no, se centra y corta cabezas). */
+.newspaper-list-img-wrap img[style*="object-position"] {
+    height: 100% !important;
+    object-fit: cover !important;
 }
 /* Taxonomy chips debajo de imagen en cards secundarias: estilo overlay */
 article.row > .col-md-4 > .post-taxonomy-chips {

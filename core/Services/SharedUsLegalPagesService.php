@@ -17,6 +17,16 @@ final class SharedUsLegalPagesService
             return [];
         }
 
+        // Francés, alemán, italiano y griego: ficheros aparte. Un perfil sin traducir cae en inglés, como hasta ahora.
+        $lang = strtolower(substr($locale, 0, 2));
+        if (in_array($lang, ['fr', 'de', 'it', 'el'], true)) {
+            $file = __DIR__ . '/LegalTemplates/us-' . $lang . '.php';
+            $all = is_file($file) ? require $file : [];
+            if (isset($all[$profile])) {
+                return $all[$profile];
+            }
+        }
+
         return $locale === 'es' ? self::spanish($profile) : self::english($profile);
     }
 

@@ -15,6 +15,10 @@ $aT=function(string $key,string $es,string $en) use ($aTexts,$aLang,$aEn):string
     $v=is_array($aTexts)?($aTexts[$aLang][$key]??null):null;
     return is_string($v)&&trim($v)!==''?$v:($aEn?$en:$es);
 };
+// Listados sin artículo principal: el titular de la sección es el H1 (en categoría o etiqueta, con su nombre)
+$aTopic=(string)($category->name??$tag->name??'');
+$aHeadTag=$aLead||!empty($showCategoryHeading)?'h2':'h1';
+$aHeadText=$aHeadTag==='h1'&&$aTopic!==''?$aTopic:$aT('section_title','El cuaderno','The notebook');
 @endphp
 <link rel="stylesheet" href="{{ asset('themes/default/css/blog-atelier.css') }}?v={{ filemtime(APP_ROOT.'/public/assets/themes/default/css/blog-atelier.css') }}">
 <section class="atelier-magazine" aria-label="{{ $aT('aria','Revista de arte y autoría','Art and authorship magazine') }}">
@@ -34,7 +38,7 @@ $aT=function(string $key,string $es,string $en) use ($aTexts,$aLang,$aEn):string
 </article>
 @endif
 @if(count($aPosts))
-<div class="atelier-section-head"><h2>{{ $aT('section_title','El cuaderno','The notebook') }}</h2><span>{{ $aT('section_subtitle','Leer, preguntar, descubrir.','Read, question, discover.') }}</span></div>
+<div class="atelier-section-head"><{{ $aHeadTag }}>{{ $aHeadText }}</{{ $aHeadTag }}><span>{{ $aT('section_subtitle','Leer, preguntar, descubrir.','Read, question, discover.') }}</span></div>
 <div class="atelier-grid">
 @foreach($aPosts as $aPost)
 <article class="atelier-card" data-post-id="{{ $aPost->id }}">

@@ -205,12 +205,12 @@
                     $__pl = [];
                     try { $__pl = \Screenart\Musedock\Services\LanguageUrl::postPaths($post); } catch (\Throwable $e) {}
                     $__cur = function_exists('detectLanguage') ? detectLanguage() : 'es';
-                    $__names = ['es' => 'Español', 'en' => 'English', 'ca' => 'Català', 'fr' => 'Français', 'it' => 'Italiano', 'pt' => 'Português', 'de' => 'Deutsch'];
-                    $__lead = ['es' => 'Este artículo también está en', 'en' => 'This article is also available in', 'ca' => 'Aquest article també és en', 'fr' => 'Cet article existe aussi en', 'it' => 'Questo articolo è disponibile anche in', 'pt' => 'Este artigo também está em', 'de' => 'Dieser Artikel ist auch auf'];
+                    $__names = ['es' => 'Español', 'en' => 'English', 'ca' => 'Català', 'fr' => 'Français', 'it' => 'Italiano', 'pt' => 'Português', 'de' => 'Deutsch', 'el' => 'Ελληνικά'];
+                    $__lead = ['es' => 'Este artículo también está en', 'en' => 'This article is also available in', 'ca' => 'Aquest article també és en', 'fr' => 'Cet article existe aussi en', 'it' => 'Questo articolo è disponibile anche in', 'pt' => 'Este artigo também está em', 'de' => 'Dieser Artikel ist auch auf', 'el' => 'Αυτό το άρθρο διατίθεται επίσης στα'];
                 @endphp
                 @if(count($__pl) > 1)
                 <div class="post-language-versions" style="display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1.5rem;font-size:.9rem">
-                    <span style="opacity:.75">{{ $__lead[$__cur] ?? $__lead['en'] }}:</span>
+                    <span style="opacity:.75">{{ $__lead[$__cur] ?? $__lead['en'] }}{{ $__cur === 'fr' ? ' :' : ':' }}</span>
                     @foreach($__pl as $__code => $__path)
                         @if($__code !== $__cur)
                         {{-- Versión con prefijo (/es/…): enlace directo, sin redirección. Idioma por defecto: ?lang= para guardar la elección; nofollow --}}
@@ -224,7 +224,7 @@
                 {{-- Contenido --}}
                 @include('collections.navigation', ['post' => $post])
                 <div class="post-content page-body">
-                    {!! \Screenart\Musedock\Helpers\AdHelper::injectInArticle($post->content, tenant_id()) !!}
+                    {!! \Screenart\Musedock\Helpers\AdHelper::injectInArticle($post->content, tenant_id(), (int) $post->id) !!}
                 </div>
 
                 {{-- Categorías y etiquetas: van con el artículo, antes de los comentarios --}}

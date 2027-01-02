@@ -21,11 +21,11 @@
 @endphp
 <div class="row" style="margin-top: -8px;">
     <div class="col-12">
-        <nav aria-label="Navegación de páginas" class="blog-pagination blog-pagination--{{ $paginationStyle }}">
+        <nav aria-label="{{ ['en' => 'Page navigation', 'ca' => 'Navegació de pàgines', 'fr' => 'Navigation entre les pages', 'it' => 'Navigazione tra le pagine', 'de' => 'Seitennavigation', 'el' => 'Πλοήγηση σελίδων'][detectLanguage()] ?? 'Navegación de páginas' }}" class="blog-pagination blog-pagination--{{ $paginationStyle }}">
             <div class="bp-wrapper">
                 {{-- Previous --}}
                 @if($current > 1)
-                <a href="?page={{ $current - 1 }}" class="bp-item bp-prev" aria-label="Anterior">
+                <a href="?page={{ $current - 1 }}" class="bp-item bp-prev" aria-label="{{ ['en' => 'Previous', 'ca' => 'Anterior', 'fr' => 'Précédent', 'it' => 'Precedente', 'de' => 'Zurück', 'el' => 'Προηγούμενη'][detectLanguage()] ?? 'Anterior' }}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </a>
                 @else
@@ -52,7 +52,7 @@
 
                 {{-- Next --}}
                 @if($current < $total)
-                <a href="?page={{ $current + 1 }}" class="bp-item bp-next" aria-label="Siguiente">
+                <a href="?page={{ $current + 1 }}" class="bp-item bp-next" aria-label="{{ ['en' => 'Next', 'ca' => 'Següent', 'fr' => 'Suivant', 'it' => 'Successivo', 'de' => 'Weiter', 'el' => 'Επόμενη'][detectLanguage()] ?? 'Siguiente' }}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                 </a>
                 @else
@@ -63,7 +63,7 @@
             </div>
 
             @php $__bpLang = function_exists('detectLanguage') ? detectLanguage() : 'es'; @endphp
-            <div class="bp-info">{{ ['en' => 'Page', 'ca' => 'Pàgina', 'de' => 'Seite'][$__bpLang] ?? 'Página' }} {{ $current }} {{ ['en' => 'of', 'de' => 'von'][$__bpLang] ?? 'de' }} {{ $total }}</div>
+            <div class="bp-info">{{ ['en' => 'Page', 'ca' => 'Pàgina', 'de' => 'Seite', 'fr' => 'Page', 'it' => 'Pagina', 'el' => 'Σελίδα'][$__bpLang] ?? 'Página' }} {{ $current }} {{ ['en' => 'of', 'de' => 'von', 'fr' => 'sur', 'it' => 'di', 'el' => 'από'][$__bpLang] ?? 'de' }} {{ $total }}</div>
         </nav>
     </div>
 </div>

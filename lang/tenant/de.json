@@ -65,7 +65,9 @@
     "save_preferences": "Einstellungen speichern",
     "terms_link": "Nutzungsbedingungen",
     "text": "Diese Website verwendet notwendige Cookies, um zu funktionieren. Optionale Cookies werden nur aktiviert, wenn du sie akzeptierst. Du kannst sie ablehnen oder deine Einstellungen anpassen.",
-    "title": "Wir verwenden Cookies"
+    "title": "Wir verwenden Cookies",
+    "cat_targeting_title": "Werbe-Cookies",
+    "cat_targeting_desc": "Damit erfahren Werbeplattformen (z. B. Google Ads), ob du über eine unserer Anzeigen gekommen bist und danach eine Aktion abgeschlossen hast, etwa eine Einreichung oder einen Kauf, damit wir unsere Kampagnen messen und verbessern können."
   },
   "footer": {
     "contact": "Kontakt",

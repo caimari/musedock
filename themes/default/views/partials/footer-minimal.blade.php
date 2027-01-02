@@ -126,16 +126,16 @@
             @else
                 <ul class="footer-minimal-nav">
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlAvisoLegal }}" class="footer-minimal-nav-link">{{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali'][$__bl] ?? 'Aviso Legal' }}</a>
+                        <a href="{{ $urlAvisoLegal }}" class="footer-minimal-nav-link">{{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali', 'el' => 'Νομική σημείωση'][$__bl] ?? 'Aviso Legal' }}</a>
                     </li>
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlPrivacidad }}" class="footer-minimal-nav-link">{{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy'][$__bl] ?? 'Política de Privacidad' }}</a>
+                        <a href="{{ $urlPrivacidad }}" class="footer-minimal-nav-link">{{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy', 'el' => 'Πολιτική απορρήτου'][$__bl] ?? 'Política de Privacidad' }}</a>
                     </li>
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlCookies }}" class="footer-minimal-nav-link">{{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy'][$__bl] ?? 'Política de Cookies' }}</a>
+                        <a href="{{ $urlCookies }}" class="footer-minimal-nav-link">{{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy', 'el' => 'Πολιτική cookies'][$__bl] ?? 'Política de Cookies' }}</a>
                     </li>
                     <li class="footer-minimal-nav-item">
-                        <a href="{{ $urlTerminos }}" class="footer-minimal-nav-link">{{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni'][$__bl] ?? 'Términos y Condiciones' }}</a>
+                        <a href="{{ $urlTerminos }}" class="footer-minimal-nav-link">{{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni', 'el' => 'Όροι και προϋποθέσεις'][$__bl] ?? 'Términos y Condiciones' }}</a>
                     </li>
                     @php
                         $cookieIconEnabled = themeOption('footer.footer_cookie_icon_enabled', site_setting('cookies_show_icon', '1') == '1');
@@ -153,7 +153,7 @@
                         }
                     @endphp
                     <li class="footer-minimal-nav-item">
-                        <button type="button" id="open-cookie-settings" class="footer-minimal-nav-link" style="background: none; border: none; cursor: pointer; padding: 0; font-family: inherit;">{!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie'][$__bl] ?? 'Configuración de Cookies' }}</button>
+                        <button type="button" id="open-cookie-settings" class="footer-minimal-nav-link" style="background: none; border: none; cursor: pointer; padding: 0; font-family: inherit;">{!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie', 'el' => 'Ρυθμίσεις cookies'][$__bl] ?? 'Configuración de Cookies' }}</button>
                     </li>
                     @endif
                 </ul>
@@ -176,8 +176,8 @@
             @endphp
             @if(count($__footLangs) > 1)
                 <div class="footer-minimal-lang">
-                    <label for="footer-lang-select"><i class="fas fa-globe" aria-hidden="true"></i> <span class="visually-hidden">{{ ['en' => 'Language', 'ca' => 'Llengua', 'de' => 'Sprache', 'fr' => 'Langue', 'it' => 'Lingua'][$__bl] ?? 'Idioma' }}</span></label>
-                    <select id="footer-lang-select" onchange="if(this.value){window.location.href='?lang='+encodeURIComponent(this.value);}" aria-label="{{ ['en' => 'Language', 'ca' => 'Llengua', 'de' => 'Sprache', 'fr' => 'Langue', 'it' => 'Lingua'][$__bl] ?? 'Idioma' }}">
+                    <label for="footer-lang-select"><i class="fas fa-globe" aria-hidden="true"></i> <span class="visually-hidden">{{ ['en' => 'Language', 'ca' => 'Llengua', 'de' => 'Sprache', 'fr' => 'Langue', 'it' => 'Lingua', 'el' => 'Γλώσσα'][$__bl] ?? 'Idioma' }}</span></label>
+                    <select id="footer-lang-select" onchange="if(this.value){window.location.href='?lang='+encodeURIComponent(this.value);}" aria-label="{{ ['en' => 'Language', 'ca' => 'Llengua', 'de' => 'Sprache', 'fr' => 'Langue', 'it' => 'Lingua', 'el' => 'Γλώσσα'][$__bl] ?? 'Idioma' }}">
                         @foreach($__footLangs as $__fl)
                             <option value="{{ $__fl['code'] }}" {{ $__bl === $__fl['code'] ? 'selected' : '' }}>{{ $__fl['name'] }}</option>
                         @endforeach

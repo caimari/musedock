@@ -171,6 +171,17 @@ class DefaultLegalPagesService
         $page['title'] = str_replace(array_keys($replacements), array_values($replacements), $page['title']);
         $page['content'] = str_replace(array_keys($replacements), array_values($replacements), $page['content']);
 
+        // Segundo correo de contacto, opcional (ajuste legal_email_secondary): solo en la ficha del titular del aviso legal
+        $legalEmail2 = trim((string) site_setting('legal_email_secondary', ''));
+        if ($slug === 'aviso-legal' && $legalEmail2 !== $legalEmail && filter_var($legalEmail2, FILTER_VALIDATE_EMAIL)) {
+            $mainLink = '<a href="mailto:' . $legalEmail . '">' . $legalEmail . '</a></li>';
+            $pos = strpos($page['content'], $mainLink);
+            if ($pos !== false) {
+                $safe2 = htmlspecialchars($legalEmail2, ENT_QUOTES, 'UTF-8');
+                $page['content'] = substr_replace($page['content'], substr($mainLink, 0, -5) . ' · <a href="mailto:' . $safe2 . '">' . $safe2 . '</a></li>', $pos, strlen($mainLink));
+            }
+        }
+
         // Remove address block if no address
         if (empty($legalAddress)) {
             $page['content'] = preg_replace('/<li><strong>[^<]*direcci[^<]*<\/strong>\s*<\/li>\s*/ui', '', $page['content']);
@@ -277,6 +288,26 @@ class DefaultLegalPagesService
         // Sitio de una red de newsletter (lista única): explicarlo al final de «finalidades» (antes del punto 4)
         if ($slug === 'privacy') {
             $nl = self::newsletterNetworkSection($locale);
+            // La política dice lo mismo que la casilla (helpers.php newsletter_consent_parts): contenido propio del sitio
+            // (newsletter_consent_topics_{idioma}) o el común más los otros productos del titular
+            $lg = strtolower(substr($locale, 0, 2));
+            $common = [
+                'es' => 'noticias, convocatorias, ofertas e invitaciones de festivales, eventos, plataformas y servicios colaboradores',
+                'en' => 'news, calls for entries, offers and invitations from partner festivals, events, platforms and services',
+                'de' => 'Neuigkeiten, Ausschreibungen, Angebote und Einladungen von Partnerfestivals, -veranstaltungen, -plattformen und -diensten',
+                'ca' => 'notícies, convocatòries, ofertes i invitacions de festivals, esdeveniments, plataformes i serveis col·laboradors',
+                'fr' => 'actualités, appels à candidatures, offres et invitations de festivals, d’événements, de plateformes et de services partenaires',
+                'it' => 'notizie, bandi, offerte e inviti di festival, eventi, piattaforme e servizi partner',
+                'el' => 'ειδήσεις, προκηρύξεις, προσφορές και προσκλήσεις από συνεργαζόμενα φεστιβάλ, εκδηλώσεις, πλατφόρμες και υπηρεσίες',
+            ][$lg] ?? '';
+            if ($common !== '' && function_exists('newsletter_consent_own_topics')) {
+                $own = htmlspecialchars(newsletter_consent_own_topics($lg), ENT_QUOTES, 'UTF-8');
+                $owner = htmlspecialchars(newsletter_consent_owner_topics($lg), ENT_QUOTES, 'UTF-8');
+                $others = ['es' => '. Si eliges otros sitios de la red, también sus ', 'en' => '. If you choose other sites of the network, also their '][$lg] ?? '; ';
+                $variants = array_unique([$common, str_replace('’', "'", $common)]);
+                $page['content'] = str_replace($variants, $own !== '' ? $own : $common . $owner, $page['content']);
+                $nl = str_replace($common, $own !== '' ? $own . $others . $common : $common . $owner, $nl);
+            }
             if ($nl !== '') {
                 $pos = strpos($page['content'], '<h2>4.');
                 $page['content'] = $pos !== false ? substr_replace($page['content'], $nl, $pos, 0) : $page['content'] . $nl;
@@ -340,6 +371,12 @@ class DefaultLegalPagesService
                 ['Base giuridica', 'il nostro interesse legittimo a contattare persone rilevanti per i nostri contenuti (art. 6.1.f GDPR).'],
                 ['Conservazione', 'se non rispondi, non insistiamo e cancelliamo la tua scheda di contatto entro 60 giorni dal messaggio. Il messaggio inviato può restare nella nostra casella, e conserviamo un’impronta non leggibile del tuo nome utente e della tua email per non scriverti di nuovo.'],
                 ['I tuoi diritti', 'puoi opporti, chiedere una copia o la cancellazione dei tuoi dati rispondendo al messaggio' . ($m ? " o scrivendo a {$m}" : '') . '.']]],
+            'el' => ['Αν σας γράψαμε για να σας προτείνουμε μια συνέντευξη', "Στο {$site} αναζητούμε καλλιτέχνες και επαγγελματίες για συνεντεύξεις. Μερικές φορές επικοινωνούμε μαζί τους για πρώτη φορά χρησιμοποιώντας στοιχεία που οι ίδιοι έχουν δημοσιοποιήσει.", [
+                ['Δεδομένα και προέλευση', 'όνομα, δραστηριότητα, δημόσιο προφίλ και επαγγελματικά στοιχεία επικοινωνίας, από τον ιστότοπό σας, τα δημόσια προφίλ σας στα μέσα κοινωνικής δικτύωσης ή άλλη δημόσια σελίδα. Στο e-mail σας λέμε πού βρήκαμε τη διεύθυνσή σας.'],
+                ['Σκοπός', 'να σας προτείνουμε μια δωρεάν συνέντευξη και, αν δεχτείτε, να την προετοιμάσουμε. Δεν σας εγγράφουμε στο newsletter ούτε σας στέλνουμε διαφημίσεις επειδή σας γράψαμε, και δεν πουλάμε τα δεδομένα σας.'],
+                ['Νομική βάση', 'το έννομο συμφέρον μας να επικοινωνούμε με πρόσωπα που σχετίζονται με το περιεχόμενό μας (άρθρο 6 παρ. 1 στοιχ. στ ΓΚΠΔ).'],
+                ['Διατήρηση', 'αν δεν απαντήσετε, δεν επιμένουμε και διαγράφουμε την καρτέλα επαφής σας το αργότερο 60 ημέρες μετά το μήνυμα. Το μήνυμα που στάλθηκε μπορεί να παραμείνει στο γραμματοκιβώτιό μας, και κρατάμε ένα μη αναγνώσιμο αποτύπωμα του ονόματος χρήστη και του e-mail σας ώστε να μην σας ξαναγράψουμε.'],
+                ['Τα δικαιώματά σας', 'μπορείτε να αντιταχθείτε, να ζητήσετε αντίγραφο ή να ζητήσετε τη διαγραφή των δεδομένων σας απαντώντας στο μήνυμα' . ($m ? " ή γράφοντας στο {$m}" : '') . '.']]],
         ];
         [$title, $lead, $items] = $T[strtolower(substr($locale, 0, 2))] ?? $T['en'];
         $li = '';
@@ -366,6 +403,7 @@ class DefaultLegalPagesService
             'de' => ['Übertragung der Tätigkeit.', "Wenn {$site} – oder das konkrete Medium, Festival, Event oder die Website, die du genutzt hast – auf eine andere Organisation übergeht, sei es durch Verkauf, Fusion oder Umstrukturierung des betreibenden Unternehmens oder einzeln (zum Beispiel, wenn nur diese Website, dieses Medium oder dieses Festival den Besitzer wechselt), gehen die damit verbundenen personenbezogenen Daten auf den neuen Inhaber über, der sie weiterhin für dieselben in dieser Erklärung beschriebenen Zwecke verwendet. Wir informieren dich, wenn es so weit ist, und du kannst dich abmelden oder die Löschung deiner Daten verlangen."],
             'fr' => ['Transfert d’activité.', "Si {$site} — ou le média, le festival, l’événement ou le site web précis que vous avez utilisé — est transféré à une autre organisation, que ce soit à la suite de la vente, de la fusion ou de la réorganisation de la société qui l’exploite ou séparément (par exemple, si seul ce site, ce média ou ce festival change de mains), les données personnelles qui s’y rapportent seront transmises au nouveau titulaire, qui continuera à les utiliser pour les mêmes finalités que celles décrites dans la présente politique. Nous vous en informerons le moment venu et vous pourrez vous désabonner ou demander la suppression de vos données."],
             'it' => ['Trasferimento dell’attività.', "Se {$site} — o il media, il festival, l’evento o il sito specifico che hai utilizzato — passa a un’altra organizzazione, per vendita, fusione o riorganizzazione della società titolare oppure separatamente (ad esempio, se cambia proprietario solo questo sito, questo media o questo festival), i dati personali collegati passeranno al nuovo titolare, che continuerà a usarli per le stesse finalità descritte in questa informativa. Ti avviseremo quando accadrà e potrai cancellare l’iscrizione o chiedere la cancellazione dei tuoi dati."],
+            'el' => ['Μεταβίβαση της δραστηριότητας.', "Αν το {$site} —ή το συγκεκριμένο μέσο, φεστιβάλ, εκδήλωση ή ιστότοπος που χρησιμοποιήσατε— περάσει σε άλλον οργανισμό, είτε μέσω πώλησης, συγχώνευσης ή αναδιοργάνωσης της εταιρείας που το διαχειρίζεται είτε αυτοτελώς (για παράδειγμα, αν αλλάξει χέρια μόνο αυτός ο ιστότοπος, αυτό το μέσο ή αυτό το φεστιβάλ), τα σχετικά προσωπικά δεδομένα θα περάσουν στον νέο κάτοχο, ο οποίος θα συνεχίσει να τα χρησιμοποιεί για τους ίδιους σκοπούς που περιγράφονται στην παρούσα πολιτική. Θα σας ενημερώσουμε όταν συμβεί και θα μπορείτε να διαγραφείτε ή να ζητήσετε τη διαγραφή των δεδομένων σας."],
         ];
         $T = [
             'es' => ['Cesión.', "Podemos ceder estos términos, y los derechos y obligaciones que se derivan de ellos, a la organización que se haga cargo de {$site} o de la actividad a la que pertenece, en todo o en parte (también si solo se traspasa esta web, este medio o este festival). Te avisaremos cuando ocurra."],
@@ -374,6 +412,7 @@ class DefaultLegalPagesService
             'de' => ['Übertragung.', "Wir können diese Bedingungen sowie die daraus folgenden Rechte und Pflichten ganz oder teilweise auf jede Organisation übertragen, die {$site} oder die zugehörige Tätigkeit übernimmt (auch wenn nur diese Website, dieses Medium oder dieses Festival übertragen wird). Wir informieren dich, wenn es so weit ist."],
             'fr' => ['Cession.', "Nous pouvons céder les présentes conditions, ainsi que les droits et obligations qui en découlent, à toute organisation qui reprend {$site} ou l’activité à laquelle il appartient, en tout ou en partie (y compris si seul ce site, ce média ou ce festival est transféré). Nous vous en informerons le moment venu."],
             'it' => ['Cessione.', "Possiamo cedere questi termini, e i diritti e gli obblighi che ne derivano, all’organizzazione che subentra in {$site} o nell’attività a cui appartiene, in tutto o in parte (anche se viene trasferito solo questo sito, questo media o questo festival). Ti avviseremo quando accadrà."],
+            'el' => ['Εκχώρηση.', "Μπορούμε να εκχωρήσουμε τους παρόντες όρους, καθώς και τα δικαιώματα και τις υποχρεώσεις που απορρέουν από αυτούς, σε οποιονδήποτε οργανισμό αναλάβει το {$site} ή τη δραστηριότητα στην οποία ανήκει, εν όλω ή εν μέρει (και στην περίπτωση που μεταβιβάζεται μόνο αυτός ο ιστότοπος, αυτό το μέσο ή αυτό το φεστιβάλ). Θα σας ενημερώσουμε όταν συμβεί."],
         ];
         $set = $kind === 'terms' ? $T : $P;
         [$lead, $text] = $set[$l] ?? $set['en'];
@@ -486,6 +525,22 @@ HTML;
 <li><strong>Invio:</strong> tramite un fornitore di servizi di invio email che agisce come responsabile del trattamento, con server nell’Unione europea.</li>
 <li><strong>Cancellazione:</strong> con il link alla fine di ogni email o scrivendo a {$mailLink}.</li>
 <li><strong>Siti che condividono la lista:</strong> {$list}.</li>
+</ul>
+
+HTML;
+        }
+        if ($lang2 === 'el') {
+            return <<<HTML
+<h3>Newsletter του {$network}</h3>
+<p>Το {$site} μοιράζεται το newsletter του με τους ιστοτόπους του {$network} (όλους υπό τη διαχείριση της {$legal}). Πρόκειται για μία ενιαία λίστα: αν εγγραφείτε, το e-mail σας αποθηκεύεται μία μόνο φορά και λαμβάνετε μόνο τα μέσα που επιλέγετε. Μπορείτε να τα αλλάξετε όποτε θέλετε από τον σύνδεσμο «τα μέσα μου» που υπάρχει σε κάθε e-mail. Ποτέ δεν σας εγγράφουμε σε μέσο που δεν έχετε επιλέξει.</p>
+<ul>
+<li><strong>Περιεχόμενο:</strong> ειδήσεις, προκηρύξεις, προσφορές και προσκλήσεις από συνεργαζόμενα φεστιβάλ, εκδηλώσεις, πλατφόρμες και υπηρεσίες. Τις προσκλήσεις των συνεργατών τις στέλνουμε πάντα εμείς: ποτέ δεν παραχωρούμε το e-mail σας στους συνεργάτες.</li>
+<li><strong>Δεδομένα:</strong> το e-mail σας, τα μέσα που επιλέγετε και, ως απόδειξη της συγκατάθεσής σας, η ημερομηνία, η σελίδα, η διεύθυνση IP και το πρόγραμμα περιήγησης από τα οποία εγγραφήκατε και επιβεβαιώσατε.</li>
+<li><strong>Νομική βάση:</strong> η συγκατάθεσή σας (άρθρο 6 παρ. 1 στοιχ. α ΓΚΠΔ), επιβεβαιωμένη μέσω e-mail (διπλή επιβεβαίωση, double opt-in).</li>
+<li><strong>Διατήρηση:</strong> μέχρι να διαγραφείτε. Στη συνέχεια διατηρούμε μόνο την απόδειξη της συγκατάθεσής σας και της διαγραφής για όσο χρόνο μπορεί να χρειαστεί να τις αποδείξουμε.</li>
+<li><strong>Αποστολή:</strong> μέσω παρόχου υπηρεσιών αποστολής e-mail που ενεργεί ως εκτελών την επεξεργασία, με διακομιστές στην Ευρωπαϊκή Ένωση.</li>
+<li><strong>Διαγραφή:</strong> με τον σύνδεσμο στο τέλος κάθε e-mail ή γράφοντας στο {$mailLink}.</li>
+<li><strong>Ιστότοποι που μοιράζονται τη λίστα:</strong> {$list}.</li>
 </ul>
 
 HTML;

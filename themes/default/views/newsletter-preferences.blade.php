@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @php
-  $__l = in_array($nl_lang ?? 'es', ['es', 'en', 'de', 'ca'], true) ? $nl_lang : 'es';
+  $__l = in_array($nl_lang ?? 'es', ['es', 'en', 'de', 'ca', 'fr', 'it', 'el'], true) ? $nl_lang : 'es';
   $L = [
     'es' => ['title' => 'Tus newsletters', 'sub' => 'Elige qué medios quieres recibir en', 'sub2' => 'Puedes cambiarlo cuando quieras desde el enlace «mis medios» de cualquier correo.',
              'saved' => 'Guardado. Solo recibirás los medios que tienes marcados.', 'all' => 'Marcar todos', 'net' => ' · lo mejor de toda la red',
@@ -19,6 +19,18 @@
              'saved' => 'Desat. Només rebràs els mitjans que tens marcats.', 'all' => 'Marcar-los tots', 'net' => ' · el millor de tota la xarxa',
              'save' => 'Desar la meva tria', 'unsub' => 'Donar-me de baixa de tot',
              'note' => 'Tots aquests mitjans són del mateix editor: el teu email es guarda una sola vegada i només s\'empra per enviar-te el que triïs aquí. Si ho desmarques tot, quedaràs donat de baixa.'],
+    'fr' => ['title' => 'Vos newsletters', 'sub' => 'Choisissez les médias que vous souhaitez recevoir à l’adresse', 'sub2' => 'Vous pouvez modifier ce choix à tout moment grâce au lien « mes médias » présent dans chaque e-mail.',
+             'saved' => 'Enregistré. Vous ne recevrez que les médias cochés.', 'all' => 'Tout cocher', 'net' => ' · le meilleur de tout le réseau',
+             'save' => 'Enregistrer mon choix', 'unsub' => 'Me désabonner de tout',
+             'note' => 'Tous ces médias appartiennent au même éditeur : votre adresse e-mail n’est enregistrée qu’une seule fois et ne sert qu’à vous envoyer ce que vous choisissez ici. Si vous décochez tout, vous serez désabonné.'],
+    'it' => ['title' => 'Le tue newsletter', 'sub' => 'Scegli le testate che vuoi ricevere all’indirizzo', 'sub2' => 'Puoi cambiare la scelta quando vuoi dal link «le mie testate» presente in ogni e-mail.',
+             'saved' => 'Salvato. Riceverai solo le testate selezionate.', 'all' => 'Seleziona tutte', 'net' => ' · il meglio di tutta la rete',
+             'save' => 'Salva la mia scelta', 'unsub' => 'Annulla tutte le iscrizioni',
+             'note' => 'Tutte queste testate appartengono allo stesso editore: la tua e-mail viene salvata una sola volta e serve soltanto per inviarti ciò che scegli qui. Se deselezioni tutto, la tua iscrizione verrà annullata.'],
+    'el' => ['title' => 'Τα newsletter σας', 'sub' => 'Επιλέξτε ποια μέσα θέλετε να λαμβάνετε στη διεύθυνση', 'sub2' => 'Μπορείτε να αλλάξετε την επιλογή σας όποτε θέλετε από τον σύνδεσμο «τα μέσα μου» που υπάρχει σε κάθε e-mail.',
+             'saved' => 'Αποθηκεύτηκε. Θα λαμβάνετε μόνο τα μέσα που έχετε επιλέξει.', 'all' => 'Επιλογή όλων', 'net' => ' · τα καλύτερα από όλο το δίκτυο',
+             'save' => 'Αποθήκευση της επιλογής μου', 'unsub' => 'Διαγραφή από όλα',
+             'note' => 'Όλα αυτά τα μέσα ανήκουν στον ίδιο εκδότη: το e-mail σας αποθηκεύεται μία μόνο φορά και χρησιμοποιείται μόνο για να σας στέλνουμε ό,τι επιλέξετε εδώ. Αν καταργήσετε όλες τις επιλογές, η εγγραφή σας θα διαγραφεί.'],
   ][$__l];
 @endphp
 

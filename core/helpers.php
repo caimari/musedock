@@ -974,6 +974,44 @@ if (!function_exists('translatable_tenant_setting')) {
     }
 }
 
+if (!function_exists('copyright_current_year')) {
+    /**
+     * Pone el año en curso en un pie de copyright («© 2025 X» → «© 2027 X»; «© 2019-2025 X» → «© 2019-2027 X»).
+     * Solo cambia el primer año que se lee tras © o «Copyright», nunca direcciones ni atributos HTML, y nunca
+     * hacia atrás. Se aplica al pintar (site_setting): el texto guardado en los ajustes no se toca.
+     */
+    function copyright_current_year(string $html): string
+    {
+        $year = (int) date('Y');
+        $marked = false;
+        $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) {
+            return $html;
+        }
+        foreach ($parts as $n => $part) {
+            if ($part === '' || $part[0] === '<') {
+                continue;
+            }
+            $from = 0;
+            if (!$marked) {
+                if (!preg_match('/©|&copy;|&#169;|copyright/iu', $part, $m, PREG_OFFSET_CAPTURE)) {
+                    continue;
+                }
+                $marked = true;
+                $from = $m[0][1];
+            }
+            if (preg_match('/(?<!\d)(?:(?:19|20)\d{2}\s*(?:-|–|—|&ndash;)\s*)?(20\d{2})(?!\d)/u', $part, $m, PREG_OFFSET_CAPTURE, $from)) {
+                if ((int) $m[1][0] < $year) {
+                    $parts[$n] = substr_replace($part, (string) $year, $m[1][1], 4);
+                }
+                break;
+            }
+        }
+
+        return implode('', $parts);
+    }
+}
+
 if (!function_exists('site_setting')) {
     /**
      * Obtiene un setting del sitio, usando tenant_setting si hay tenant activo,
@@ -995,14 +1033,16 @@ if (!function_exists('site_setting')) {
             if (in_array($key, ['site_subtitle', 'site_description', 'footer_copyright', 'blog_section_title'], true) && function_exists('detectLanguage')) {
                 $localized = tenant_setting($key . '_' . detectLanguage(), null);
                 if (is_string($localized) && trim($localized) !== '') {
-                    return $localized;
+                    return $key === 'footer_copyright' ? copyright_current_year($localized) : $localized;
                 }
             }
-            return tenant_setting($key, $default);
+            $value = tenant_setting($key, $default);
+            return $key === 'footer_copyright' && is_string($value) ? copyright_current_year($value) : $value;
         }
 
         // Si no hay tenant, usar setting global
-        return setting($key, $default);
+        $value = setting($key, $default);
+        return $key === 'footer_copyright' && is_string($value) ? copyright_current_year($value) : $value;
     }
 }
 
@@ -2111,7 +2151,8 @@ if (!function_exists('newsletter_consent_parts')) {
     /**
      * Texto ÚNICO de la casilla de consentimiento de la newsletter (todas las webs, todos los formularios y la
      * prueba guardada en newsletter_subscribers.consent_text). Cubre noticias, convocatorias, ofertas e
-     * invitaciones de festivales, eventos, plataformas y servicios colaboradores (decisión del usuario 2026-12-13; versión v4).
+     * invitaciones de festivales, eventos, plataformas y servicios colaboradores (decisión del usuario 2026-12-13; versión v4)
+     * y, desde 2027-01-02 (v6), otros productos y servicios del titular legal de cada web (newsletter_consent_owner_topics).
      * 'lead' lleva %s = nombre del sitio. 'privacy_lead' + enlace 'privacy'. 'more' = «conocer los otros medios».
      */
     function newsletter_consent_parts(string $lang): array
@@ -2121,10 +2162,62 @@ if (!function_exists('newsletter_consent_parts')) {
             'en' => ['lead' => 'I want to receive the %s newsletter: news, calls for entries, offers and invitations from partner festivals, events, platforms and services.', 'privacy_lead' => 'How we handle your data:', 'privacy' => 'privacy policy', 'more' => 'I also want to discover the other outlets of the network (I will choose them later).'],
             'de' => ['lead' => 'Ich möchte den Newsletter von %s erhalten: Neuigkeiten, Ausschreibungen, Angebote und Einladungen von Partnerfestivals, -veranstaltungen, -plattformen und -diensten.', 'privacy_lead' => 'Wie wir deine Daten verarbeiten:', 'privacy' => 'Datenschutzerklärung', 'more' => 'Ich möchte auch die anderen Medien des Netzwerks kennenlernen (Auswahl später).'],
             'ca' => ['lead' => 'Vull rebre la newsletter de %s: notícies, convocatòries, ofertes i invitacions de festivals, esdeveniments, plataformes i serveis col·laboradors.', 'privacy_lead' => 'Com tractam les teves dades:', 'privacy' => 'política de privacitat', 'more' => 'Vull conèixer també els altres mitjans de la xarxa (els triaré després).'],
+            'fr' => ['lead' => 'Je souhaite recevoir la newsletter de %s : actualités, appels à candidatures, offres et invitations de festivals, d’événements, de plateformes et de services partenaires.', 'privacy_lead' => 'Comment nous traitons vos données :', 'privacy' => 'politique de confidentialité', 'more' => 'Je souhaite aussi découvrir les autres médias du réseau (je les choisirai plus tard).'],
+            'it' => ['lead' => 'Voglio ricevere la newsletter di %s: notizie, bandi, offerte e inviti di festival, eventi, piattaforme e servizi partner.', 'privacy_lead' => 'Come trattiamo i tuoi dati:', 'privacy' => 'informativa sulla privacy', 'more' => 'Voglio scoprire anche le altre testate della rete (le sceglierò più tardi).'],
+            'el' => ['lead' => 'Θέλω να λαμβάνω το newsletter του %s: ειδήσεις, προκηρύξεις, προσφορές και προσκλήσεις από συνεργαζόμενα φεστιβάλ, εκδηλώσεις, πλατφόρμες και υπηρεσίες.', 'privacy_lead' => 'Πώς χειριζόμαστε τα δεδομένα σας:', 'privacy' => 'πολιτική απορρήτου', 'more' => 'Θέλω να γνωρίσω και τα άλλα μέσα του δικτύου (θα τα επιλέξω αργότερα).'],
+        ];
+        $lang = strtolower(substr($lang, 0, 2));
+        $parts = $T[$lang] ?? $T['en'];
+
+        // Contenido propio del sitio (ajuste newsletter_consent_topics_{idioma}): sustituye lo que va tras «newsletter de X:»
+        $own = newsletter_consent_own_topics($lang);
+        if ($own !== '' && ($pos = strpos($parts['lead'], ': ')) !== false) {
+            $parts['lead'] = substr($parts['lead'], 0, $pos + 2) . str_replace('%', '%%', $own) . '.';
+        } elseif ($own === '') {
+            $parts['lead'] = rtrim($parts['lead'], '.') . str_replace('%', '%%', newsletter_consent_owner_topics($lang)) . '.';
+        }
+
+        return $parts;
+    }
+}
+
+if (!function_exists('newsletter_consent_owner_topics')) {
+    /**
+     * Coletilla común «, e información de otros productos y servicios de {titular legal}, responsable de esta web»
+     * (sin punto final), o '' si el sitio no tiene titular legal rellenado. Solo cubre productos del propio titular.
+     */
+    function newsletter_consent_owner_topics(string $lang): string
+    {
+        $legal = function_exists('site_setting') ? trim(str_replace(['<', '>'], '', (string) site_setting('legal_name', ''))) : '';
+        if ($legal === '') {
+            return '';
+        }
+        $T = [
+            'es' => ', así como información de otros productos y servicios de %s, responsable de esta web',
+            'en' => ', as well as information about other products and services from %s, which runs this website',
+            'de' => ' sowie Informationen über weitere Produkte und Dienste von %s, Betreiber dieser Website',
+            'ca' => ', així com informació d’altres productes i serveis de %s, responsable d’aquest web',
+            'fr' => ', ainsi que des informations sur d’autres produits et services de %s, responsable de ce site',
+            'it' => ', oltre a informazioni su altri prodotti e servizi di %s, responsabile di questo sito',
+            'el' => ', καθώς και πληροφορίες για άλλα προϊόντα και υπηρεσίες της %s, υπεύθυνης για αυτόν τον ιστότοπο',
         ];
         $lang = strtolower(substr($lang, 0, 2));
 
-        return $T[$lang] ?? $T['en'];
+        return sprintf($T[$lang] ?? $T['en'], $legal);
+    }
+}
+
+if (!function_exists('newsletter_consent_own_topics')) {
+    /**
+     * Contenido de la newsletter propio del sitio actual para un idioma, o '' si usa el texto común. Lo leen la
+     * casilla, la prueba guardada (consent_text) y la política de privacidad, para que los tres digan lo mismo.
+     */
+    function newsletter_consent_own_topics(string $lang): string
+    {
+        $lang = strtolower(substr($lang, 0, 2));
+        $own = function_exists('site_setting') ? (string) site_setting('newsletter_consent_topics_' . $lang, '') : '';
+
+        return rtrim(trim(str_replace(['<', '>'], '', $own)), '.');
     }
 }
 
@@ -2148,7 +2241,7 @@ if (!function_exists('render_newsletter_box')) {
     function render_newsletter_box(array $atts = []): string
     {
         $lang = strtolower((string) ($atts['lang'] ?? (function_exists('detectLanguage') ? detectLanguage() : 'es')));
-        $lang = in_array($lang, ['es', 'en', 'de', 'ca'], true) ? $lang : 'es';
+        $lang = in_array($lang, ['es', 'en', 'de', 'ca', 'fr', 'it', 'el'], true) ? $lang : 'es';
         $site = function_exists('site_setting') ? (string) site_setting('site_name', 'Newsletter') : 'Newsletter';
         $tenantId = function_exists('tenant_id') ? tenant_id() : null;
         $owner = $tenantId ? \Screenart\Musedock\Services\NewsletterNetwork::ownerFor((int) $tenantId) : null;
@@ -2189,6 +2282,18 @@ if (!function_exists('render_newsletter_box')) {
                 'owner_text' => 'El millor de tots els mitjans de %s al teu correu. En confirmar podràs triar quins mitjans vols rebre.',
                 'ph' => 'El teu email', 'btn' => 'Subscriure\'m', 'consent' => 'Vull rebre la newsletter de %s. Confirmaràs el teu email abans de quedar subscrit. Com tractam les teves dades: <a href="%s" target="_blank" rel="noopener">política de privacitat</a>.',
                 'more' => 'Vull conèixer també els altres mitjans de la xarxa <a href="%s" target="_blank" rel="noopener">%s</a> (els triaré després).'],
+            'fr' => ['title' => 'Newsletter de %s', 'text' => 'Le meilleur de %s dans votre boîte mail, sans superflu. Désabonnez-vous quand vous voulez.',
+                'owner_text' => 'Le meilleur de tous les médias de %s dans votre boîte mail. Après confirmation, vous pourrez choisir les médias que vous souhaitez recevoir.',
+                'ph' => 'Votre e-mail', 'btn' => 'S’abonner', 'consent' => '',
+                'more' => 'Je souhaite aussi découvrir les autres médias du réseau <a href="%s" target="_blank" rel="noopener">%s</a> (je les choisirai plus tard).'],
+            'it' => ['title' => 'Newsletter di %s', 'text' => 'Il meglio di %s nella tua casella di posta, senza rumore. Puoi annullare l’iscrizione quando vuoi.',
+                'owner_text' => 'Il meglio di tutte le testate di %s nella tua casella di posta. Dopo la conferma potrai scegliere quali ricevere.',
+                'ph' => 'La tua e-mail', 'btn' => 'Iscriviti', 'consent' => '',
+                'more' => 'Voglio scoprire anche le altre testate della rete <a href="%s" target="_blank" rel="noopener">%s</a> (le sceglierò più tardi).'],
+            'el' => ['title' => 'Newsletter του %s', 'text' => 'Τα καλύτερα του %s στο e-mail σας, χωρίς θόρυβο. Μπορείτε να διαγραφείτε όποτε θέλετε.',
+                'owner_text' => 'Τα καλύτερα από όλα τα μέσα του %s στο e-mail σας. Μετά την επιβεβαίωση θα μπορείτε να επιλέξετε ποια θέλετε να λαμβάνετε.',
+                'ph' => 'Το e-mail σας', 'btn' => 'Εγγραφή', 'consent' => '',
+                'more' => 'Θέλω να γνωρίσω και τα άλλα μέσα του δικτύου <a href="%s" target="_blank" rel="noopener">%s</a> (θα τα επιλέξω αργότερα).'],
         ][$lang];
         // Texto de consentimiento único (v4): noticias, convocatorias, ofertas e invitaciones de colaboradores
         $nc = newsletter_consent_parts($lang);
@@ -2210,7 +2315,7 @@ if (!function_exists('render_newsletter_box')) {
         // formulario lo genera el sistema (siempre hacia /newsletter/subscribe del propio sitio).
         if (isset($atts['prefix'])) {
             $p = preg_replace('/[^a-z0-9_-]/i', '', (string) $atts['prefix']) ?: 'md-nl';
-            $namePh = ['es' => 'Tu nombre', 'en' => 'Your name', 'de' => 'Ihr Name', 'ca' => 'El teu nom'][$lang];
+            $namePh = ['es' => 'Tu nombre', 'en' => 'Your name', 'de' => 'Ihr Name', 'ca' => 'El teu nom', 'fr' => 'Votre nom', 'it' => 'Il tuo nome', 'el' => 'Το όνομά σας'][$lang];
             $html = '<form action="/newsletter/subscribe" method="POST" class="' . $p . '-form">' . $hidden;
             if (!empty($atts['name'])) {
                 $html .= '<input type="text" name="name" placeholder="' . $e($namePh) . '" aria-label="' . $e($namePh) . '" autocomplete="given-name" maxlength="100" class="' . $p . '-name">';

@@ -157,7 +157,7 @@
                         if (!el) return;
                         var tz = @json(themeOption('topbar.topbar_clock_timezone', 'Europe/Madrid'));
                         var locale = @json((function_exists('detectLanguage') && function_exists('site_default_language') && detectLanguage() !== site_default_language()) ? detectLanguage() : themeOption('topbar.topbar_clock_locale', 'es'));
-                        var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT','ca':'ca-ES'};
+                        var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','it':'it-IT','de':'de-DE','pt':'pt-PT','ca':'ca-ES','el':'el-GR'};
                         var full = localeMap[locale] || 'es-ES';
                         var dateOpts = {weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:tz};
                         var timeOpts = {hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:tz,hour12:locale==='en'};

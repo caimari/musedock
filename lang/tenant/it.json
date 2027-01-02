@@ -1,0 +1,88 @@
+{
+  "blog": {
+    "briefs_title": "In breve",
+    "briefs_view_all": "Vedi tutto",
+    "captcha": "Verifica",
+    "captcha_help": "Inserisci i caratteri dell’immagine per inviare il commento.",
+    "captcha_refresh": "Aggiorna il codice",
+    "categories": "Categorie",
+    "comment_email": "E-mail",
+    "comment_email_privacy_notice": "La tua e-mail serve solo per la moderazione antispam e non viene pubblicata.",
+    "comment_legal_consent": "Ho letto e accetto l’<a href=\":privacy_url\" target=\"_blank\" rel=\"noopener noreferrer\">informativa sulla privacy</a> e i <a href=\":terms_url\" target=\"_blank\" rel=\"noopener noreferrer\">termini e condizioni</a>.",
+    "comment_name": "Nome",
+    "comment_website_optional": "Sito web (facoltativo)",
+    "comments": "Commenti",
+    "frontend": {
+      "category": "Categoria",
+      "no_posts": "Nessun articolo pubblicato per il momento.",
+      "tag": "Etichetta"
+    },
+    "leave_comment": "Lascia un commento",
+    "next_post": "Successivo",
+    "no_comments": "Nessun commento per il momento.",
+    "no_posts": "Nessun articolo pubblicato per il momento.",
+    "popular_categories": "Categorie",
+    "popular_tags": "Etichette popolari",
+    "post_comment": "Invia il commento",
+    "posts": "Articoli",
+    "posts_by": "Articoli di",
+    "previous_post": "Precedente",
+    "read_more": "Continua a leggere",
+    "related_guides": "Guide correlate",
+    "sidebar_interviews": "Interviste",
+    "related_posts": "Articoli correlati",
+    "tags": "Etichette",
+    "view_all": "Vedi tutto",
+    "views": "Visualizzazioni",
+    "your_comment": "Il tuo commento"
+  },
+  "common": {
+    "all": "Tutti",
+    "apply": "Applica",
+    "are_you_sure": "Vuoi procedere?",
+    "cancel": "Annulla",
+    "clear_filter": "Rimuovi il filtro",
+    "delete": "Elimina",
+    "edit": "Modifica",
+    "error": "Errore",
+    "saving": "Salvataggio…",
+    "search": "Cerca",
+    "show": "Mostra",
+    "success": "Fatto",
+    "update": "Aggiorna"
+  },
+  "cookies": {
+    "accept_all": "Accetta tutti",
+    "cat_analytics_desc": "Consentono di misurare le visite e di analizzare la navigazione per migliorare i nostri servizi.",
+    "cat_analytics_title": "Cookie analitici",
+    "cat_necessary_desc": "Questi cookie sono indispensabili per il corretto funzionamento del sito. Senza di essi, il sito non funzionerebbe correttamente.",
+    "cat_necessary_title": "Cookie strettamente necessari",
+    "cat_targeting_desc": "Indicano alle piattaforme pubblicitarie (come Google Ads) se sei arrivato da uno dei nostri annunci e se poi hai compiuto un’azione, come un’iscrizione o un acquisto, per misurare e migliorare le nostre campagne.",
+    "cat_targeting_title": "Cookie pubblicitari",
+    "manage_preferences": "Gestisci le preferenze",
+    "modal_intro": "Puoi scegliere quali tipi di cookie autorizzare. I cookie strettamente necessari non possono essere disattivati.",
+    "modal_title": "Gestisci le preferenze sui cookie",
+    "policy_link": "Cookie policy",
+    "reject_all": "Rifiuta tutti",
+    "save_preferences": "Salva le preferenze",
+    "terms_link": "Termini e condizioni",
+    "text": "Utilizziamo i cookie necessari al funzionamento del sito. I cookie facoltativi vengono attivati solo se li accetti. Puoi rifiutarli o impostare le tue preferenze.",
+    "title": "Utilizziamo i cookie"
+  },
+  "footer": {
+    "contact": "Contatti",
+    "contact_now": "Contattaci",
+    "email": "E-mail",
+    "message": "Messaggio",
+    "name": "Nome"
+  },
+  "header": {
+    "login_button": "Accedi"
+  },
+  "mobile_menu": {
+    "select_language": "Scegli la lingua:"
+  },
+  "search": {
+    "search": "Cerca"
+  }
+}

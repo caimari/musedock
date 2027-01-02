@@ -11,10 +11,13 @@ class AdHelper
     /**
      * Get the active ad for a given slot and tenant.
      * Returns null if no active ad exists.
+     *
+     * Un anuncio con only_category_ids solo vale para artículos de esas categorías: hace falta $postId
+     * y, si no coincide, se prueba con el siguiente por prioridad.
      */
-    public static function getActiveAd(string $slotSlug, ?int $tenantId = null): ?object
+    public static function getActiveAd(string $slotSlug, ?int $tenantId = null, ?int $postId = null): ?object
     {
-        $cacheKey = $slotSlug . ':' . ($tenantId ?? 'global');
+        $cacheKey = $slotSlug . ':' . ($tenantId ?? 'global') . ':' . ($postId ?? '');
         if (isset(self::$cache[$cacheKey])) {
             return self::$cache[$cacheKey];
         }
@@ -29,7 +32,6 @@ class AdHelper
                     AND (starts_at IS NULL OR starts_at <= NOW())
                     AND (ends_at IS NULL OR ends_at >= NOW())
                     ORDER BY priority DESC
-                    LIMIT 1
                 ");
                 $stmt->execute([$slotSlug, $tenantId]);
             } else {
@@ -39,17 +41,34 @@ class AdHelper
                     AND (starts_at IS NULL OR starts_at <= NOW())
                     AND (ends_at IS NULL OR ends_at >= NOW())
                     ORDER BY priority DESC
-                    LIMIT 1
                 ");
                 $stmt->execute([$slotSlug]);
             }
 
-            $ad = $stmt->fetch(PDO::FETCH_OBJ);
-            self::$cache[$cacheKey] = $ad ?: null;
+            $ad = null;
+            foreach ($stmt->fetchAll(PDO::FETCH_OBJ) as $candidate) {
+                if (self::matchesCategories($pdo, (string) ($candidate->only_category_ids ?? ''), $postId)) {
+                    $ad = $candidate;
+                    break;
+                }
+            }
+            self::$cache[$cacheKey] = $ad;
             return self::$cache[$cacheKey];
         } catch (\Exception $e) {
             return null;
         }
+    }
+
+    /** ¿Puede salir en este artículo? Lista de categorías vacía = en todos. */
+    private static function matchesCategories(PDO $pdo, string $ids, ?int $postId): bool
+    {
+        $ids = array_values(array_filter(array_map('intval', explode(',', $ids))));
+        if (!$ids) return true;
+        if (!$postId) return false;
+        $q = $pdo->prepare('SELECT 1 FROM blog_post_categories WHERE post_id = ? AND category_id IN (' . implode(',', $ids) . ') LIMIT 1');
+        $q->execute([$postId]);
+
+        return (bool) $q->fetchColumn();
     }
 
     /**
@@ -103,37 +122,32 @@ class AdHelper
     }
 
     /**
-     * Inject in-article ad into HTML content after N paragraphs.
+     * Inject in-article ad into HTML content: después del párrafo N, justo antes del siguiente apartado (h2),
+     * para no cortar una explicación; si ya no hay más apartados, tras el propio párrafo.
      */
-    public static function injectInArticle(string $htmlContent, ?int $tenantId = null): string
+    public static function injectInArticle(string $htmlContent, ?int $tenantId = null, ?int $postId = null): string
     {
         if (\Screenart\Musedock\Services\BlogPreview::$rendering) return $htmlContent;
-        $ad = self::getActiveAd('in-article', $tenantId);
+        $ad = self::getActiveAd('in-article', $tenantId, $postId);
         if (!$ad) return $htmlContent;
 
-        $afterParagraph = $ad->repeat_every ?: 3;
+        $afterParagraph = (int) $ad->repeat_every ?: 3;
         $adHtml = self::buildAdHtml($ad, 'in-article');
         if (!$adHtml) return $htmlContent;
 
-        // Split by closing </p> tags
-        $parts = preg_split('/(<\/p>)/i', $htmlContent, -1, PREG_SPLIT_DELIM_CAPTURE);
-        $result = '';
-        $pCount = 0;
-        $injected = false;
-
-        for ($i = 0; $i < count($parts); $i++) {
-            $result .= $parts[$i];
-            if (strtolower($parts[$i]) === '</p>') {
-                $pCount++;
-                if ($pCount === $afterParagraph && !$injected) {
-                    $result .= $adHtml;
-                    $injected = true;
-                    self::trackImpression($ad->id);
-                }
+        if (preg_match_all('/<\/p>/i', $htmlContent, $m, PREG_OFFSET_CAPTURE) < $afterParagraph) return $htmlContent;
+        $pos = $m[0][$afterParagraph - 1][1] + 4;
+        if (preg_match('/<h2\b/i', $htmlContent, $h, PREG_OFFSET_CAPTURE, $pos)) {
+            $from = $pos;
+            $pos = $h[0][1];
+            // Cabecera de apartado con número («01 Título» dentro de un div o section): el anuncio va antes de toda la cabecera
+            if (preg_match('/<(?:div|section)\b[^>]*>\s*(?:<span\b[^>]*>[^<]*<\/span>\s*)+$/i', substr($htmlContent, $from, $pos - $from), $w, PREG_OFFSET_CAPTURE)) {
+                $pos = $from + $w[0][1];
             }
         }
+        self::trackImpression((int) $ad->id);
 
-        return $result;
+        return substr($htmlContent, 0, $pos) . $adHtml . substr($htmlContent, $pos);
     }
 
     /**

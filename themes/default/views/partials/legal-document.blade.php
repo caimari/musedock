@@ -9,6 +9,7 @@ $ldAll=[
  'de'=>['info'=>'Rechtliche Hinweise','docs'=>'Rechtliche Dokumente','toc'=>'Auf dieser Seite','aviso-legal'=>'Impressum','privacy'=>'Datenschutz','cookie-policy'=>'Cookies','terms-and-conditions'=>'Nutzungsbedingungen'],
  'fr'=>['info'=>'Informations légales','docs'=>'Documents légaux','toc'=>'Sur cette page','aviso-legal'=>'Mentions légales','privacy'=>'Confidentialité','cookie-policy'=>'Cookies','terms-and-conditions'=>"Conditions d'utilisation"],
  'it'=>['info'=>'Informazioni legali','docs'=>'Documenti legali','toc'=>'In questa pagina','aviso-legal'=>'Note legali','privacy'=>'Privacy','cookie-policy'=>'Cookie','terms-and-conditions'=>"Termini d'uso"],
+ 'el'=>['info'=>'Νομικές πληροφορίες','docs'=>'Νομικά έγγραφα','toc'=>'Σε αυτή τη σελίδα','aviso-legal'=>'Νομική σημείωση','privacy'=>'Απόρρητο','cookie-policy'=>'Cookies','terms-and-conditions'=>'Όροι χρήσης'],
 ];
 $ldT=$ldAll[$ldL] ?? $ldAll['es'];
 

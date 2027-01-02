@@ -105,7 +105,7 @@
 
                 {{-- Mobile hamburger (hidden on desktop, shown in responsive) --}}
                 @if(menu_has_items('nav'))
-                <button type="button" class="menu-toggle logo-above-mobile-toggle" id="menu-toggle" aria-label="Abrir menú" style="display:none;">
+                <button type="button" class="menu-toggle logo-above-mobile-toggle" id="menu-toggle" aria-label="{{ ['en' => 'Open menu', 'ca' => 'Obre el menú', 'fr' => 'Ouvrir le menu', 'it' => 'Apri il menu', 'de' => 'Menü öffnen', 'el' => 'Άνοιγμα μενού'][detectLanguage()] ?? 'Abrir menú' }}" style="display:none;">
                     <span></span><span></span><span></span>
                 </button>
                 @endif
@@ -166,7 +166,7 @@
                         if (!el) return;
                         var tz = @json(themeOption('topbar.topbar_clock_timezone', 'Europe/Madrid'));
                         var locale = @json((function_exists('detectLanguage') && function_exists('site_default_language') && detectLanguage() !== site_default_language()) ? detectLanguage() : themeOption('topbar.topbar_clock_locale', 'es'));
-                        var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT','ca':'ca-ES'};
+                        var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','it':'it-IT','de':'de-DE','pt':'pt-PT','ca':'ca-ES','el':'el-GR'};
                         var full = localeMap[locale] || 'es-ES';
                         var dateOpts = {weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:tz};
                         var timeOpts = {hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:tz,hour12:locale==='en'};
@@ -186,7 +186,7 @@
                     @endif
 
                     @if($hasMenu)
-                    <button type="button" class="menu-toggle" aria-label="Abrir menú">
+                    <button type="button" class="menu-toggle" aria-label="{{ ['en' => 'Open menu', 'ca' => 'Obre el menú', 'fr' => 'Ouvrir le menu', 'it' => 'Apri il menu', 'de' => 'Menü öffnen', 'el' => 'Άνοιγμα μενού'][detectLanguage()] ?? 'Abrir menú' }}">
                         <span></span><span></span><span></span>
                     </button>
                     @endif

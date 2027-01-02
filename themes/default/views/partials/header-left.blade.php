@@ -97,7 +97,7 @@
                 @include('partials._user-menu')
 
                 @if(menu_has_items('nav'))
-                <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Abrir menú">
+                <button type="button" class="menu-toggle" id="menu-toggle" aria-label="{{ ['en' => 'Open menu', 'ca' => 'Obre el menú', 'fr' => 'Ouvrir le menu', 'it' => 'Apri il menu', 'de' => 'Menü öffnen', 'el' => 'Άνοιγμα μενού'][detectLanguage()] ?? 'Abrir menú' }}">
                     <span></span>
                     <span></span>
                     <span></span>

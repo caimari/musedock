@@ -10,12 +10,15 @@
 
 @section('content')
 @php
-  $__nlL = in_array($nl_lang ?? 'es', ['es', 'en', 'de', 'ca'], true) ? $nl_lang : 'es';
+  $__nlL = in_array($nl_lang ?? 'es', ['es', 'en', 'de', 'ca', 'fr', 'it', 'el'], true) ? $nl_lang : 'es';
   $__t = [
     'es' => ['unsub_yes' => 'Sí, darme de baja', 'unsub_no' => 'No, seguir suscrito', 'confirm' => 'Sí, confirmar mi email', 'home' => 'Volver al inicio', 'again' => 'Volver a suscribirme', 'prefs' => 'Elegir medios'],
     'en' => ['unsub_yes' => 'Yes, unsubscribe me', 'unsub_no' => 'No, keep me subscribed', 'confirm' => 'Yes, confirm my email', 'home' => 'Back to home', 'again' => 'Subscribe again', 'prefs' => 'Choose outlets'],
     'de' => ['unsub_yes' => 'Ja, abmelden', 'unsub_no' => 'Nein, angemeldet bleiben', 'confirm' => 'Ja, meine E-Mail bestätigen', 'home' => 'Zur Startseite', 'again' => 'Erneut anmelden', 'prefs' => 'Medien wählen'],
     'ca' => ['unsub_yes' => 'Sí, donar-me de baixa', 'unsub_no' => 'No, continuar subscrit', 'confirm' => 'Sí, confirmar el meu email', 'home' => 'Tornar a l\'inici', 'again' => 'Tornar a subscriure\'m', 'prefs' => 'Triar mitjans'],
+    'fr' => ['unsub_yes' => 'Oui, me désabonner', 'unsub_no' => 'Non, rester abonné', 'confirm' => 'Oui, confirmer mon e-mail', 'home' => 'Retour à l’accueil', 'again' => 'Me réabonner', 'prefs' => 'Choisir les médias'],
+    'it' => ['unsub_yes' => 'Sì, annulla la mia iscrizione', 'unsub_no' => 'No, resto iscritto', 'confirm' => 'Sì, conferma la mia e-mail', 'home' => 'Torna alla home', 'again' => 'Iscriviti di nuovo', 'prefs' => 'Scegli le testate'],
+    'el' => ['unsub_yes' => 'Ναι, διαγράψτε με', 'unsub_no' => 'Όχι, θέλω να παραμείνω εγγεγραμμένος/η', 'confirm' => 'Ναι, επιβεβαιώνω το e-mail μου', 'home' => 'Επιστροφή στην αρχική', 'again' => 'Νέα εγγραφή', 'prefs' => 'Επιλογή μέσων'],
   ][$__nlL];
 @endphp
 {{-- Página genérica de estado de la newsletter (confirmación / baja / error): respaldo para los temas que no traen la suya --}}

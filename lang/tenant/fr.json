@@ -1,0 +1,88 @@
+{
+  "blog": {
+    "briefs_title": "En bref",
+    "briefs_view_all": "Tout voir",
+    "captcha": "Vérification",
+    "captcha_help": "Saisissez les caractères de l’image pour envoyer votre commentaire.",
+    "captcha_refresh": "Actualiser le code",
+    "categories": "Catégories",
+    "comment_email": "E-mail",
+    "comment_email_privacy_notice": "Votre e-mail sert uniquement à la modération anti-spam et n’est pas publié.",
+    "comment_legal_consent": "J’ai lu et j’accepte la <a href=\":privacy_url\" target=\"_blank\" rel=\"noopener noreferrer\">politique de confidentialité</a> et les <a href=\":terms_url\" target=\"_blank\" rel=\"noopener noreferrer\">conditions générales</a>.",
+    "comment_name": "Nom",
+    "comment_website_optional": "Site web (facultatif)",
+    "comments": "Commentaires",
+    "frontend": {
+      "category": "Catégorie",
+      "no_posts": "Aucun article publié pour le moment.",
+      "tag": "Étiquette"
+    },
+    "leave_comment": "Laisser un commentaire",
+    "next_post": "Suivant",
+    "no_comments": "Aucun commentaire pour le moment.",
+    "no_posts": "Aucun article publié pour le moment.",
+    "popular_categories": "Catégories",
+    "popular_tags": "Étiquettes populaires",
+    "post_comment": "Envoyer le commentaire",
+    "posts": "Articles",
+    "posts_by": "Articles de",
+    "previous_post": "Précédent",
+    "read_more": "Lire la suite",
+    "related_guides": "Guides associés",
+    "sidebar_interviews": "Entretiens",
+    "related_posts": "Articles associés",
+    "tags": "Étiquettes",
+    "view_all": "Tout voir",
+    "views": "Vues",
+    "your_comment": "Votre commentaire"
+  },
+  "common": {
+    "all": "Tous",
+    "apply": "Appliquer",
+    "are_you_sure": "Êtes-vous sûr ?",
+    "cancel": "Annuler",
+    "clear_filter": "Effacer le filtre",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "error": "Erreur",
+    "saving": "Enregistrement…",
+    "search": "Rechercher",
+    "show": "Afficher",
+    "success": "C’est fait",
+    "update": "Mettre à jour"
+  },
+  "cookies": {
+    "accept_all": "Tout accepter",
+    "cat_analytics_desc": "Ils permettent de mesurer la fréquentation et d’analyser la navigation afin d’améliorer nos services.",
+    "cat_analytics_title": "Cookies de mesure d’audience",
+    "cat_necessary_desc": "Ces cookies sont indispensables au bon fonctionnement du site. Sans eux, le site ne fonctionnerait pas correctement.",
+    "cat_necessary_title": "Cookies strictement nécessaires",
+    "cat_targeting_desc": "Ils indiquent aux plateformes publicitaires (comme Google Ads) si vous êtes arrivé par l’une de nos annonces et si vous avez ensuite effectué une action, comme une inscription ou un achat, afin de mesurer et d’améliorer nos campagnes.",
+    "cat_targeting_title": "Cookies publicitaires",
+    "manage_preferences": "Gérer les préférences",
+    "modal_intro": "Vous pouvez choisir les types de cookies à autoriser. Les cookies strictement nécessaires ne peuvent pas être désactivés.",
+    "modal_title": "Gérer les préférences de cookies",
+    "policy_link": "Politique de cookies",
+    "reject_all": "Tout refuser",
+    "save_preferences": "Enregistrer les préférences",
+    "terms_link": "Conditions générales",
+    "text": "Nous utilisons les cookies nécessaires au fonctionnement du site. Les cookies facultatifs ne sont activés que si vous les acceptez. Vous pouvez les refuser ou définir vos préférences.",
+    "title": "Nous utilisons des cookies"
+  },
+  "footer": {
+    "contact": "Contact",
+    "contact_now": "Nous contacter",
+    "email": "E-mail",
+    "message": "Message",
+    "name": "Nom"
+  },
+  "header": {
+    "login_button": "Se connecter"
+  },
+  "mobile_menu": {
+    "select_language": "Choisissez votre langue :"
+  },
+  "search": {
+    "search": "Rechercher"
+  }
+}

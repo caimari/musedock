@@ -107,16 +107,29 @@
                          
                          <!-- social -->
                          <div class="footer-social mt-3" style="--icon-color: var(--footer-icon-color, #333);">
+                            {{-- «social_order_ig» = 1: Instagram, Facebook y LinkedIn, en ese orden, los primeros --}}
+                            @php $__socIg = tenant_setting('social_order_ig', '0') === '1'; @endphp
+                            @if($__socIg)
+                            @if(site_setting('social_instagram', ''))
+                                <a href="{{ site_setting('social_instagram') }}" target="_blank" rel="noopener" aria-label="Instagram" style="color: var(--footer-icon-color, #333);"><i class="fab fa-instagram"></i></a>
+                            @endif
                             @if(site_setting('social_facebook', ''))
+                                <a href="{{ site_setting('social_facebook') }}" target="_blank" rel="noopener" aria-label="Facebook" style="color: var(--footer-icon-color, #333);"><i class="fab fa-facebook-square"></i></a>
+                            @endif
+                            @if(site_setting('social_linkedin', ''))
+                                <a href="{{ site_setting('social_linkedin') }}" target="_blank" rel="noopener" aria-label="LinkedIn" style="color: var(--footer-icon-color, #333);"><i class="fab fa-linkedin"></i></a>
+                            @endif
+                            @endif
+                            @if(!$__socIg && site_setting('social_facebook', ''))
                                 <a href="{{ site_setting('social_facebook') }}" target="_blank" rel="noopener" aria-label="Facebook" style="color: var(--footer-icon-color, #333);"><i class="fab fa-facebook-square"></i></a>
                             @endif
                             @if(site_setting('social_twitter', ''))
                                 <a href="{{ site_setting('social_twitter') }}" target="_blank" rel="noopener" aria-label="Twitter" style="color: var(--footer-icon-color, #333);"><i class="fab fa-twitter-square"></i></a>
                             @endif
-                            @if(site_setting('social_instagram', ''))
+                            @if(!$__socIg && site_setting('social_instagram', ''))
                                 <a href="{{ site_setting('social_instagram') }}" target="_blank" rel="noopener" aria-label="Instagram" style="color: var(--footer-icon-color, #333);"><i class="fab fa-instagram"></i></a>
                             @endif
-                            @if(site_setting('social_linkedin', ''))
+                            @if(!$__socIg && site_setting('social_linkedin', ''))
                                 <a href="{{ site_setting('social_linkedin') }}" target="_blank" rel="noopener" aria-label="LinkedIn" style="color: var(--footer-icon-color, #333);"><i class="fab fa-linkedin"></i></a>
                             @endif
                             @if(site_setting('social_pinterest', ''))
@@ -139,6 +152,33 @@
                    </div>
                 </div>
 
+                {{-- Carrusel de Instagram dentro del pie (2027-01-02): con el ajuste «footer_instagram_connection» (id de la cuenta en
+                     Redes sociales) ocupa el sitio de las columnas 1-3, contacto incluido. Sin ajuste o sin fotos, columnas de siempre --}}
+                @php
+                    $__footIgId = (int) tenant_setting('footer_instagram_connection', 0);
+                    $__footIgHtml = '';
+                @endphp
+                @if($__footIgId > 0)
+                    @php ob_start(); @endphp
+                    @include('partials._instagram-strip', ['igsConnection' => $__footIgId, 'igsColumns' => tenant_setting('footer_instagram_columns', '5')])
+                    @php $__footIgHtml = trim(ob_get_clean()); @endphp
+                @endif
+                @if($__footIgHtml !== '')
+                <div class="col-xl-9 col-lg-9 col-md-12 col-sm-12 footer-ig">
+                    {!! $__footIgHtml !!}
+                    <style>
+                        .footer-area .footer-ig { min-width: 0; }
+                        .footer-area .footer-ig .ig-strip { padding: 0 !important; margin: 0 !important; background: transparent !important; }
+                        .footer-area .footer-ig .ig-strip > .container { max-width: none !important; width: 100% !important; padding: 0 !important; }
+                        .footer-area .footer-ig .ig-strip-card { background: #fff; border: 1px solid rgba(0,0,0,.07); }
+                        .footer-area .footer-ig .ig-strip .ig-strip-follow { border: 1px solid rgba(0,0,0,.35) !important; }
+                        /* El tema quita el scroll a todo lo que hay en el pie: el carrusel sí lo necesita */
+                        .footer-area .footer-ig .ig-strip .instagram-gallery-posts { overflow-x: auto !important; overflow-y: hidden !important; }
+                        .footer-area .footer-ig .ig-strip .instagram-post { overflow: hidden !important; }
+                        @media (max-width: 991px) { .footer-area .footer-ig { margin-top: 24px; } }
+                    </style>
+                </div>
+                @else
                 @php
                     // Verificar si existe un menú para el área footer1 (del tenant actual)
                     $pdo = \Screenart\Musedock\Database::connect();
@@ -344,6 +384,8 @@
                     @endif
                 </div>
 
+                @endif
+
                 {{-- Footer Column 4 (Legal) --}}
                 @php
                     $pdo = $pdo ?? \Screenart\Musedock\Database::connect();
@@ -476,22 +518,22 @@
                                 <ul class="footer-legal-nav" style="list-style:none; padding:0; margin:0; display:inline-flex; flex-wrap:wrap; gap:4px 16px; justify-content:center;">
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlAvisoLegal }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali'][$currentLang] ?? 'Aviso Legal' }}
+                                            {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali', 'el' => 'Νομική σημείωση'][$currentLang] ?? 'Aviso Legal' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlPrivacidad }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy'][$currentLang] ?? 'Política de Privacidad' }}
+                                            {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy', 'el' => 'Πολιτική απορρήτου'][$currentLang] ?? 'Política de Privacidad' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlCookies }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy'][$currentLang] ?? 'Política de Cookies' }}
+                                            {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy', 'el' => 'Πολιτική cookies'][$currentLang] ?? 'Política de Cookies' }}
                                         </a>
                                     </li>
                                     <li class="footer-legal-item">
                                         <a href="{{ $urlTerminos }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                            {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni'][$currentLang] ?? 'Términos y Condiciones' }}
+                                            {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni', 'el' => 'Όροι και προϋποθέσεις'][$currentLang] ?? 'Términos y Condiciones' }}
                                         </a>
                                     </li>
                                     @php
@@ -511,7 +553,7 @@
                                     @endphp
                                     <li class="footer-legal-item">
                                         <button type="button" id="open-cookie-settings" style="background: none; border: none; cursor: pointer; padding: 0; color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75; font-family: inherit;">
-                                            {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie'][$currentLang] ?? 'Configuración de Cookies' }}
+                                            {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie', 'el' => 'Ρυθμίσεις cookies'][$currentLang] ?? 'Configuración de Cookies' }}
                                         </button>
                                     </li>
                                     @endif

@@ -35,7 +35,7 @@
     $__igsCols = (float) str_replace(',', '.', (string) ($igsColumns ?? tenant_setting('instagram_strip_columns', '7')));
     $__igsCols = $__igsCols >= 3 && $__igsCols <= 10 ? $__igsCols : 7;
     $__igsLoc = strtolower(function_exists('app_locale') ? (string) app_locale() : 'es');
-    $__igsFollow = ['es' => 'Síguenos', 'ca' => 'Segueix-nos', 'de' => 'Folge uns', 'fr' => 'Suivez-nous', 'it' => 'Seguici', 'pt' => 'Siga-nos'][substr($__igsLoc, 0, 2)] ?? 'Follow us';
+    $__igsFollow = ['es' => 'Síguenos', 'ca' => 'Segueix-nos', 'de' => 'Folge uns', 'fr' => 'Suivez-nous', 'it' => 'Seguici', 'pt' => 'Siga-nos', 'el' => 'Ακολουθήστε μας'][substr($__igsLoc, 0, 2)] ?? 'Follow us';
 @endphp
 @if($__igsHtml !== '' && !str_contains($__igsHtml, 'instagram-gallery-error') && !str_contains($__igsHtml, 'instagram-gallery-empty'))
 <section class="ig-strip{{ $__igsCount <= $__igsCols ? ' ig-strip--few' : '' }}" aria-label="Instagram {{ '@' . $__igsUser }}">

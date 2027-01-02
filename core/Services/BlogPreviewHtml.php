@@ -17,6 +17,7 @@ final class BlogPreviewHtml
         'it' => 'Anteprima privata. Questo articolo non è ancora pubblicato.',
         'pt' => 'Pré-visualização privada. Este artigo ainda não foi publicado.',
         'de' => 'Private Vorschau. Dieser Artikel ist noch nicht veröffentlicht.',
+        'el' => 'Ιδιωτική προεπισκόπηση. Αυτό το άρθρο δεν έχει δημοσιευτεί ακόμη.',
     ];
 
     /** Scripts de medición y publicidad (dirección o código en línea). */

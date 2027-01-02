@@ -159,6 +159,24 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
                 'query-input' => 'required name=search_term_string',
             ],
         ];
+        // Otros nombres con que se busca la marca (ajuste «site_alternate_names», separados por comas)
+        $__altNames = array_values(array_filter(array_map('trim', explode(',', (string) site_setting('site_alternate_names', '')))));
+        if ($__altNames) {
+            $__websiteJsonLd['alternateName'] = $__altNames;
+        }
+        // Quién publica el sitio (ajuste «site_parent_organization»: {"name","url","sameAs":[…]})
+        $__parentOrg = json_decode((string) site_setting('site_parent_organization', ''), true);
+        if (is_array($__parentOrg) && !empty($__parentOrg['name'])) {
+            $__websiteJsonLd['publisher'] = [
+                '@type' => 'Organization',
+                'name' => $_siteName,
+                'url' => url('/'),
+                'parentOrganization' => ['@type' => 'Organization'] + array_intersect_key($__parentOrg, array_flip(['name', 'url', 'sameAs'])),
+            ];
+            $__orgLogo = (string) site_setting('site_logo', '');
+            if ($__orgLogo !== '') $__websiteJsonLd['publisher']['logo'] = url(public_file_url($__orgLogo));
+            if ($__altNames) $__websiteJsonLd['publisher']['alternateName'] = $__altNames;
+        }
     @endphp
     {{-- JSON-LD Structured Data --}}
     @if(!empty($__jsonld_article))
@@ -282,6 +300,11 @@ if(!empty($__editorialSeo))foreach($__editorialSeo as $__key=>$__value)\Screenar
     @endphp
     @if($cssTenantId && file_exists($cssCustomPath))
         <link rel="stylesheet" href="{{ asset("themes/{$cssTenantPrefix}/css/custom.css") }}?v={{ $cssTimestamp }}">
+    @endif
+    {{-- extra.css del tenant (opcional): diseño propio del sitio; el personalizador del tema no lo regenera --}}
+    @php $cssExtraPath = public_path("assets/themes/{$cssTenantPrefix}/css/extra.css"); @endphp
+    @if($cssTenantId && file_exists($cssExtraPath))
+        <link rel="stylesheet" href="{{ asset("themes/{$cssTenantPrefix}/css/extra.css") }}?v={{ filemtime($cssExtraPath) }}">
     @endif
 
     {{-- ====== CSS NO CRÍTICO (diferido — se carga async para no bloquear render) ====== --}}
@@ -2473,16 +2496,29 @@ body.mobile-menu-open {
                @endif
                @if(themeOption('topbar.topbar_show_social', true))
                <ul class="header-social d-flex">
+                    {{-- «social_order_ig» = 1: Instagram, Facebook y LinkedIn, en ese orden, los primeros --}}
+                    @php $__socIg = tenant_setting('social_order_ig', '0') === '1'; @endphp
+                    @if($__socIg)
+                    @if(site_setting('social_instagram', ''))
+                        <li><a href="{{ site_setting('social_instagram') }}" target="_blank"><i class="fab fa-instagram"></i></a></li>
+                    @endif
+                    @if(site_setting('social_facebook', ''))
+                        <li><a href="{{ site_setting('social_facebook') }}" target="_blank"><i class="fab fa-facebook-f"></i></a></li>
+                    @endif
                     @if(site_setting('social_linkedin', ''))
+                        <li><a href="{{ site_setting('social_linkedin') }}" target="_blank"><i class="fab fa-linkedin-in"></i></a></li>
+                    @endif
+                    @endif
+                    @if(!$__socIg && site_setting('social_linkedin', ''))
                         <li><a href="{{ site_setting('social_linkedin') }}" target="_blank"><i class="fab fa-linkedin-in"></i></a></li>
                     @endif
                     @if(site_setting('social_twitter', ''))
                         <li><a href="{{ site_setting('social_twitter') }}" target="_blank"><i class="fab fa-twitter"></i></a></li>
                     @endif
-                    @if(site_setting('social_facebook', ''))
+                    @if(!$__socIg && site_setting('social_facebook', ''))
                         <li><a href="{{ site_setting('social_facebook') }}" target="_blank"><i class="fab fa-facebook-f"></i></a></li>
                     @endif
-                    @if(site_setting('social_instagram', ''))
+                    @if(!$__socIg && site_setting('social_instagram', ''))
                         <li><a href="{{ site_setting('social_instagram') }}" target="_blank"><i class="fab fa-instagram"></i></a></li>
                     @endif
                     @if(site_setting('social_pinterest', ''))
@@ -2616,7 +2652,7 @@ body.mobile-menu-open {
                  }
              }
          @endphp
-        <button type="button" class="close-menu" id="close-menu" aria-label="Cerrar menú">×</button>
+        <button type="button" class="close-menu" id="close-menu" aria-label="{{ ['en' => 'Close menu', 'ca' => 'Tanca el menú', 'fr' => 'Fermer le menu', 'it' => 'Chiudi il menu', 'de' => 'Menü schließen', 'el' => 'Κλείσιμο μενού'][detectLanguage()] ?? 'Cerrar menú' }}">×</button>
     </div>
 
     <div class="mobile-menu-content">
@@ -2625,8 +2661,8 @@ body.mobile-menu-open {
         <div class="mobile-menu-search" style="padding: 0 20px 16px;">
             <form action="{{ url('/search') }}" method="GET">
                 <div style="display:flex; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
-                    <input type="text" name="q" placeholder="{{ ['en' => 'Search...', 'ca' => 'Cercar...', 'de' => 'Suchen...'][$currentLang ?? 'es'] ?? 'Buscar...' }}" required minlength="2" style="flex:1; border:none; padding: 10px 14px; font-size: 15px; outline:none; background: #f8f8f8;">
-                    <button type="submit" aria-label="{{ ($currentLang ?? 'es') === 'en' ? 'Search' : 'Buscar' }}" style="border:none; background: var(--header-link-hover-color, #111827); color:#fff; padding: 10px 14px; cursor:pointer;">
+                    <input type="text" name="q" placeholder="{{ ['en' => 'Search...', 'ca' => 'Cercar...', 'de' => 'Suchen...', 'fr' => 'Rechercher...', 'it' => 'Cerca...', 'el' => 'Αναζήτηση...'][$currentLang ?? 'es'] ?? 'Buscar...' }}" required minlength="2" style="flex:1; border:none; padding: 10px 14px; font-size: 15px; outline:none; background: #f8f8f8;">
+                    <button type="submit" aria-label="{{ ['en' => 'Search', 'fr' => 'Rechercher', 'it' => 'Cerca', 'de' => 'Suchen', 'el' => 'Αναζήτηση'][$currentLang ?? 'es'] ?? 'Buscar' }}" style="border:none; background: var(--header-link-hover-color, #111827); color:#fff; padding: 10px 14px; cursor:pointer;">
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     </button>
                 </div>
@@ -2969,11 +3005,19 @@ document.querySelectorAll('.footer-area .widget-area').forEach(function(wa) {
     {{-- Franjas de Instagram: varias cuentas con «instagram_strip_connections» (ids separados por comas; también en una
          instalación principal, p. ej. muselayer.com) o una sola con «instagram_strip_connection» (tenants, como hasta ahora) --}}
     @php $__igsList = array_values(array_filter(array_map('intval', explode(',', (string) site_setting('instagram_strip_connections', ''))))); @endphp
+    {{-- «instagram_strip_exclude»: rutas sin franja, separadas por comas y sin idioma (p. ej. participate,privacy); vale también para lo que cuelga de ellas --}}
+    @php
+        $__igsPath = preg_replace('#^[a-z]{2}(?:/|$)#', '', $__reqPath ?? '');
+        $__igsSkip = false;
+        foreach (array_filter(array_map('trim', explode(',', (string) tenant_setting('instagram_strip_exclude', '')))) as $__igsEx) {
+            if ($__igsPath === $__igsEx || strpos($__igsPath . '/', $__igsEx . '/') === 0) { $__igsSkip = true; break; }
+        }
+    @endphp
     @if($__igsList)
         @foreach($__igsList as $__igsConn)
             @include('partials._instagram-strip', ['igsConnection' => $__igsConn, 'igsColumns' => site_setting('instagram_strip_columns', '') ?: null])
         @endforeach
-    @else
+    @elseif(empty($__igsSkip))
         @include('partials._instagram-strip')
     @endif
     {{-- Segunda franja solo en la portada (ajuste instagram_strip_home_connection; MuseDiary → muselayermedia, 2026-12-07) --}}
@@ -3368,7 +3412,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!el) return;
     var tz = @json(themeOption('topbar.topbar_clock_timezone', 'Europe/Madrid'));
     var locale = @json((function_exists('detectLanguage') && function_exists('site_default_language') && detectLanguage() !== site_default_language()) ? detectLanguage() : themeOption('topbar.topbar_clock_locale', 'es'));
-    var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','de':'de-DE','pt':'pt-PT','ca':'ca-ES'};
+    var localeMap = {'es':'es-ES','en':'en-US','fr':'fr-FR','it':'it-IT','de':'de-DE','pt':'pt-PT','ca':'ca-ES','el':'el-GR'};
     var fullLocale = localeMap[locale] || 'es-ES';
     var dateOpts = {weekday:'short',year:'numeric',month:'short',day:'numeric',timeZone:tz};
     var timeOpts = {hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:tz,hour12:locale==='en'};

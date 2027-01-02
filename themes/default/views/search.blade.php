@@ -4,7 +4,7 @@
     $__sl = function_exists('detectLanguage') ? detectLanguage() : ($currentLang ?? 'es');
 @endphp
 
-@section('title', ($__sl === 'en' ? 'Search: ' : 'Buscar: ') . ($query ?? '') . ' | ' . site_setting('site_name', ''))
+@section('title', (['en' => 'Search: ', 'fr' => 'Recherche : ', 'it' => 'Ricerca: ', 'de' => 'Suche: ', 'el' => 'Αναζήτηση: '][$__sl] ?? 'Buscar: ') . ($query ?? '') . ' | ' . site_setting('site_name', ''))
 
 @section('content')
 <div class="container py-5">
@@ -13,21 +13,21 @@
 
             {{-- Search Form --}}
             <div class="md-search-page-header mb-5">
-                <h1 class="md-search-page-title">{{ ['en' => 'Search', 'ca' => 'Cercar'][$__sl] ?? 'Buscar' }}</h1>
+                <h1 class="md-search-page-title">{{ ['en' => 'Search', 'ca' => 'Cercar', 'fr' => 'Rechercher', 'it' => 'Cerca', 'de' => 'Suchen', 'el' => 'Αναζήτηση'][$__sl] ?? 'Buscar' }}</h1>
                 <form action="{{ url('/search') }}" method="GET" class="md-search-page-form">
                     <div class="md-search-page-input-wrap">
                         <svg class="md-search-page-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        <input type="text" name="q" class="md-search-page-input" placeholder="{{ $__sl === 'en' ? 'What are you looking for?' : '¿Qué estás buscando?' }}" value="{{ $query ?? '' }}" required minlength="2" autofocus>
-                        <button type="submit" class="md-search-page-btn">{{ ['en' => 'Search', 'ca' => 'Cercar'][$__sl] ?? 'Buscar' }}</button>
+                        <input type="text" name="q" class="md-search-page-input" placeholder="{{ ['en' => 'What are you looking for?', 'fr' => 'Que cherchez-vous ?', 'it' => 'Che cosa cerchi?', 'de' => 'Wonach suchst du?', 'el' => 'Τι αναζητάτε;'][$__sl] ?? '¿Qué estás buscando?' }}" value="{{ $query ?? '' }}" required minlength="2" autofocus>
+                        <button type="submit" class="md-search-page-btn">{{ ['en' => 'Search', 'ca' => 'Cercar', 'fr' => 'Rechercher', 'it' => 'Cerca', 'de' => 'Suchen', 'el' => 'Αναζήτηση'][$__sl] ?? 'Buscar' }}</button>
                     </div>
                 </form>
 
                 @if(!empty($query))
                     <p class="md-search-page-summary">
                         @if($results['total'] > 0)
-                            {{ $results['total'] }} {{ $__sl === 'en' ? 'result(s) for' : 'resultado(s) para' }} "<strong>{{ $query }}</strong>"
+                            {{ $results['total'] }} {{ ['en' => 'result(s) for', 'fr' => 'résultat(s) pour', 'it' => 'risultato/i per', 'de' => 'Ergebnis(se) für', 'el' => 'αποτέλεσμα(τα) για'][$__sl] ?? 'resultado(s) para' }} "<strong>{{ $query }}</strong>"
                         @else
-                            {{ $__sl === 'en' ? 'No results found for' : 'Sin resultados para' }} "<strong>{{ $query }}</strong>"
+                            {{ ['en' => 'No results found for', 'fr' => 'Aucun résultat pour', 'it' => 'Nessun risultato per', 'de' => 'Keine Ergebnisse für', 'el' => 'Κανένα αποτέλεσμα για'][$__sl] ?? 'Sin resultados para' }} "<strong>{{ $query }}</strong>"
                         @endif
                     </p>
                 @endif
@@ -42,7 +42,7 @@
                     <div class="mb-5">
                         <h2 class="md-search-section-title">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                            {{ $__sl === 'en' ? 'Posts' : 'Artículos' }} ({{ count($results['posts']) }})
+                            {{ ['en' => 'Posts', 'fr' => 'Articles', 'it' => 'Articoli', 'de' => 'Artikel', 'el' => 'Άρθρα'][$__sl] ?? 'Artículos' }} ({{ count($results['posts']) }})
                         </h2>
 
                         @foreach($results['posts'] as $post)
@@ -72,7 +72,7 @@
                     <div class="mb-5">
                         <h2 class="md-search-section-title">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-                            {{ $__sl === 'en' ? 'Pages' : 'Páginas' }} ({{ count($results['pages']) }})
+                            {{ ['en' => 'Pages', 'fr' => 'Pages', 'it' => 'Pagine', 'de' => 'Seiten', 'el' => 'Σελίδες'][$__sl] ?? 'Páginas' }} ({{ count($results['pages']) }})
                         </h2>
 
                         @foreach($results['pages'] as $page)
@@ -90,14 +90,14 @@
                     {{-- No results --}}
                     <div class="md-search-empty">
                         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: #ccc;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="8" y1="8" x2="14" y2="14"></line><line x1="14" y1="8" x2="8" y2="14"></line></svg>
-                        <p>{{ $__sl === 'en' ? 'No results found. Try different keywords.' : 'No se encontraron resultados. Prueba con otros términos.' }}</p>
-                        <a href="{{ url('/') }}" class="md-search-home-link">{{ $__sl === 'en' ? 'Back to home' : 'Volver al inicio' }}</a>
+                        <p>{{ ['en' => 'No results found. Try different keywords.', 'fr' => 'Aucun résultat. Essayez avec d’autres mots.', 'it' => 'Nessun risultato. Prova con altre parole.', 'de' => 'Keine Ergebnisse gefunden. Versuche es mit anderen Begriffen.', 'el' => 'Δεν βρέθηκαν αποτελέσματα. Δοκιμάστε με άλλες λέξεις.'][$__sl] ?? 'No se encontraron resultados. Prueba con otros términos.' }}</p>
+                        <a href="{{ url('/') }}" class="md-search-home-link">{{ ['en' => 'Back to home', 'fr' => 'Retour à l’accueil', 'it' => 'Torna alla home', 'de' => 'Zur Startseite', 'el' => 'Επιστροφή στην αρχική'][$__sl] ?? 'Volver al inicio' }}</a>
                     </div>
                 @endif
             @else
                 <div class="md-search-empty">
                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: #ccc;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <p>{{ $__sl === 'en' ? 'Type something to search pages and posts.' : 'Escribe algo para buscar en páginas y artículos.' }}</p>
+                    <p>{{ ['en' => 'Type something to search pages and posts.', 'fr' => 'Saisissez un mot pour rechercher dans les pages et les articles.', 'it' => 'Scrivi qualcosa per cercare nelle pagine e negli articoli.', 'de' => 'Gib einen Begriff ein, um Seiten und Artikel zu durchsuchen.', 'el' => 'Πληκτρολογήστε κάτι για να αναζητήσετε σε σελίδες και άρθρα.'][$__sl] ?? 'Escribe algo para buscar en páginas y artículos.' }}</p>
                 </div>
             @endif
         </div>

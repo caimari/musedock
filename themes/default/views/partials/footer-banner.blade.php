@@ -350,22 +350,22 @@
                             <ul class="footer-legal-nav" style="list-style:none; padding:0; margin:0; display:inline-flex; flex-wrap:wrap; gap:4px 16px; justify-content:center;">
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlAvisoLegal }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali'][$__bl] ?? 'Aviso Legal' }}
+                                        {{ ['en' => 'Legal Notice', 'ca' => 'Avís legal', 'de' => 'Impressum', 'fr' => 'Mentions légales', 'it' => 'Note legali', 'el' => 'Νομική σημείωση'][$__bl] ?? 'Aviso Legal' }}
                                     </a>
                                 </li>
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlPrivacidad }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy'][$__bl] ?? 'Política de Privacidad' }}
+                                        {{ ['en' => 'Privacy Policy', 'ca' => 'Política de privadesa', 'de' => 'Datenschutzerklärung', 'fr' => 'Politique de confidentialité', 'it' => 'Informativa sulla privacy', 'el' => 'Πολιτική απορρήτου'][$__bl] ?? 'Política de Privacidad' }}
                                     </a>
                                 </li>
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlCookies }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy'][$__bl] ?? 'Política de Cookies' }}
+                                        {{ ['en' => 'Cookie Policy', 'ca' => 'Política de galetes', 'de' => 'Cookie-Richtlinie', 'fr' => 'Politique de cookies', 'it' => 'Cookie policy', 'el' => 'Πολιτική cookies'][$__bl] ?? 'Política de Cookies' }}
                                     </a>
                                 </li>
                                 <li class="footer-legal-item">
                                     <a href="{{ $urlTerminos }}" class="footer-legal-link" style="color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75;">
-                                        {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni'][$__bl] ?? 'Términos y Condiciones' }}
+                                        {{ ['en' => 'Terms & Conditions', 'ca' => 'Termes i condicions', 'de' => 'Nutzungsbedingungen', 'fr' => 'Conditions générales', 'it' => 'Termini e condizioni', 'el' => 'Όροι και προϋποθέσεις'][$__bl] ?? 'Términos y Condiciones' }}
                                     </a>
                                 </li>
                                 @php
@@ -385,7 +385,7 @@
                                 @endphp
                                 <li class="footer-legal-item">
                                     <button type="button" id="open-cookie-settings" class="footer-legal-link" style="background: none; border: none; cursor: pointer; padding: 0; color: var(--footer-text-color, #333); font-size: 12px; text-decoration: none; opacity: 0.75; font-family: inherit;">
-                                        {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie'][$__bl] ?? 'Configuración de Cookies' }}
+                                        {!! $cookieIconHtml !!}{{ ['en' => 'Cookie Settings', 'ca' => 'Configuració de galetes', 'de' => 'Cookie-Einstellungen', 'fr' => 'Paramètres des cookies', 'it' => 'Impostazioni dei cookie', 'el' => 'Ρυθμίσεις cookies'][$__bl] ?? 'Configuración de Cookies' }}
                                     </button>
                                 </li>
                                 @endif
